@@ -278,7 +278,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = de.joshuaboeke.OpenReframe;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_IDENTIFIER)";
 				PRODUCT_NAME = OpenReframe;
 			};
 			name = Debug;
@@ -302,7 +302,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = de.joshuaboeke.OpenReframe;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_IDENTIFIER)";
 				PRODUCT_NAME = OpenReframe;
 			};
 			name = Release;
@@ -320,7 +320,7 @@
 					"@loader_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = de.joshuaboeke.OpenReframeUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_IDENTIFIER)UITests";
 				PRODUCT_NAME = OpenReframeUITests;
 				TEST_TARGET_NAME = OpenReframe;
 			};
@@ -339,7 +339,7 @@
 					"@loader_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = de.joshuaboeke.OpenReframeUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_IDENTIFIER)UITests";
 				PRODUCT_NAME = OpenReframeUITests;
 				TEST_TARGET_NAME = OpenReframe;
 			};

@@ -41,6 +41,7 @@ struct RootView: View {
             .tint(.strong)
             .task { await model.load() }
             .onChange(of: phase) { model.changed(to: phase) }
+            .onChange(of: model.isWorking) { UIApplication.shared.isIdleTimerDisabled = model.isWorking }
             // Runs outside of the app, so it needs no permission. `current`: the file as it is stored.
             .photosPicker(isPresented: $isPickingPhoto, selection: $photo, matching: .videos, preferredItemEncoding: .current)
             .onChange(of: photo) {

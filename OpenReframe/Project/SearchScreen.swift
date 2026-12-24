@@ -31,6 +31,5 @@ struct SearchScreen: View {
             Note("Alles läuft auf deinem Handy. Wechselst du die App, geht es danach an derselben Stelle weiter.")
             Button("Abbrechen", action: cancel).buttonStyle(.wide(.quiet))
         }
-        .keepsScreenOn()
     }
 }

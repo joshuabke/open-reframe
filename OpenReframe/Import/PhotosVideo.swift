@@ -75,9 +75,9 @@ struct PhotosVideo: Transferable {
     }
 }
 
-/// Where videos from Photos wait until the Library has its copy. It is empty whenever the app starts.
+/// Where videos from Photos wait until the Library has its copy. Every start of the app has a new one.
 enum Inbox {
-    private static var folder: URL { FileManager.default.temporaryDirectory.appending(path: "inbox", directoryHint: .isDirectory) }
+    private static let folder = FileManager.default.temporaryDirectory.appending(path: "inbox-" + UUID().uuidString, directoryHint: .isDirectory)
 
     static func take(_ file: URL) throws -> URL {
         let own = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -98,7 +98,8 @@ enum Inbox {
     /// What a crash left, also of the system's own copies.
     static func clear() {
         let folder = FileManager.default.temporaryDirectory
-        for item in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+        for item in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        where item.lastPathComponent != Self.folder.lastPathComponent {
             try? FileManager.default.removeItem(at: item)
         }
     }

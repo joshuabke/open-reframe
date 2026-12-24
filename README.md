@@ -34,6 +34,15 @@ swift run -c release reframe-tool cuts <video>             # the cuts as frame n
 swift run -c release reframe-tool proxy <video> <folder>   # the same, and keeps the small copy for the editor
 ```
 
+The app is `OpenReframe.xcodeproj`; open it with Xcode 26 or later and run it in a simulator. For your own iPhone, create a file `Local.xcconfig` next to it, which git ignores:
+
+```
+DEVELOPMENT_TEAM = <your team id>
+APP_IDENTIFIER = <an identifier of your own>
+```
+
+The UI tests make their own videos too. Only the one for the Photos picker needs a video there: `xcrun simctl addmedia booted <video>`. In CI they leave pictures of every screen in the artifact `screens`.
+
 ## License
 
 [AGPL-3.0](LICENSE), with an [additional permission for app stores](APP-STORE-PERMISSION.md): you may change and pass on Open Reframe, in app stores too, as long as you publish the source code of your version under the same terms. [Contributions](CONTRIBUTING.md) are accepted under the same terms.

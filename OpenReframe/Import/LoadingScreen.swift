@@ -23,7 +23,6 @@ struct LoadingScreen: View {
             }
             Button("Abbrechen", action: cancel).buttonStyle(.wide(.quiet))
         }
-        .keepsScreenOn()
     }
 }
 
@@ -35,13 +34,5 @@ struct FileName: View {
 
     var body: some View {
         Text(verbatim: name).lettering(.body).foregroundStyle(.muted).lineLimit(3).truncationMode(.middle)
-    }
-}
-
-extension View {
-    /// As long as this view is there, the iPhone does not lock itself.
-    func keepsScreenOn() -> some View {
-        onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 }

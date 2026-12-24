@@ -54,6 +54,9 @@ final class Importing {
 
     private func create(from video: URL, in library: Library, _ targetRatio: TargetRatio) async throws -> ProjectFile {
         let name = name ?? video.lastPathComponent
+        // The first picture is decoded now. In the background iOS takes the decoder away, and a good video would look
+        // like one that cannot be read.
+        while UIApplication.shared.applicationState == .background { try await Task.sleep(for: .milliseconds(200)) }
         return try await reporting {
             try await library.create(from: video, name: name, targetRatio: targetRatio, progress: $0)
         } to: { self.fraction = $0 }

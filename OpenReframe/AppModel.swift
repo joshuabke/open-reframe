@@ -33,6 +33,15 @@ final class AppModel {
         }
     }
 
+    /// Something is running that the user waits for, so the iPhone must not lock itself.
+    var isWorking: Bool {
+        switch screen {
+        case .importing: return true
+        case .project(let project): if case .search = project.step { return true } else { return false }
+        case .library, .importProblem: return false
+        }
+    }
+
     // MARK: Import
 
     func start(_ pick: Pick) {
@@ -42,7 +51,10 @@ final class AppModel {
             do {
                 let file = try await importing.run(into: library, targetRatio: targetRatio)
                 // Cancelled in the last moment, when it was already in the Library.
-                if Task.isCancelled { return try await library.delete(file.id) }
+                if Task.isCancelled {
+                    try await library.delete(file.id)
+                    return await load()
+                }
                 screen = .project(OpenProject(file))
             } catch {
                 if Task.isCancelled { return }
