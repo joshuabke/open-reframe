@@ -43,11 +43,10 @@ public struct ProxyPass: Sendable {
         var piece = finished.count
         var state = finished.state ?? PieceState(plan: plan, search: CutSearch(first: plan.first, rate: plan.rate, sensitivity: plan.sensitivity))
         try folder.clear(from: piece)
-        let shape = ProxyShape(source.facts)
         var frames = source.frames(state.next ..< plan.end).makeAsyncIterator()
         while state.next < plan.end {
             do {
-                let writer = try PieceWriter(url: folder.draft(piece), shape: shape, rate: plan.rate, first: state.next)
+                let writer = try PieceWriter(url: folder.draft(piece), facts: source.facts, rate: plan.rate, first: state.next)
                 do {
                     for _ in state.next ..< min(state.next + ProxyFolder.pieceLength, plan.end) {
                         guard let frame = try await frames.next() else { throw SourceError.readFailed(frame: state.next, underlying: nil) }
@@ -64,7 +63,7 @@ public struct ProxyPass: Sendable {
                 try folder.finish(piece, state)
             } catch {
                 try? folder.clear(from: piece)
-                throw error.isDiskFull ? ProxyError.diskFull : error
+                throw error.isOutOfSpace ? ProxyError.diskFull : error
             }
             piece += 1
         }
@@ -75,16 +74,4 @@ public struct ProxyPass: Sendable {
 public enum ProxyError: Error {
     /// The finished pieces are kept. With more space the pass goes on after them.
     case diskFull
-}
-
-extension Error {
-    /// AVFoundation wraps the error of the file system.
-    fileprivate var isDiskFull: Bool {
-        let error = self as NSError
-        switch (error.domain, error.code) {
-        case (AVFoundationErrorDomain, AVError.diskFull.rawValue), (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue),
-             (NSPOSIXErrorDomain, Int(ENOSPC)), (NSOSStatusErrorDomain, -34): return true
-        default: return error.underlyingErrors.contains { $0.isDiskFull }
-        }
-    }
 }

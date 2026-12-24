@@ -1,6 +1,6 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
-import Foundation
+import AVFoundation
 
 /// The app's own copy of a picked video.
 enum VideoCopy {
@@ -47,12 +47,12 @@ enum VideoCopy {
 }
 
 extension Error {
-    /// Foundation wraps the error of the file system.
+    /// Foundation and AVFoundation wrap the error of the file system.
     var isOutOfSpace: Bool {
         let error = self as NSError
         switch (error.domain, error.code) {
         case (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue), (NSPOSIXErrorDomain, Int(ENOSPC)),
-             (NSPOSIXErrorDomain, Int(EDQUOT)): return true
+             (NSPOSIXErrorDomain, Int(EDQUOT)), (AVFoundationErrorDomain, AVError.diskFull.rawValue), (NSOSStatusErrorDomain, -34): return true
         default: return error.underlyingErrors.contains { $0.isOutOfSpace }
         }
     }
