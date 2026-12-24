@@ -30,7 +30,7 @@ docs/
 2. One constant rate is chosen once and stored with the Project:
    - Files round their time stamps, so equal durations are no test. A line is fitted through all time stamps, with gaps counted as missing pictures.
    - The standard rate closest to that line is taken if every time stamp then lies within one tick of the file's time base. If it does not fit but the line itself does, the Source keeps its own rate.
-   - Otherwise the Source is variable. It gets the standard rate closest to its *usual* frame duration, not to its average, which dropped frames pull down.
+   - Otherwise the Source is variable and gets the standard rate closest to the line. Because gaps count as missing pictures, dropped frames do not pull the line down.
    - Standard rates: 24000/1001, 24, 25, 30000/1001, 30, 48, 50, 60000/1001, 60, 100, 120000/1001, 120.
 3. Time zero is the start of the first picture that is shown, even if the edit list cuts into it. Frame 0 is always this picture.
 4. Every other frame *n* shows the last picture that starts before *n* + ½, counted in frames. The half absorbs the rounding. With a variable rate a picture may be shown twice or skipped.
@@ -39,7 +39,7 @@ docs/
 7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it.
 8. Cuts, Shots and the Range are frame numbers on the Timeline of the whole Source, so they stay valid when the Range changes.
 
-The rule for constant rates was tried on 420 combinations of rate, time base (600 to 90000) and length, rounded and cut off: every one got its rate without a double or missing frame.
+The rule was tried on 420 constant combinations of rate, time base (600 to 90000) and length, rounded and cut off: no double or missing frame. A clip of a few frames may get the neighbouring rate, 30 instead of 29.97, which makes no difference at that length. It also holds when time stamps are off by one tick at random, except at 119.88 in a time base of 600.
 
 ## One formula for the Crop
 

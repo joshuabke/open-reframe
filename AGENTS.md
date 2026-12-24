@@ -19,7 +19,7 @@ Native iPhone app (SwiftUI, App Store) that reframes a finished video shot by sh
 - A Project that cannot be read is never overwritten.
 - Messages for users are German (du), plain and without technical detail. Details go to the log, without the user's file name.
 - No network access, no analytics. A new dependency needs a reason in the PR and a licence that allows commercial use without disclosure.
-- No real footage in the repo. Test videos are generated.
+- No real footage in the repo. Test videos are generated. The only exception is the freely licensed film in `docs/mockups`, credited there.
 
 ## Building
 
