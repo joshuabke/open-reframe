@@ -32,4 +32,6 @@ swift run shotwise-tool info <video>        # facts, frame rate and number of fr
 
 ## License
 
-[AGPL-3.0](LICENSE).
+[AGPL-3.0](LICENSE), with an [additional permission for app stores](APP-STORE-PERMISSION.md): you may change and pass on Shotwise, in app stores too, as long as you publish the source code of your version under the same terms. [Contributions](CONTRIBUTING.md) are accepted under the same terms.
+
+Copyright © 2026 Joshua Böke and contributors
