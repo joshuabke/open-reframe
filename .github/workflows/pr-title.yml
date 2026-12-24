@@ -1,9 +1,9 @@
 name: PR title
 
 # The squash merge makes the PR title the commit on main: Conventional Commits only.
-# Nothing is checked out, so pull_request_target runs no code of the PR.
+# Not pull_request_target: GitHub blocks it in public repos, and reading the title needs no more rights.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:

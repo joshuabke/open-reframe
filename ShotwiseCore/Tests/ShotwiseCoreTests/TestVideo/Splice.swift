@@ -1,0 +1,22 @@
+// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import AVFoundation
+
+/// Puts parts of a video one behind the other in the edit list, without touching the pictures, and can play the first
+/// part at another speed.
+func splice(_ url: URL, _ parts: [CMTimeRange], pause: CMTime? = nil, firstPartLasts: CMTime? = nil, to target: URL) async throws {
+    let source = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    let track = try await source.loadTracks(withMediaType: .video)[0]
+    let movie = try AVMutableMovie(settingsFrom: nil, options: nil)
+    movie.timescale = try await track.load(.naturalTimeScale)
+    movie.defaultMediaDataStorage = AVMediaDataStorage(url: target)
+    guard let copy = movie.addMutableTrack(withMediaType: .video, copySettingsFrom: track) else {
+        throw TestVideo.Failure(description: "no track")
+    }
+    for part in parts {
+        try copy.insertTimeRange(part, of: track, at: copy.timeRange.end.isNumeric ? copy.timeRange.end : .zero, copySampleData: true)
+    }
+    if let firstPartLasts { copy.scaleTimeRange(CMTimeRange(start: .zero, duration: parts[0].duration), toDuration: firstPartLasts) }
+    if let pause { copy.insertEmptyTimeRange(CMTimeRange(start: .zero, duration: pause)) }
+    try movie.writeHeader(to: target, fileType: .mov, options: .addMovieHeaderToDestination)
+}

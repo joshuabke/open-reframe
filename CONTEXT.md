@@ -13,8 +13,8 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Shot | Shot | Frames `start` (inclusive) to `end` (exclusive) between two Cuts. |
 | Cut | Schnitt | The first frame of a new Shot, as a frame number. Never seconds. |
 | Crop | Ausschnitt | The part of the Source that is visible in one frame, in the target ratio. |
-| Key Crop | Start, Ende | A stored Crop: centre `cx`, `cy` and size `s`, all 0 to 1. `s` is the share of the largest Crop that fits. |
-| Path | | Start and end Key Crop plus the easing curve. A still Shot has equal ends. |
+| Key Crop | Start, Ende | A stored Crop: centre `cx`, `cy` and size `s`, all 0 to 1. `s` is the share of the largest Crop that fits. One end of a Movement may have an `s` above 1, see the formula. |
+| Path | | Start and end Key Crop plus the easing curve. A still Shot has equal ends. `CropPath` in code, because SwiftUI has a `Path`. |
 | Zoom Factor | Zoom | One number per Mode of a Shot that scales the Path without changing what is stored. |
 | Mode | Bildmodus | Autoframe, Manual (Manuell) or Movement (Bewegung). Each Mode keeps its own Path. |
 | Movement | Bewegung | The Mode with two different Key Crops. Moving and zooming are one thing, not two Modes. |

@@ -28,8 +28,8 @@ docs/
 
 1. The frame index holds start time and duration of every picture in the Source, 16 bytes each. `AVSampleCursor` reads them without decoding. Its times are those of the media, so they are converted through the track's segments (the edit list). Several segments follow each other as they do in the player; an edit list that changes the speed is refused.
 2. One constant rate is chosen once and stored with the Project:
-   - Files round their time stamps, so equal durations are no test. A line is fitted through all time stamps, with gaps counted as missing pictures.
-   - The standard rate closest to that line is taken if every time stamp then lies within one tick of the file's time base. If it does not fit but the line itself does, the Source keeps its own rate.
+   - Files round their time stamps, so equal durations are no test. A line is fitted through the time stamps of all pictures that are shown, with gaps counted as missing pictures. They are the times of the media: cuts in the edit list do not change the rate.
+   - The standard rate closest to that line is taken if it is within 2 % and every time stamp then lies within one tick of the file's time base. (Without the 2 %, 12 pictures per second would fit into 24 as well.) If it does not fit but the line itself does, the Source keeps its own rate, as the simplest fraction that fits.
    - Otherwise the Source is variable and gets the standard rate closest to the line. Because gaps count as missing pictures, dropped frames do not pull the line down.
    - Standard rates: 24000/1001, 24, 25, 30000/1001, 30, 48, 50, 60000/1001, 60, 100, 120000/1001, 120.
 3. Time zero is the start of the first picture that is shown, even if the edit list cuts into it. Frame 0 is always this picture.
@@ -39,7 +39,7 @@ docs/
 7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it.
 8. Cuts, Shots and the Range are frame numbers on the Timeline of the whole Source, so they stay valid when the Range changes.
 
-The rule was tried on 420 constant combinations of rate, time base (600 to 90000) and length, rounded and cut off: no double or missing frame. A clip of a few frames may get the neighbouring rate, 30 instead of 29.97, which makes no difference at that length. It also holds when time stamps are off by one tick at random, except at 119.88 in a time base of 600.
+The tests try the rule on 450 constant combinations of rate, time base (600 to 90000) and length, rounded and cut off: no double or missing frame. A clip of a few frames may get the neighbouring rate, 30 instead of 29.97, which makes no difference at that length. It also holds when time stamps are off by one tick at random, except at 119.88 in a time base of 600.
 
 ## One formula for the Crop
 
@@ -73,6 +73,7 @@ crop(k, n):                                         frame k of n in the Shot
 - Only the two ends are limited. The set of allowed Crops is convex, so every Crop in between is inside the picture too, and the movement gets no kink at the edge.
 - `vmax` is in widths of the Crop per second, 0.5 to begin with, and stored with the Project. 1.875 is the steepest point of the curve. A movement that is too fast for its Shot becomes shorter from both ends; the editor shows the two ends as they will be.
 - Autoframe and Manual are the same case with equal ends.
+- A stored `s` is above 1 only where one end of a Movement was set wider than the Zoom Factor makes the other: its `s` is the Zoom Factor divided by what the slider shows for this end. The formula caps the result, not the stored value.
 - In Movement each end has its own position and size. With one end selected, the slider changes the size of that end; otherwise it scales both.
 
 ## Project files

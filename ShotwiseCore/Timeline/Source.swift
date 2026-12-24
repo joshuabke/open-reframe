@@ -1,0 +1,39 @@
+// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import AVFoundation
+
+/// Why a video cannot be used. For the log and for the app, which has its own words for the user.
+public enum SourceError: Error {
+    /// There is no video track, or it shows no picture.
+    case noPictures
+    /// This device cannot decode the video.
+    case notDecodable
+    /// The edit list plays a part faster or slower.
+    case changedSpeed
+    /// The file broke off or the system stopped the decoder. `frame` is the first one that is missing.
+    case readFailed(frame: Int, underlying: (any Error)?)
+}
+
+/// A video, opened: its facts and its Timeline. The file is never changed.
+public struct Source: Sendable {
+    public let asset: AVURLAsset
+    public let trackID: CMPersistentTrackID
+    public let facts: SourceFacts
+    public let timeline: Timeline
+
+    /// - Parameter rate: the rate stored with the Project. Without it the rate is chosen.
+    public init(url: URL, rate: FrameRate? = nil) async throws {
+        asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw SourceError.noPictures }
+        trackID = track.trackID
+        facts = try await SourceFacts(asset: asset, track: track)
+        guard facts.isDecodable else { throw SourceError.notDecodable }
+        timeline = try Timeline(index: try await FrameIndex(track: track), rate: rate)
+    }
+
+    /// The pictures of the Timeline from `range`, decoded one after the other.
+    public func frames(_ range: Range<Int>? = nil, pixelFormat: OSType? = nil) -> FrameSource {
+        let all = 0 ..< timeline.length
+        return FrameSource(source: self, range: range?.clamped(to: all) ?? all, pixelFormat: pixelFormat ?? facts.pixelFormat)
+    }
+}
