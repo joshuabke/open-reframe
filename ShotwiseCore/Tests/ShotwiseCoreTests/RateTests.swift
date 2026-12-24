@@ -32,7 +32,7 @@ struct RateTests {
     }
 
     @Test func ownRatesStaySimple() throws {
-        for rate in [(Int64(15), Int64(1)), (12, 1), (25, 2), (2997, 100)] {
+        for rate in [(Int64(15), Int64(1)), (12, 1), (12000, 1001), (25, 2), (2997, 100)] {
             let ticks = (0 ... Int64(1000)).map { TestVideo.roundedTick($0, rate, 90000) }
             #expect(try Timeline(ticks: ticks, timescale: 90000).rate == FrameRate(Int32(rate.0), Int32(rate.1)))
         }
@@ -47,7 +47,7 @@ struct RateTests {
             #expect(timeline.isConstant)
             #expect(timeline.length == 5000)
             // In a gap the picture before it stays.
-            for frame in 0 ..< timeline.length { #expect(kept[timeline.picture(at: frame)] == kept.last { $0 <= frame }) }
+            #expect((0 ..< timeline.length).allSatisfy { frame in kept[timeline.picture(at: frame)] == kept.last { $0 <= frame } })
         }
     }
 

@@ -56,7 +56,7 @@ struct RateChoice: Equatable {
 
         let closest = FrameRate.standard.min { abs($0.framesPerSecond / line - 1) < abs($1.framesPerSecond / line - 1) }!
         let fits = { (rate: FrameRate) in Self.fits(rate, starts, timescale) }
-        // 2 %: twice the real rate would fit as well, with every other frame missing.
+        // 2 %: half of 23.976 would fit into it as well, with every other frame a repeated one.
         if abs(closest.framesPerSecond / line - 1) < 0.02, fits(closest) {
             self.init(rate: closest, isConstant: true)
         } else if let own = Self.simplest(Int128(timescale) * frames, run, where: fits) {

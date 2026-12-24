@@ -29,7 +29,7 @@ docs/
 1. The frame index holds start time and duration of every picture in the Source, 16 bytes each. `AVSampleCursor` reads them without decoding. Its times are those of the media, so they are converted through the track's segments (the edit list). Several segments follow each other as they do in the player; an edit list that changes the speed is refused.
 2. One constant rate is chosen once and stored with the Project:
    - Files round their time stamps, so equal durations are no test. A line is fitted through the time stamps of all pictures that are shown, with gaps counted as missing pictures. They are the times of the media: cuts in the edit list do not change the rate.
-   - The standard rate closest to that line is taken if it is within 2 % and every time stamp then lies within one tick of the file's time base. (Without the 2 %, 12 pictures per second would fit into 24 as well.) If it does not fit but the line itself does, the Source keeps its own rate, as the simplest fraction that fits.
+   - The standard rate closest to that line is taken if it is within 2 % and every time stamp then lies within one tick of the file's time base. (Without the 2 %, half of 23.976 would fit into it as well, with every other frame a repeated one.) If it does not fit but the line itself does, the Source keeps its own rate, as the simplest fraction that fits.
    - Otherwise the Source is variable and gets the standard rate closest to the line. Because gaps count as missing pictures, dropped frames do not pull the line down.
    - Standard rates: 24000/1001, 24, 25, 30000/1001, 30, 48, 50, 60000/1001, 60, 100, 120000/1001, 120.
 3. Time zero is the start of the first picture that is shown, even if the edit list cuts into it. Frame 0 is always this picture.
