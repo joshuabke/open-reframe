@@ -31,8 +31,9 @@ public struct FrameSource: AsyncSequence, Sendable {
         /// A decoded picture and its index in the Timeline.
         private typealias Picture = (index: Int, buffer: CVPixelBuffer)
 
-        /// So many pictures behind a gap are tried one by one. H.264 and HEVC let at most 16 pictures be shown before one
-        /// that is stored ahead of them, so the next one that can do without the damaged one is among these.
+        /// So many pictures behind a gap are tried one by one. The decoder gives up at a damaged picture even if no other
+        /// needs it, so up to the next keyframe only what is stored before it can come. H.264 and HEVC let at most 16
+        /// pictures be shown before one that is stored ahead of them.
         private static let near = 16
         /// After so many failures in a row it is time to ask whether it is the decoder that does not work.
         private static let doubt = 64

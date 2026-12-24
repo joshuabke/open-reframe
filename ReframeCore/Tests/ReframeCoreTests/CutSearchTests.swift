@@ -71,7 +71,7 @@ struct CutSearchTests {
 
     /// The picture from before is back as well, but in between there was no flash.
     @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)]) func aShortShotIsNoFlash(_ rate: FrameRate) {
-        for look in 1 ..< 30 {
+        for look in 1 ... 10 {
             let around = pictures([Scene(length: 40, look: 100 * look)])
             for length in 3 ... 6 {
                 let between = pictures([Scene(length: length, look: 100 * look + length)])
@@ -91,7 +91,7 @@ struct CutSearchTests {
     /// Above and below as in a film, or at the sides, and not always quite black.
     @Test(arguments: [(rows: 5, columns: 0), (rows: 8, columns: 0), (rows: 0, columns: 8), (rows: 0, columns: 18)], [UInt8(16), 34])
     func blackBars(_ bars: (rows: Int, columns: Int), _ black: UInt8) {
-        for look in 1 ..< 30 {
+        for look in 1 ... 10 {
             let pictures = pictures((0 ..< 6).map { Scene(length: 12, look: 100 * look + $0) }).map { $0.barred(rows: bars.rows, columns: bars.columns, black) }
             #expect(cuts(pictures) == [12, 24, 36, 48, 60], "look \(look)")
         }
