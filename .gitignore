@@ -8,3 +8,6 @@ xcuserdata/
 # Local
 .DS_Store
 .tmp/
+
+# Signing team, per machine
+Local.xcconfig

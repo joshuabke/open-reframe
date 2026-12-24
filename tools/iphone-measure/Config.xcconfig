@@ -1,0 +1,4 @@
+CODE_SIGN_ENTITLEMENTS = Measure.entitlements
+
+// The signing team belongs to whoever builds: DEVELOPMENT_TEAM = … in Local.xcconfig, which is not checked in.
+#include? "Local.xcconfig"

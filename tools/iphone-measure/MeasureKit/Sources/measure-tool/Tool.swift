@@ -1,0 +1,50 @@
+// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import Foundation
+import MeasureKit
+
+/// Runs the measurements on a Mac, to check them, and makes the test videos for the iPhone.
+@main
+struct Tool {
+    static func main() async {
+        var arguments = Array(CommandLine.arguments.dropFirst())
+        func value(_ name: String) -> String? {
+            guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+            defer { arguments.removeSubrange(index...index + 1) }
+            return arguments[index + 1]
+        }
+        let frames = value("--frames").flatMap(Int.init), longFrames = value("--long-frames").flatMap(Int.init)
+        let copied = value("--copied")
+        guard arguments.count == 2, frames ?? 1 > 0, longFrames ?? 1 > 0 else {
+            print("""
+            measure-tool videos <folder> [--frames n]
+            measure-tool run <folder> [--frames n] [--long-frames n] [--copied <folder>]
+            """)
+            exit(64)
+        }
+        let folder = URL(filePath: arguments[1])
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            switch arguments[0] {
+            case "videos":
+                try await makeVideosForIPhone(in: folder, frames: frames ?? 300) { print($0) }
+            case "run":
+                var options = MeasureOptions(
+                    workDirectory: folder.appending(path: "work"), copiedVideos: copied.map { URL(filePath: $0) })
+                if let frames { options.frames = frames }
+                if let longFrames { options.longFrames = longFrames }
+                let store = ReportStore(directory: folder)
+                store.startOver()
+                let device = MeasureStep(id: "device", title: "Gerät") { $0.replaceLines(deviceLines()) }
+                await runSteps([device] + foregroundSteps(options), store: store, phase: AppPhase()) { _ in }
+                print(store.report?.text ?? "")
+            default:
+                print("Unbekannt: \(arguments[0])")
+                exit(64)
+            }
+        } catch {
+            print(describe(error))
+            exit(1)
+        }
+    }
+}
