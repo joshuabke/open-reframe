@@ -103,7 +103,8 @@ private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void)
                     withUnsafeCurrentTask { $0?.cancel() }
                 }
             }
-            #expect(try folder.items == [])
+            let left = try folder.items
+            #expect(left == [])
         }
     }
 
