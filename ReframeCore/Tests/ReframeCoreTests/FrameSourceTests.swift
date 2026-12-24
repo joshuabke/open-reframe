@@ -423,7 +423,7 @@ func openGroups(_ source: Source) async throws -> Int {
     func counted(_ source: Source, _ range: Range<Int>) async throws -> (frames: [(shown: Int?, isReplaced: Bool)]?, starts: Int) {
         final class Counter: Sendable { let starts = Mutex(0) }
         let counter = Counter()
-        let frames = try await FrameSource.$onStart.withValue({ counter.starts.withLock { $0 += 1 } }) {
+        let frames = try await FrameSource.$onStart.withValue({ counter.starts.withLock { $0 += 1 } }) { () -> [(shown: Int?, isReplaced: Bool)]? in
             do {
                 return try await framesOfDamaged(source, range)
             } catch SourceError.readFailed {
