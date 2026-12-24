@@ -162,6 +162,9 @@ public final class BackgroundLoad: Sendable {
         }
     }
 
+    /// Whether the app was in the background at all while this ran.
+    public var hasBackgroundTime: Bool { state.withLock { $0.backgroundSeconds > 0 } }
+
     /// The result so far, for the report.
     public func lines() -> [String] {
         state.withLock { state in

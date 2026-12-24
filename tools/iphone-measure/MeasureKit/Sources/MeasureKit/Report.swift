@@ -91,6 +91,11 @@ public final class ReportStore: Sendable {
         report?.steps.contains { $0.id == id && $0.state == .open } ?? false
     }
 
+    /// Whether going on would run this step: it is open, or not planned yet.
+    public func needs(_ id: String) -> Bool {
+        isOpen(id) || !(report?.steps.contains { $0.id == id } ?? false)
+    }
+
     func change(_ id: String, _ body: (inout Report.Step) -> Void) {
         change { report in
             if let index = report.steps.firstIndex(where: { $0.id == id }) { body(&report.steps[index]) }

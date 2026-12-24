@@ -18,14 +18,17 @@ public struct Grant<Time: Sendable>: Sendable {
     public var leftTooEarly = false
 }
 
+/// Takes the first offer the system grants. It only grants them to an app on screen: whoever left before that gets no
+/// refusal in the report that says nothing about the iPhone, but `leftTooEarly`.
 @MainActor
 public func firstGrant<Time>(of offers: [Offer<Time>], phase: AppPhase) async -> Grant<Time> {
     var grant = Grant<Time>()
-    for offer in offers where grant.time == nil {
+    for offer in offers where grant.time == nil && !phase.isInBackground {
         do {
             grant.time = try await offer.start()
             grant.lines.append("\(offer.name): läuft")
         } catch { grant.failures.append("\(offer.name): \(describe(error))") }
     }
+    grant.leftTooEarly = grant.time == nil && phase.isInBackground
     return grant
 }

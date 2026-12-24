@@ -11,7 +11,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		B10000000000000000000002 /* Measure.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Measure.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000000000000000000002 /* ShotwiseMeasure.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ShotwiseMeasure.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B10000000000000000000003 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -43,7 +43,7 @@
 		B10000000000000000000007 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				B10000000000000000000002 /* Measure.app */,
+				B10000000000000000000002 /* ShotwiseMeasure.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -71,7 +71,7 @@
 				B10000000000000000000019 /* MeasureKit */,
 			);
 			productName = Measure;
-			productReference = B10000000000000000000002 /* Measure.app */;
+			productReference = B10000000000000000000002 /* ShotwiseMeasure.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -177,7 +177,7 @@
 				);
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = de.joshuaboeke.ShotwiseMeasure;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = ShotwiseMeasure;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
@@ -199,7 +199,7 @@
 				);
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = de.joshuaboeke.ShotwiseMeasure;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = ShotwiseMeasure;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;

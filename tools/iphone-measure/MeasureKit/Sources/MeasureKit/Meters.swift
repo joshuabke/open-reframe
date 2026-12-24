@@ -4,8 +4,36 @@ import Foundation
 import MeasureSupport
 import Synchronization
 
+/// What one measurement did to the memory of the app.
+struct MemoryUse: Sendable {
+    var before: UInt64
+    var peak: UInt64
+    var lowestAvailable: UInt64
+
+    /// The start is given too: if something is left over from the measurement before, it shows.
+    var text: String {
+        "Speicher \(megabytes(before)) bis \(megabytes(peak))"
+            + (lowestAvailable > 0 ? ", mindestens \(megabytes(lowestAvailable)) frei" : "")
+    }
+}
+
+/// Runs one measurement and watches the memory meanwhile.
+func watchingMemory<T>(_ body: () async throws -> T) async rethrows -> (T, MemoryUse) {
+    let meter = MemoryMeter()
+    let before = meter.result.peak
+    let sampling = Task.detached(priority: .high) { await meter.run() }
+    defer { sampling.cancel() }
+    let result = try await body()
+    meter.sample()
+    return (result, MemoryUse(before: before, peak: meter.result.peak, lowestAvailable: meter.result.lowestAvailable))
+}
+
+/// Coders give their memory back with a delay. Waited for before a measurement, so that it does not count what the one
+/// before has left.
+func letMemorySettle() async throws { try await Task.sleep(for: .seconds(1)) }
+
 /// Samples the memory of the app every 20 ms and keeps the extremes.
-final class MemoryMeter: Sendable {
+private final class MemoryMeter: Sendable {
     struct Extremes: Sendable {
         var peak = MeasureFootprint()
         var lowestAvailable = MeasureAvailableMemory()

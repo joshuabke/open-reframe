@@ -28,6 +28,8 @@ jobs:
           persist-credentials: false
       - name: Test on macOS
         run: swift test --package-path MeasureKit
+      - name: Test run.sh
+        run: ./run-test.sh
       - name: Build for iOS
         run: >
           xcodebuild build -quiet -project Measure.xcodeproj -scheme Measure -configuration Release

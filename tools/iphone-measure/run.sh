@@ -29,9 +29,9 @@ device=$1
 here=$(cd "$(dirname "$0")" && pwd)
 app=de.joshuaboeke.ShotwiseMeasure
 work=$here/.tmp
-report=$work/bericht.txt
+# A new name for every run: the last report may be from a run of hours.
+report=$work/bericht-$(date +%Y-%m-%d-%H%M%S).txt
 mkdir -p "$work"
-rm -f "$report"
 
 locked() {
 	if [ -n "${BUILD_LOCK:-}" ]; then /usr/bin/lockf -k "$BUILD_LOCK" "$@"; else "$@"; fi
@@ -40,19 +40,25 @@ launch() {
 	xcrun devicectl device process launch --quiet --terminate-existing --device "$device" -- \
 		"$app" -run "$1" -long "$long"
 }
-fetch() {
+fetch() { # <file>, replaced only by a complete copy
 	xcrun devicectl device copy from --quiet --device "$device" --domain-type appDataContainer \
-		--domain-identifier "$app" --source Documents/bericht.txt --destination "$report" >/dev/null 2>&1
+		--domain-identifier "$app" --source Documents/bericht.txt --destination "$work/fetched.tmp" >/dev/null 2>&1 &&
+		mv "$work/fetched.tmp" "$1"
 }
-is_running() {
-	xcrun devicectl device info processes --quiet --device "$device" --json-output "$work/processes.json" \
-		>/dev/null 2>&1 || return 0 # not reachable is not ended
-	grep -q 'Measure.app' "$work/processes.json"
+app_state() {
+	if ! xcrun devicectl device info processes --quiet --device "$device" --json-output "$work/processes.json" \
+		>/dev/null 2>&1; then
+		echo unreachable
+	elif grep -q 'ShotwiseMeasure\.app' "$work/processes.json"; then
+		echo running
+	else
+		echo ended
+	fi
 }
 
 locked xcodebuild -project "$here/Measure.xcodeproj" -scheme Measure -configuration Release \
 	-destination 'generic/platform=iOS' -derivedDataPath "$work/build" -allowProvisioningUpdates -quiet build
-xcrun devicectl device install app --device "$device" "$work/build/Build/Products/Release-iphoneos/Measure.app"
+xcrun devicectl device install app --device "$device" "$work/build/Build/Products/Release-iphoneos/ShotwiseMeasure.app"
 
 if [ $videos = yes ]; then
 	kit=$here/MeasureKit
@@ -64,22 +70,44 @@ if [ $videos = yes ]; then
 	done
 fi
 
+# The app starts a new report. What is on the iPhone may be from a run by hand.
+fetch "${report%.txt}-vorher.txt" || :
 launch all
 echo "Läuft. Wenn die App es sagt: zum Home-Bildschirm wechseln und nach drei Minuten zurück."
 restarts=0
-while :; do
+failures=0 # in a row, every 20 s
+while [ $failures -lt 90 ]; do
 	sleep 20
-	if fetch; then
+	if fetch "$report"; then
 		sed -n '2p' "$report"
-		if grep -q '^Status: fertig$' "$report"; then break; fi
+		if grep -q '^Status: fertig$' "$report"; then
+			cat "$report"
+			echo "Gespeichert: $report"
+			exit 0
+		fi
 	fi
-	if ! is_running; then
+	case $(app_state) in
+	running) failures=0 ;;
+	unreachable)
+		failures=$((failures + 1))
+		echo "iPhone nicht erreichbar, Versuch $failures von 90. Die App misst trotzdem weiter." >&2
+		;;
+	ended)
 		# The system ended it, perhaps for memory. The report says where, and the rest is still to be measured.
-		restarts=$((restarts + 1))
-		[ $restarts -le 10 ] || { echo "Die App wird immer wieder beendet." >&2; exit 1; }
-		echo "Die App wurde beendet, es geht mit dem Rest weiter."
-		launch rest || echo "Start ging nicht, iPhone entsperren." >&2
-	fi
+		if [ $restarts -ge 10 ]; then
+			echo "Die App wird immer wieder beendet." >&2
+			exit 1
+		fi
+		if launch rest; then
+			restarts=$((restarts + 1))
+			failures=0
+			echo "Die App wurde beendet, es geht mit dem Rest weiter."
+		else
+			failures=$((failures + 1))
+			echo "Die App wurde beendet und startet nicht. iPhone entsperren, Versuch $failures von 90." >&2
+		fi
+		;;
+	esac
 done
-cat "$report"
-echo "Gespeichert: $report"
+echo "Aufgegeben. Der Bericht steht in der App, „Weiter messen“ macht dort weiter, wo sie steht." >&2
+exit 1

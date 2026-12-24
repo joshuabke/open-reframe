@@ -40,6 +40,7 @@ private struct Folder: ~Copyable {
         first.change("b") { $0.state = .running; $0.lines = ["Bild 40"] }
 
         let second = ReportStore(directory: folder.url)
+        #expect(second.needs("c") && second.needs("neu") && !second.needs("a") && !second.needs("b"))
         #expect(try folder.text.contains("Status: nicht fertig, 2 von 3"))
         await runSteps(steps, store: second, phase: AppPhase()) { _ in }
         #expect(ran.all == ["c"])

@@ -44,6 +44,9 @@ public struct StepContext: Sendable {
     public func log(_ line: String) { store.change(id) { $0.lines.append(line) } }
     public func replaceLines(_ lines: [String]) { store.change(id) { $0.lines = lines } }
 
+    /// The step counts as failed, whatever else it finds out.
+    public func fail(_ text: String) { store.change(id) { $0.failures.append(text) } }
+
     /// Shown while the step runs, not part of the report.
     public func progress(_ text: String) { status(text) }
 
@@ -55,8 +58,7 @@ public struct StepContext: Sendable {
     /// Part of a step that may fail while the rest goes on. The step then counts as failed.
     func attempt(_ what: String, _ body: () async throws -> String) async {
         do { log("\(what): \(try await body())") } catch {
-            let text = "\(what): \(describe(error))"
-            store.change(id) { $0.failures.append(text) }
+            fail("\(what): \(describe(error))")
         }
     }
 }
@@ -75,24 +77,20 @@ public func runSteps(
             status("Schritt \(index + 1) von \(steps.count): \($0)")
         }
         context.progress(step.title)
-        // The coders of the step before give their memory back with a delay.
-        try? await Task.sleep(for: .seconds(1))
+        // Not before the steps the user waits for to leave the app.
+        if step.needsForeground { try? await letMemorySettle() }
         let timesLeft = phase.timesLeft
         store.change(step.id) { $0.state = .running }
 
-        let meter = MemoryMeter()
-        let sampling = Task.detached(priority: .high) { await meter.run() }
         let heat = thermalWord()
-        let watch = Stopwatch(), before = meter.result.peak
-        var failure: String?
-        do { try await step.run(context) } catch { failure = describe(error) }
-        sampling.cancel()
-        meter.sample()
-
-        let memory = meter.result
-        var conditions = "Dauer \(minutes(watch.seconds)), Wärme \(heat) bis \(thermalWord()), "
-            + "Speicher der App \(megabytes(before)) bis \(megabytes(memory.peak))"
-        if memory.lowestAvailable > 0 { conditions += ", mindestens \(megabytes(memory.lowestAvailable)) frei" }
+        let watch = Stopwatch()
+        let (failure, memory) = await watchingMemory { () -> String? in
+            do {
+                try await step.run(context)
+                return nil
+            } catch { return describe(error) }
+        }
+        let conditions = "Dauer \(minutes(watch.seconds)), Wärme \(heat) bis \(thermalWord()), \(memory.text)"
         store.change(step.id) {
             if let failure { $0.failures.append(failure) }
             if step.needsForeground && phase.timesLeft != timesLeft {

@@ -17,7 +17,8 @@ struct LongSample: Sendable {
 }
 
 /// Decodes `clip` again and again until `frames` pictures are read, shrinks each on the GPU and writes the Proxy in
-/// pieces of 300, as the app will. Nothing is kept: a piece is deleted as soon as it is complete.
+/// pieces of 300, as the app will. Nothing is kept: a piece is deleted as soon as it is complete. Ends early when the
+/// iPhone gets critically hot: where that happens is an answer too, and going on would only wear it out.
 func proxyRun(
     clip: URL, frames: Int, sampleEvery: Int, workDirectory: URL,
     heat: @Sendable () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState },
@@ -28,7 +29,7 @@ func proxyRun(
     let drawing = try Drawing()
     let watch = Stopwatch()
     var samples: [LongSample] = []
-    var started = 0, written = 0
+    var started = 0, written = 0, tooHot = false
     // The GPU works on up to three pictures while the next one is decoded.
     var pending: [Drawing.Pending] = []
     var writer: MovieWriter?
@@ -41,29 +42,34 @@ func proxyRun(
         writer = current
         try await current.append(picture.target, frame: written % pieceLength)
         written += 1
-        if written % pieceLength == 0 || written == frames {
-            _ = try await current.finish()
-            writer = nil
-            try? FileManager.default.removeItem(at: piece)
-        }
-        if written % sampleEvery == 0 || written == frames {
-            let before = samples.last
-            let seconds = watch.seconds
-            let sample = LongSample(
-                frame: written, seconds: seconds,
-                perSecond: Double(written - (before?.frame ?? 0)) / (seconds - (before?.seconds ?? 0)),
-                memory: MeasureFootprint(), heat: thermalWord())
-            samples.append(sample)
-            onSample(sample)
-        }
+        if written % pieceLength == 0 { try await finishPiece() }
+        if heat() == .critical { tooHot = true }
+        if written % sampleEvery == 0 { takeSample() }
+    }
+
+    func finishPiece() async throws {
+        _ = try await writer?.finish()
+        writer = nil
+        try? FileManager.default.removeItem(at: piece)
+    }
+
+    func takeSample() {
+        let before = samples.last
+        let seconds = watch.seconds
+        let sample = LongSample(
+            frame: written, seconds: seconds,
+            perSecond: Double(written - (before?.frame ?? 0)) / (seconds - (before?.seconds ?? 0)),
+            memory: MeasureFootprint(), heat: thermalWord(heat()))
+        samples.append(sample)
+        onSample(sample)
     }
 
     let pool = try makePool(.proxy)
     do {
-        while started < frames {
+        while started < frames && !tooHot {
             let reader = try await FrameReader(clip, format: ClipSpec.long.pixelFormat)
             defer { reader.cancel() }
-            while started < frames, let next = try autoreleasepool(invoking: { () -> Drawing.Pending? in
+            while started < frames, !tooHot, let next = try autoreleasepool(invoking: { () -> Drawing.Pending? in
                 guard let source = try reader.next() else { return nil }
                 return try drawing.startShrinking(source, into: makeBuffer(pool))
             }) {
@@ -74,10 +80,12 @@ func proxyRun(
             if reader.frames == 0 { throw MeasureError("Das Testvideo ist leer") }
         }
         while !pending.isEmpty { try await writeOldest() }
+        try await finishPiece()
+        if written > samples.last?.frame ?? 0 { takeSample() }
     } catch {
         throw StoppedError(frames: written, underlying: (error as? StoppedError)?.underlying ?? error)
     }
-    return (samples, false)
+    return (samples, tooHot)
 }
 
 func measureLongRun(_ options: MeasureOptions, _ context: StepContext) async throws {
@@ -96,7 +104,7 @@ func measureLongRun(_ options: MeasureOptions, _ context: StepContext) async thr
     context.log("Quelle \(ClipSpec.long.title), \(options.longClipFrames) Bilder immer wieder, "
         + "Vorschau \(ClipSpec.proxy.title) in Stücken von 300. Ohne Suche nach Schnitten")
     context.log("Wärme beim Start: \(thermalWord())" + (waited > 0 ? ", nach \(waited) s Abkühlen" : ""))
-    let (samples, _) = try await proxyRun(
+    let (samples, tooHot) = try await proxyRun(
         clip: clip, frames: options.longFrames, sampleEvery: options.longClipFrames,
         workDirectory: options.workDirectory
     ) { sample in
@@ -104,6 +112,7 @@ func measureLongRun(_ options: MeasureOptions, _ context: StepContext) async thr
         context.progress("Langer Lauf, Bild \(sample.frame) von \(options.longFrames)")
     }
     guard let first = samples.first, let last = samples.last else { return }
+    if tooHot { context.log("Bei Bild \(last.frame) beendet: Das iPhone war kritisch heiß") }
     let length = Double(last.frame) / Double(ClipSpec.rate)
     context.log("Zusammen: \(minutes(length)) Video in \(minutes(last.seconds)). "
         + "Am Anfang \(number(first.perSecond)) je Sekunde, am Ende \(number(last.perSecond)), "

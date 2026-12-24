@@ -68,14 +68,20 @@ final class MeasureModel {
     func start(over: Bool) {
         guard stage == .ready, let load else { return }
         stage = .running
-        UIApplication.shared.isIdleTimerDisabled = true
-        if over {
-            try? FileManager.default.removeItem(at: options.workDirectory)
-            store.startOver()
+        status = "Noch in der App bleiben, es geht gleich los"
+        // First of all: the user may leave at any moment, and then it is too late to ask.
+        var request: Task<Grant<any BackgroundTime>, Never>?
+        if case .success = load, over || store.needs(backgroundStepID) {
+            request = Task { await requestBackgroundTime(phase: phase) }
         }
+        UIApplication.shared.isIdleTimerDisabled = true
         options.includesLongRun = includesLongRun
-        let steps = [deviceStep, backgroundStep(load, phase: phase)] + foregroundSteps(options)
         Task {
+            if over {
+                try? FileManager.default.removeItem(at: options.workDirectory)
+                store.startOver()
+            }
+            let steps = [deviceStep, backgroundStep(load, request: request)] + foregroundSteps(options)
             await runSteps(steps, store: store, phase: phase) { text in
                 Task { @MainActor in self.show(text) }
             }

@@ -164,6 +164,12 @@ public struct ClipFacts: Sendable, Equatable {
         return (Int(bytes[17] & 7) + 8, chroma)
     }
 
+    /// Planar format with the depth and chroma of the video.
+    var wantedFormat: OSType {
+        let isProRes = codec.hasPrefix("ap")
+        return planarFormat(bits: bits ?? (isProRes ? 10 : 8), chroma: chroma ?? (isProRes ? .c422 : .c420))
+    }
+
     /// Whether the file is what was asked for. An encoder may quietly fall back to less.
     func matches(_ spec: ClipSpec) -> Bool {
         width == spec.width && height == spec.height

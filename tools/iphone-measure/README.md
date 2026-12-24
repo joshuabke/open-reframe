@@ -10,11 +10,13 @@ Shotwise, and has its own bundle ID.
    empty `CODE_SIGN_ENTITLEMENTS =` to `Local.xcconfig`. The app then measures without the GPU in the background.
 2. `tools/iphone-measure/run.sh <device id>` builds, installs, starts, waits and prints the report. Or build with Xcode and
    tap "Messen".
-3. When the app says so, go to the home screen, and come back after three minutes. After that it stays open and does the
-   rest by itself. Connect the charger and turn off Low Power Mode.
+3. Stay in the app until it says "Jetzt zum Home-Bildschirm wechseln", and come back after three minutes. iOS grants the
+   time in the background only to an app on screen; whoever leaves before gets "Zu früh verlassen" and has to start over.
+   After that the app stays open and does the rest by itself. Connect the charger and turn off Low Power Mode.
 
 The report is in the app, with a button to share it, and in the app's Documents as `bericht.txt`. It is written after every
-step. If the system ends the app, the step is marked, and "Weiter messen" goes on with the next one.
+step. If the system ends the app, the step is marked, and "Weiter messen" goes on with the next one. `run.sh` keeps its copies
+in `.tmp/` next to it, one per run, and puts what was on the iPhone before into `…-vorher.txt`.
 
 Any video in the app's folder in Files (`.mov`, `.mp4`, `.m4v`) is decoded too. That is the way to try a file from a real
 camera. Its name does not appear in the report. Delete the app when you are done, the copied videos go with it.
@@ -23,13 +25,15 @@ camera. Its name does not appear in the report. Delete the app when you are done
 
 | Step | How |
 | --- | --- |
-| Im Hintergrund | Decoding, encoding and Metal run side by side, none waits for another, while the app is off screen. The report says up to which picture each went on |
+| Im Hintergrund | Decoding, encoding and Metal run side by side, none waits for another, while the app is off screen. The report says up to which picture each went on. "Kodieren" counts pictures handed to the encoder; the last few of them may not be finished yet |
 | Kodieren | 300 generated pictures with `AVAssetWriter`. The file is checked for size, depth and chroma |
-| Dekodieren | The same video with `AVAssetReader`: once as the decoder likes it, once in the planar format the app wants, then five pictures in every other format |
-| Langer Lauf | 60,000 pictures in 4K, 10 bit: decode, shrink on the GPU, write the Proxy in pieces of 300. Without the search for Cuts |
+| Dekodieren | The same video with `AVAssetReader`: once as the decoder likes it, once in the planar format the app wants. Each has its own peak of memory |
+| Weitere Pixelformate | Five pictures in every other format. A step of its own, because some take several times the memory |
+| Langer Lauf | 60,000 pictures in 4K, 10 bit: decode, shrink on the GPU, write the Proxy in pieces of 300. Without the search for Cuts. Ends early when the iPhone gets critically hot, and says at which picture |
 
-Hardware or software is what VideoToolbox answers for a session of the same kind. Memory is what iOS counts against the app;
-what the coders use in their own processes is not in it. Speeds of encoding contain the drawing of the test picture, which is
+Hardware or software is what VideoToolbox answers for a session of the same kind. Memory is what iOS counts against the app,
+from the start of the measurement to its peak; what the coders use in their own processes is not in it. A high start is left
+over from the measurement before. Speeds of encoding contain the drawing of the test picture, which is
 given separately.
 
 ## On a Mac
@@ -38,5 +42,6 @@ Everything except the background task is in `MeasureKit` and runs on a Mac as we
 
 ```
 swift test --package-path tools/iphone-measure/MeasureKit
+tools/iphone-measure/run-test.sh
 swift run --package-path tools/iphone-measure/MeasureKit -c release measure-tool run <folder> --frames 60 --long-frames 3000
 ```

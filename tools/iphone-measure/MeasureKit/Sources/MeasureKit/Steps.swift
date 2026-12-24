@@ -31,11 +31,13 @@ public func foregroundSteps(_ options: MeasureOptions, specs: [ClipSpec] = ClipS
                 try await measureEncoding(spec, frames: options.frames, to: url, $0)
             },
             MeasureStep(id: "decode-\(spec.id)", title: "Dekodieren \(spec.title)") {
-                defer { try? FileManager.default.removeItem(at: url) }
-                guard FileManager.default.fileExists(atPath: url.path) else {
-                    throw MeasureError("Kein Testvideo, weil das Kodieren nicht ging")
-                }
+                try requireVideo(url)
                 try await measureDecoding(url, expected: options.frames, $0)
+            },
+            MeasureStep(id: "formats-\(spec.id)", title: "Weitere Pixelformate \(spec.title)") {
+                defer { try? FileManager.default.removeItem(at: url) }
+                try requireVideo(url)
+                try await tryFormats(url, $0)
             },
         ]
     }
@@ -46,12 +48,21 @@ public func foregroundSteps(_ options: MeasureOptions, specs: [ClipSpec] = ClipS
         steps.append(MeasureStep(id: "copied-\(index + 1)", title: "Dekodieren: \(title)") {
             try await measureDecoding(url, limit: max(options.frames, 300), $0)
         })
+        steps.append(MeasureStep(id: "copied-\(index + 1)-formats", title: "Weitere Pixelformate: \(title)") {
+            try await tryFormats(url, $0)
+        })
     }
     steps.append(MeasureStep(id: "long", title: "Langer Lauf: 4K lesen und Vorschau schreiben") {
         guard options.includesLongRun else { return $0.log("Ausgeschaltet") }
         try await measureLongRun(options, $0)
     })
     return steps
+}
+
+private func requireVideo(_ url: URL) throws {
+    guard FileManager.default.fileExists(atPath: url.path) else {
+        throw MeasureError("Kein Testvideo, weil das Kodieren nicht ging")
+    }
 }
 
 func copiedVideos(in directory: URL?) -> [URL] {
@@ -126,29 +137,39 @@ private func measureDecoding(
     }
 
     func measure(_ format: OSType?) async throws -> String {
-        let result = try await decodeClip(url, format: format, limit: limit) {
-            context.progress("\(context.title), Bild \($0)")
+        try await letMemorySettle()
+        let (result, memory) = try await watchingMemory {
+            try await decodeClip(url, format: format, limit: limit) {
+                context.progress("\(context.title), Bild \($0)")
+            }
         }
         if let expected, result.frames != expected {
             throw MeasureError("Nur \(result.frames) von \(expected) Bildern gelesen")
         }
         return "\(fourCC(result.pixelFormat)) \(result.width)x\(result.height), \(result.frames) Bilder, "
-            + "\(number(result.perSecond)) je Sekunde, Metal-Texturen: \(result.metal)"
+            + "\(number(result.perSecond)) je Sekunde, \(memory.text), Metal-Texturen: \(result.metal)"
     }
     await context.attempt("Ohne Vorgabe") { try await measure(nil) }
-    let wanted = planarFormat(bits: facts.bits ?? (facts.codec.hasPrefix("ap") ? 10 : 8),
-                              chroma: facts.chroma ?? (facts.codec.hasPrefix("ap") ? .c422 : .c420))
-    await context.attempt("Verlangt \(fourCC(wanted))") { try await measure(wanted) }
+    await context.attempt("Verlangt \(fourCC(facts.wantedFormat))") { try await measure(facts.wantedFormat) }
+}
 
+/// Which other pixel formats the decoder hands out. A step of its own: some of them take several times the memory of
+/// the format the app wants. The report says which one is tried, in case the system ends the app over it.
+private func tryFormats(_ url: URL, _ context: StepContext) async throws {
+    let facts = try await clipFacts(url)
     var answers: [String] = []
-    for format in candidates where format != wanted {
+    func write(_ last: [String] = []) {
+        context.replaceLines(["Je 5 Bilder: " + (answers + last).joined(separator: "; ")])
+    }
+    for format in candidates where format != facts.wantedFormat {
+        write(["\(fourCC(format)) wird probiert"])
         do {
             let result = try await decodeClip(url, format: format, limit: 5)
             let given = result.pixelFormat == format ? "ja" : "gibt \(fourCC(result.pixelFormat))"
             answers.append("\(fourCC(format)) \(given)")
         } catch { answers.append("\(fourCC(format)) nein (\(describe(error)))") }
     }
-    context.log("Weitere Formate, je 5 Bilder: " + answers.joined(separator: "; "))
+    write()
 }
 
 /// What the device says about itself.

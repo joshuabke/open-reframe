@@ -5,13 +5,30 @@ import MeasureKit
 import Synchronization
 import UIKit
 
-/// How long decoding, encoding and Metal go on once the app has left the screen.
-func backgroundStep(_ load: Result<BackgroundLoad, any Error>, phase: AppPhase) -> MeasureStep {
-    MeasureStep(id: "background", title: "Im Hintergrund", needsForeground: false) { context in
-        let load = try load.get(), seconds = 180.0
-        var head: [String] = []
-        let time = await requestTime(seconds: seconds) { head.append($0) }
+let backgroundStepID = "background"
+private let backgroundSeconds = 180.0
+
+/// How long decoding, encoding and Metal go on once the app has left the screen. The time for it is requested before
+/// the step runs, see `requestBackgroundTime`.
+func backgroundStep(
+    _ load: Result<BackgroundLoad, any Error>, request: Task<Grant<any BackgroundTime>, Never>?
+) -> MeasureStep {
+    MeasureStep(id: backgroundStepID, title: "Im Hintergrund", needsForeground: false) { context in
+        let load = try load.get(), seconds = backgroundSeconds
+        context.progress("Noch in der App bleiben, es geht gleich los")
+        guard let grant = await request?.value else { throw MeasureError("Keine Zeit im Hintergrund angefordert") }
+        var head = grant.lines
         context.replaceLines(head)
+        grant.failures.forEach(context.fail)
+        if grant.leftTooEarly {
+            throw MeasureError("Zu früh verlassen: Die App muss offen bleiben, bis sie zum Wechseln auffordert. "
+                + "Nicht gemessen, bitte neu messen")
+        }
+        let time: any BackgroundTime
+        if let granted = grant.time { time = granted } else {
+            head.append("Stattdessen die kurze Zeit, die jede App bekommt")
+            time = await ShortTime.start()
+        }
 
         let lastWrite = Mutex(Stopwatch())
         let fixed = head
@@ -37,36 +54,34 @@ func backgroundStep(_ load: Result<BackgroundLoad, any Error>, phase: AppPhase) 
         context.replaceLines(fixed + load.lines() + [end])
         // Last, because the app may be suspended at once.
         await time.finish()
-        if ending == .neverLeft { throw MeasureError("Im Hintergrund nicht gemessen") }
+        if !load.hasBackgroundTime { throw MeasureError("Im Hintergrund nicht gemessen") }
     }
 }
 
 /// Permission to go on in the background.
-private protocol BackgroundTime: Sendable {
+protocol BackgroundTime: Sendable {
     var isExpired: Bool { get }
     func report(_ done: Double, of total: Double)
     func finish() async
 }
 
-/// A continued processing task if the system gives one, with the GPU if it offers that. Otherwise the short time every
-/// app gets.
-private func requestTime(seconds: Double, log: (String) -> Void) async -> any BackgroundTime {
+/// A continued processing task, with the GPU if the iPhone offers that. Called at the tap, before anything else: the
+/// system only accepts the request while the app is on screen.
+@MainActor
+func requestBackgroundTime(phase: AppPhase) async -> Grant<any BackgroundTime> {
+    var offers: [Offer<any BackgroundTime>] = [], line = "Fortgesetzte Aufgabe: gibt es erst ab iOS 26"
     if #available(iOS 26, *) {
         let offersGPU = BGTaskScheduler.supportedResources.contains(.gpu)
-        log("supportedResources: \(offersGPU ? "GPU" : "keine GPU")")
-        for gpu in offersGPU ? [true, false] : [false] {
-            let name = "Fortgesetzte Aufgabe \(gpu ? "mit" : "ohne") GPU"
-            do {
-                let task = try await ContinuedTask.start(gpu: gpu, seconds: seconds)
-                log("\(name): läuft")
-                return task
-            } catch { log("\(name): \(describe(error))") }
+        line = "supportedResources: \(offersGPU ? "GPU" : "keine GPU")"
+        offers = (offersGPU ? [true, false] : [false]).map { gpu in
+            Offer("Fortgesetzte Aufgabe \(gpu ? "mit" : "ohne") GPU") {
+                try await ContinuedTask.start(gpu: gpu, seconds: backgroundSeconds)
+            }
         }
-    } else {
-        log("Fortgesetzte Aufgabe: gibt es erst ab iOS 26")
     }
-    log("Stattdessen die kurze Zeit, die jede App bekommt")
-    return await ShortTime.start()
+    var grant = await firstGrant(of: offers, phase: phase)
+    grant.lines.insert(line, at: 0)
+    return grant
 }
 
 @available(iOS 26, *)

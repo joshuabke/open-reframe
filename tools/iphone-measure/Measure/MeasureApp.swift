@@ -20,8 +20,8 @@ struct MeasureView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Shotwise: Messen").font(.title.bold())
-            Text("Tippe auf den Knopf und wechsle gleich zum Home-Bildschirm. Öffne die App nach drei Minuten "
-                + "wieder und lass sie dann offen, am besten am Ladekabel.")
+            Text("Tippe auf den Knopf und warte, bis die App dich zum Home-Bildschirm schickt. Öffne sie nach drei "
+                + "Minuten wieder und lass sie dann offen, am besten am Ladekabel.")
                 .foregroundStyle(.secondary)
             Toggle("Langer Lauf: 40 Minuten 4K", isOn: $model.includesLongRun).disabled(model.stage != .ready)
 
