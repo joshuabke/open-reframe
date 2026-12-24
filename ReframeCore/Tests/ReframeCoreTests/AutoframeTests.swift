@@ -150,12 +150,38 @@ extension TestVideo {
     /// Eyes and mouth of schnitt-a are around 0.55, those of schnitt-b around 0.5. The Shots reach over the border of two
     /// pieces.
     @Test(arguments: [0, 90, 180, 270]) func facesInAnyDirection(_ rotation: Int) async throws {
-        let scenes = [Scene(length: 280, still: .init(name: "schnitt-a")), Scene(length: 60, still: .init(name: "schnitt-b")), Scene(length: 1, still: .init(name: "schnitt-a"))]
+        let scenes = [Scene(length: 280, still: .init(name: "schnitt-a")), Scene(length: 60, still: .init(name: "schnitt-b"))]
         let (width, height) = rotation % 180 == 0 ? (1280, 720) : (720, 1280)
-        try await TestVideo.stills(Array(scenes[0 ... 1]), width: width, height: height, rotation: rotation).suggest { autoframe, _ in
+        try await TestVideo.stills(scenes, width: width, height: height, rotation: rotation).suggest { autoframe, _ in
             let found = try await autoframe.run([0 ..< 280, 280 ..< 340, 339 ..< 340])
             #expect((0.48 ... 0.62).contains(found[0].crop.cx) && (0.43 ... 0.57).contains(found[1].crop.cx) && (0.43 ... 0.57).contains(found[2].crop.cx))
             #expect(found.allSatisfy { $0.confidence > 0.8 && $0.movement == nil && $0.crop.cy == 0.5 && $0.crop.s == 1 })
+        }
+    }
+
+    /// Stored narrower than shown, with pixels that are wider than high.
+    @Test func pixelsThatAreNotSquare() async throws {
+        var video = TestVideo.stills([Scene(length: 30, still: .init(name: "schnitt-a"))], width: 960)
+        video.pixelAspect = (4, 3)
+        try await video.suggest { autoframe, _ in
+            let found = try await autoframe.run([0 ..< 30])
+            #expect(abs(autoframe.sourceRatio - 16.0 / 9) < 0.01 && (0.48 ... 0.62).contains(found[0].crop.cx) && found[0].confidence > 0.8)
+        }
+    }
+
+    /// Now the Crop can only go up and down.
+    @Test func aTargetWiderThanTheSource() async throws {
+        try await TestVideo.stills([Scene(length: 30, still: .init(name: "k09"))], width: 960).suggest(TargetRatio(16, 9)!) { autoframe, _ in
+            let found = try await autoframe.run([0 ..< 30])
+            #expect(found[0].crop.cx == 0.5 && found[0].crop.cy < 0.42 && found[0].confidence > 0.8)
+        }
+    }
+
+    @Test func somethingThatMoves() async throws {
+        try await TestVideo.stills([Scene(length: 60, look: 5, objects: .left), Scene(length: 60, look: 5, objects: .left, disturbances: [.flicker])]).suggest { autoframe, _ in
+            let found = try await autoframe.run([0 ..< 60, 60 ..< 120])
+            #expect((0.1 ... 0.3).contains(found[0].crop.cx) && (0.1 ... 0.3).contains(found[1].crop.cx))
+            #expect(found.allSatisfy { $0.confidence > Suggestion.unsureBelow && $0.movement == nil })
         }
     }
 

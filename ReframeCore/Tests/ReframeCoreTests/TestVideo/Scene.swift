@@ -34,6 +34,8 @@ struct Scene: Sendable {
         case slow
         /// Large shapes that cross the picture in a few frames, like hands in front of a still camera.
         case fast
+        /// One disc that goes round at the left, always in the same small place.
+        case left
     }
 
     enum Disturbance: Hashable, Sendable {
@@ -153,6 +155,9 @@ struct Painter {
                 let t = Double(k) / 90 + phase
                 context.fillEllipse(in: CGRect(x: 0.4 + 0.3 * sin(t), y: 0.35 + 0.2 * cos(1.3 * t), width: size, height: size * Double(width) / Double(height)))
             }
+        case .left:
+            let t = Double(k) / 8
+            context.fillEllipse(in: CGRect(x: 0.15 + 0.04 * sin(t), y: 0.5 + 0.08 * cos(t), width: 0.09, height: 0.09 * Double(width) / Double(height)))
         case .fast:
             for phase in [0.0, 1.7] {
                 let t = Double(k) / 2.5 + phase
