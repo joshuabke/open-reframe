@@ -28,6 +28,14 @@ struct Scene: Sendable {
         case noise
         /// Black at the end of the scene: the fade takes the first number of pictures, the black tail the second.
         case fadeOut(over: Int, black: Int)
+        /// So many pictures are nearly white.
+        case flash(at: Int, lasting: Int)
+        /// So many pictures are black.
+        case blackout(at: Int, lasting: Int)
+        /// The scene before shines through at the beginning and fades away.
+        case dissolve(over: Int)
+        /// The camera is thrown around: three quarters of a picture width from picture to picture.
+        case pan(at: Int, lasting: Int)
     }
 }
 
@@ -50,29 +58,47 @@ struct Painter {
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: CGFloat(width), y: -CGFloat(height))
 
-        var start = 0
-        var scene = scenes[0]
-        for next in scenes {
-            scene = next
-            if number - start < next.length { break }
-            start += next.length
+        var (start, index) = (0, 0)
+        while index < scenes.count - 1, number - start >= scenes[index].length {
+            start += scenes[index].length
+            index += 1
         }
-        paint(scene, number - start, seed: number, context)
+        paint(scenes[index], number - start, seed: number, context)
+        for case let .dissolve(over) in scenes[index].disturbances where index > 0 && number - start < over {
+            context.setAlpha(1 - Double(number - start + 1) / Double(over + 1))
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            paint(scenes[index - 1], scenes[index - 1].length + number - start, seed: number, context)
+            context.endTransparencyLayer()
+            context.setAlpha(1)
+        }
         if isNumbered { NumberStrip.draw(number, context) }
     }
 
     private func paint(_ scene: Scene, _ k: Int, seed: Int, _ context: CGContext) {
-        var random = Dice(seed: UInt64(scene.look) + 1)
         let fill = { (color: CGColor, rect: CGRect) in
             context.setFillColor(color)
             context.fill(rect)
         }
-        fill(random.color(0.25 ... 0.6), CGRect(x: 0, y: 0, width: 1, height: 1))
-        for _ in 0 ..< 14 {
-            let rect = CGRect(x: random.next(-0.1 ... 0.9), y: random.next(-0.1 ... 0.9), width: random.next(0.05 ... 0.4), height: random.next(0.05 ... 0.4))
-            fill(random.color(0.1 ... 0.9), rect)
+        let background = { (look: Int) in
+            var random = Dice(seed: UInt64(look) + 1)
+            fill(random.color(0.25 ... 0.6), CGRect(x: 0, y: 0, width: 1, height: 1))
+            for _ in 0 ..< 14 {
+                let rect = CGRect(x: random.next(-0.1 ... 0.9), y: random.next(-0.1 ... 0.9), width: random.next(0.05 ... 0.4), height: random.next(0.05 ... 0.4))
+                fill(random.color(0.1 ... 0.9), rect)
+            }
+            return random.color(0.5 ... 1)
         }
-        let shape = random.color(0.5 ... 1)
+        let shape = background(scene.look)
+        for case let .pan(at, lasting) in scene.disturbances where k >= at {
+            let way = 0.75 * Double(min(k - at + 1, lasting))
+            for part in Int(way) ... Int(way) + 1 {
+                context.saveGState()
+                context.translateBy(x: Double(part) - way, y: 0)
+                context.clip(to: CGRect(x: 0, y: 0, width: 1, height: 1))
+                _ = background(scene.look + 1000 * part)
+                context.restoreGState()
+            }
+        }
         context.setFillColor(shape)
         switch scene.objects {
         case .none: break
@@ -100,6 +126,11 @@ struct Painter {
             case let .fadeOut(over, black):
                 let position = Double(k - (scene.length - black - over) + 1) / Double(over)
                 fill(CGColor(gray: 0, alpha: min(max(position, 0), 1)), CGRect(x: 0, y: 0, width: 1, height: 1))
+            case let .flash(at, lasting) where (at ..< at + lasting).contains(k):
+                fill(CGColor(gray: 1, alpha: 0.98), CGRect(x: 0, y: 0, width: 1, height: 1))
+            case let .blackout(at, lasting) where (at ..< at + lasting).contains(k):
+                fill(CGColor(gray: 0, alpha: 1), CGRect(x: 0, y: 0, width: 1, height: 1))
+            case .flash, .blackout, .dissolve, .pan: break
             }
         }
     }

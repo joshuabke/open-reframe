@@ -10,7 +10,7 @@ let package = Package(
         .library(name: "ShotwiseCore", targets: ["ShotwiseCore"]),
     ],
     targets: [
-        .target(name: "ShotwiseCore", path: ".", exclude: ["shotwise-tool", "Tests"], sources: ["Timeline", "Crop"]),
+        .target(name: "ShotwiseCore", path: ".", exclude: ["shotwise-tool", "Tests"], sources: ["Timeline", "Crop", "Cuts", "Proxy"]),
         .executableTarget(name: "shotwise-tool", dependencies: ["ShotwiseCore"], path: "shotwise-tool"),
         .testTarget(name: "ShotwiseCoreTests", dependencies: ["ShotwiseCore"], path: "Tests/ShotwiseCoreTests"),
     ]
