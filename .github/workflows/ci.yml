@@ -43,9 +43,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Simulators
-        run: xcrun simctl list runtimes && xcrun simctl list devices available && xcrun simctl list devicetypes | grep iPhone
+      # One that the runner brings along, 390 by 844 points as in the mockups.
+      - name: Simulator
+        run: |
+          xcrun simctl list devices available | grep -E '^--|iPhone'
+          id=$(xcrun simctl list devices available | grep 'iPhone 17e' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
       - name: Build
         run: >
           xcodebuild build-for-testing -quiet -project OpenReframe.xcodeproj -scheme OpenReframe
-          -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/app CODE_SIGNING_ALLOWED=NO
+          -destination "id=$SIMULATOR" -derivedDataPath .build/app CODE_SIGNING_ALLOWED=NO
+      - name: UI tests
+        run: >
+          xcodebuild test-without-building -quiet -project OpenReframe.xcodeproj -scheme OpenReframe
+          -destination "id=$SIMULATOR" -derivedDataPath .build/app -resultBundlePath .build/ui.xcresult
+      - name: Screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path .build/ui.xcresult --output-path .build/screens
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens
+          path: .build/screens
