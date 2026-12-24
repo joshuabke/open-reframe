@@ -32,6 +32,7 @@ Native iPhone app (SwiftUI, App Store) that reframes a finished video shot by sh
 
 - Code, comments, issues and commits in English. The interface is German.
 - One short branch off `main` per change, in a worktree. PRs are squash-merged: the title becomes the commit on `main` (Conventional Commits, checked by `.github/workflows/pr-title.yml`).
+- New source files carry no licence header. The licence and its permission for app stores are in `LICENSE` and `LICENSE-APP-STORES.md`; `LICENSE` stays word for word.
 - No attribution lines of any kind in commits, PRs, issues or files.
 
 ## Maintaining this file
