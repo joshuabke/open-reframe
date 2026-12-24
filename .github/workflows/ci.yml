@@ -51,12 +51,17 @@ jobs:
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id"
-          # For the test that picks a video in Photos.
-          xcrun simctl addmedia "$id" "$PWD/docs/mockups/iphone-app/img/demo.mp4"
       - name: Build
         run: >
           xcodebuild build-for-testing -quiet -project OpenReframe.xcodeproj -scheme OpenReframe
           -destination "id=$SIMULATOR" -derivedDataPath .build/app CODE_SIGNING_ALLOWED=NO
+      # For the test that picks a video there. It is skipped, visibly, if Photos does not take the file.
+      - name: Video in Photos
+        run: |
+          xcrun simctl launch "$SIMULATOR" com.apple.mobileslideshow || true
+          for file in "$PWD/docs/mockups/iphone-app/img/demo.mp4" "$PWD/ReframeCore/Tests/ReframeCoreTests/TestVideo/long-b-groups.mov"; do
+            xcrun simctl addmedia "$SIMULATOR" "$file" && break
+          done || echo "::warning::Photos took no video"
       - name: UI tests
         run: >
           xcodebuild test-without-building -quiet -project OpenReframe.xcodeproj -scheme OpenReframe

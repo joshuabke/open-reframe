@@ -24,7 +24,7 @@ struct ErrorCausesTests {
 
     /// The description of the system names the file.
     @Test func theLogNeverGetsTheNameOfTheFile() throws {
-        let file = URL(fileURLWithPath: "/nowhere/Hochzeit \"A/B\" 🎬.mov")
+        let file = URL(fileURLWithPath: "/nowhere/Hochzeit \"A:B\" 🎬.mov")
         let error = try #require(throws: (any Error).self) { try Data(contentsOf: file) }
         #expect(error.localizedDescription.contains("Hochzeit"))
         #expect(!error.logText.contains("Hochzeit"))

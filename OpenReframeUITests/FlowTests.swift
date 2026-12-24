@@ -154,7 +154,7 @@ final class FlowTests: AppCase {
         guard videos.firstMatch.waitForExistence(timeout: 60) else {
             picture("fotos")
             print(app.debugDescription)
-            return XCTFail("no video in Photos")
+            throw XCTSkip("no video in Photos")
         }
         videos.firstMatch.tap()
         wait("import", timeout: 60) { !folders.isEmpty }
