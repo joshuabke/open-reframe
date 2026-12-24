@@ -143,6 +143,31 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
         }
     }
 
+    /// The decoder is asked for planes of 4:2:2, and 10 bit stay 10 bit.
+    @Test(.needs(.hevc10), .needs(.prores422)) func proRes() async throws {
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            var recipe = TestFilm(video: .constant((25, 1), timescale: 600, count: 5))
+            (recipe.pixelFormat, recipe.codec, recipe.tags) = (kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, .proRes422HQ, Self.log)
+            // Steps of three codes, which 8 bit could not hold.
+            try await recipe.write(to: original) { _, picture in
+                picture.paint(0) { x, _ in (400 + 3 * Double(x / 20), 0) }
+                picture.paint(1) { _, _ in (500, 530) }
+            }
+            let source = try await Source(url: original)
+            #expect((source.facts.codec, source.facts.bitDepth, source.facts.chroma) == ("apch", 10, .wide))
+            _ = try await Export(source, shots: [.init(frames: 0 ..< 5, framing: still)], targetRatio: 16.0 / 9, size: .maximum, codec: .hevc).run(to: film)
+            let made = try await Source(url: film)
+            #expect(made.facts.colorTags == source.facts.colorTags && made.facts.bitDepth == 10)
+            for try await frame in made.frames(2 ..< 3) {
+                let values = frame.pixelBuffer.values(0), found = (0 ..< 16).map { values[$0 * 20 + 10, 90] }
+                print("ProRes: \(found)")
+                #expect(found.enumerated().allSatisfy { abs($0.element - 400 - 3 * Double($0.offset)) <= 1.5 })
+                #expect(abs(frame.pixelBuffer.values(1)[80, 45] - 500) <= 1.5 && abs(frame.pixelBuffer.values(2)[80, 45] - 530) <= 1.5)
+            }
+        }
+    }
+
     @Test(.needs(.hevc10)) func hdrBecomesRec709In8Bit() async throws {
         try await withTemporaryFolder { folder in
             let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))

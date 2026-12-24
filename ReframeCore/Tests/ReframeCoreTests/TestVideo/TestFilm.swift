@@ -10,6 +10,8 @@ struct TestFilm {
     var width = 320
     var height = 180
     var pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+    /// H.264 for 8 bit and HEVC for 10 bit without it.
+    var codec: AVVideoCodecType?
     var tags = ColorTags.rec709
     var chromaLocation: String?
     var transform = CGAffineTransform.identity
@@ -28,19 +30,18 @@ struct TestFilm {
         var value: (Double, Int) -> Double
     }
 
-    /// HEVC, the only one of the two with 10 bit, unless the pictures have 8.
-    private var isDeep: Bool { PlaneFormat(pixelFormat)!.depth > 8 }
-
     func write(to url: URL, paint: (Int, CVPixelBuffer) -> Void) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         writer.movieTimeScale = video.timescale
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: isDeep ? AVVideoCodecType.hevc : .h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [
-                AVVideoProfileLevelKey: isDeep ? kVTProfileLevel_HEVC_Main10_AutoLevel as String : AVVideoProfileLevelH264HighAutoLevel,
+        let codec = codec ?? (PlaneFormat(pixelFormat)!.depth > 8 ? .hevc : .h264)
+        var settings: [String: Any] = [AVVideoCodecKey: codec, AVVideoWidthKey: width, AVVideoHeightKey: height]
+        if codec == .h264 || codec == .hevc {
+            settings[AVVideoCompressionPropertiesKey] = [
+                AVVideoProfileLevelKey: codec == .hevc ? kVTProfileLevel_HEVC_Main10_AutoLevel as String : AVVideoProfileLevelH264HighAutoLevel,
                 AVVideoAverageBitRateKey: max(2_000_000, width * height * 40), AVVideoMaxKeyFrameIntervalKey: 24,
-            ],
-        ])
+            ]
+        }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.mediaTimeScale = video.timescale
         input.transform = transform
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input)

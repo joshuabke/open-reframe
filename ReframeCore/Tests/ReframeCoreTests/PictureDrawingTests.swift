@@ -234,10 +234,13 @@ func facts(
     @Test func hdrIn10BitKeepsItsValues() throws {
         let picture = makePicture(64, 32, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange), result = makePicture(64, 32, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
         picture.fill(721, 480, 560)
+        // How bright the display was on which the film was made.
+        CVBufferSetAttachment(picture, kCVImageBufferContentLightLevelInfoKey, Data([3, 232, 1, 144]) as CFData, .shouldPropagate)
         let drawing = try PictureDrawing(facts(64, 32, tags: Self.hlg), to: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
         try drawing.draw(picture, everything, into: result)
         #expect(drawing.tags == Self.hlg)
         #expect(CVBufferCopyAttachment(result, kCVImageBufferTransferFunctionKey, nil) as? String == Self.hlg.transfer)
+        #expect(CVBufferCopyAttachment(result, kCVImageBufferContentLightLevelInfoKey, nil) as? Data == Data([3, 232, 1, 144]))
         #expect([0, 1, 2].map { result.values($0)[5, 5] } == [721, 480, 560])
     }
 }
