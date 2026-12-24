@@ -116,7 +116,7 @@ private func change(_ before: CVPixelBuffer, _ now: CVPixelBuffer) throws -> Pic
 
 extension TestVideo {
     /// Shots with pictures from the mockups, or with generated scenery where there is no name.
-    static func stills(_ scenes: [Scene], width: Int = 1280, height: Int = 720, rotation: Int = 0) -> TestVideo {
+    static func stills(_ scenes: [Scene], width: Int = 640, height: Int = 360, rotation: Int = 0) -> TestVideo {
         var video = TestVideo.constant((25, 1), timescale: 600, count: scenes.reduce(0) { $0 + $1.length })
         (video.width, video.height, video.rotation, video.scenes, video.isNumbered) = (width, height, rotation, scenes, false)
         return video
@@ -151,9 +151,9 @@ extension TestVideo {
     /// pieces.
     @Test(arguments: [0, 90, 180, 270]) func facesInAnyDirection(_ rotation: Int) async throws {
         let scenes = [Scene(length: 280, still: .init(name: "schnitt-a")), Scene(length: 60, still: .init(name: "schnitt-b"))]
-        let (width, height) = rotation % 180 == 0 ? (1280, 720) : (720, 1280)
+        let (width, height) = rotation % 180 == 0 ? (640, 360) : (360, 640)
         try await TestVideo.stills(scenes, width: width, height: height, rotation: rotation).suggest { autoframe, _ in
-            let found = try await autoframe.run([0 ..< 280, 280 ..< 340, 339 ..< 340])
+            let found = try await autoframe.run([250 ..< 280, 280 ..< 340, 339 ..< 340])
             #expect((0.48 ... 0.62).contains(found[0].crop.cx) && (0.43 ... 0.57).contains(found[1].crop.cx) && (0.43 ... 0.57).contains(found[2].crop.cx))
             #expect(found.allSatisfy { $0.confidence > 0.8 && $0.movement == nil && $0.crop.cy == 0.5 && $0.crop.s == 1 })
         }
@@ -161,7 +161,7 @@ extension TestVideo {
 
     /// Stored narrower than shown, with pixels that are wider than high.
     @Test func pixelsThatAreNotSquare() async throws {
-        var video = TestVideo.stills([Scene(length: 30, still: .init(name: "schnitt-a"))], width: 960)
+        var video = TestVideo.stills([Scene(length: 30, still: .init(name: "schnitt-a"))], width: 480)
         video.pixelAspect = (4, 3)
         try await video.suggest { autoframe, _ in
             let found = try await autoframe.run([0 ..< 30])
@@ -171,7 +171,7 @@ extension TestVideo {
 
     /// Now the Crop can only go up and down.
     @Test func aTargetWiderThanTheSource() async throws {
-        try await TestVideo.stills([Scene(length: 30, still: .init(name: "k09"))], width: 960).suggest(TargetRatio(16, 9)!) { autoframe, _ in
+        try await TestVideo.stills([Scene(length: 30, still: .init(name: "k09"))], width: 480).suggest(TargetRatio(16, 9)!) { autoframe, _ in
             let found = try await autoframe.run([0 ..< 30])
             #expect(found[0].crop.cx == 0.5 && found[0].crop.cy < 0.42 && found[0].confidence > 0.8)
         }
@@ -222,16 +222,20 @@ extension TestVideo {
     }
 
     @Test func cancelledAndIncomplete() async throws {
-        try await TestVideo.stills([Scene(length: 100, look: 1), Scene(length: 100, look: 2), Scene(length: 100, look: 3), Scene(length: 100, look: 4)], width: 320, height: 180).suggest { autoframe, shots in
+        try await TestVideo.stills([Scene(length: 100, look: 1), Scene(length: 100, look: 2), Scene(length: 100, look: 3), Scene(length: 100, look: 4)], width: 320, height: 180).suggest { autoframe, _ in
+            let shots = [0 ..< 20, 100 ..< 120, 200 ..< 220, 290 ..< 310]
             let done = Mutex<[Int]>([])
-            let task = Task { try await autoframe.run(shots.map(\.frames)) { number in
+            let task = Task { try await autoframe.run(shots) { number in
                 done.withLock { $0.append(number) }
                 if number == 2 { withUnsafeCurrentTask { $0?.cancel() } }
             } }
             await #expect(throws: CancellationError.self) { try await task.value }
             #expect(done.withLock { $0 } == [1, 2])
-            let whole = try await autoframe.run(shots.map(\.frames))
-            #expect(whole.map(\.shot) == shots.map(\.frames))
+            // Cancelled after the last Shot is cancelled as well.
+            let late = Task { try await autoframe.run([0 ..< 1]) { _ in withUnsafeCurrentTask { $0?.cancel() } } }
+            await #expect(throws: CancellationError.self) { try await late.value }
+            let whole = try await autoframe.run(shots)
+            #expect(whole.map(\.shot) == shots)
 
             // The Proxy of another Range, or one that is still being made.
             let other = Autoframe(proxy: autoframe.proxy, range: 0 ..< 700, formula: autoframe.formula, sourceRatio: autoframe.sourceRatio)

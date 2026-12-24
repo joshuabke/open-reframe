@@ -34,7 +34,6 @@ public struct Autoframe: Sendable {
             precondition(!shot.isEmpty && shot.clamped(to: range) == shot)
             var sightings: [Sighting] = []
             try await pictures.visit(Self.samples(of: shot, formula.rate)) { number, frame, turn in
-                try Task.checkCancellation()
                 sightings.append(try await study.sight(frame, number: number - shot.lowerBound, turn: turn))
             }
             let result = CropChoice(formula: formula, sourceRatio: sourceRatio, count: shot.count, sightings: sightings).result()

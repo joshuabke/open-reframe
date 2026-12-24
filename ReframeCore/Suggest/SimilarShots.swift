@@ -22,7 +22,6 @@ extension Autoframe {
         var looks: [ShotLook] = []
         for shot in shots {
             try await pictures.visit([shot.lowerBound + shot.count / 2]) { _, frame, turn in
-                try Task.checkCancellation()
                 looks.append(ShotLook(shot: shot, values: try await study.look(frame, turn: turn)))
             }
             progress(looks.count)
