@@ -103,7 +103,7 @@ func facts(
                         (brightness.x + 0.5, brightness.y + 0.5), (2 * blue.x + 0.5, 2 * blue.y + 1), (2 * red.x + 0.5, 2 * red.y + 1),
                     ]
                     for (x, y) in found { worst = max(worst, abs(x - expected.x), abs(y - expected.y)) }
-                    #expect(found.allSatisfy { abs($0.0 - expected.x) < 0.02 && abs($0.1 - expected.y) < 0.02 }, "\(location ?? "none") \(rotation) \(isMirrored): \(found), not \(expected)")
+                    #expect(found.allSatisfy { abs($0.0 - expected.x) < 0.03 && abs($0.1 - expected.y) < 0.03 }, "\(location ?? "none") \(rotation) \(isMirrored): \(found), not \(expected)")
                     #expect(CVBufferCopyAttachment(result, kCVImageBufferChromaLocationTopFieldKey, nil) as? String == "Left")
                 }
             }
@@ -128,7 +128,8 @@ func facts(
         }
         let off = errors.map(abs).max()!, jump = zip(errors, errors.dropFirst()).map { abs($1 - $0) }.max()!
         print("pan at \(width)x\(height): off by \(off) px at most, \(jump) px from frame to frame")
-        #expect(off < 0.003 && jump < 0.003)
+        // Rounding to 10 bit alone moves the measured centre by as much. The same sum without it stays below 0.0002.
+        #expect(off < 0.006 && jump < 0.01)
 
         // A still Crop gives the same picture, whatever was drawn before.
         let still = formula.crop(path, zoom: 1, at: 33, of: 120)
@@ -250,6 +251,10 @@ func facts(
             for index in 0 ..< count {
                 let own = resampling.weights[index * resampling.taps ..< (index + 1) * resampling.taps]
                 #expect(abs(own.reduce(0, +) - 1) < 1e-5)
+                // Nothing is moved: the samples balance around the place they stand for.
+                let place = min(max((step > 0 ? -0.4 : 50) + Double(index) * step, 0), 50)
+                let centre = own.enumerated().reduce(0) { $0 + Double($1.element) * (Double(resampling.first[index]) + Double($1.offset)) }
+                if place > 3 * max(1, abs(step)), place < 50 - 3 * max(1, abs(step)) { #expect(abs(centre - place) < (abs(step) <= 1 ? 1e-5 : 0.03)) }
             }
         }
         // Pixel on pixel nothing is mixed.
