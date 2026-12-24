@@ -1,0 +1,70 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import Foundation
+import ReframeCore
+
+/// Why something did not work, in words for the user. The details are in the log.
+struct Problem: Equatable {
+    var title: String
+    var reason: String
+    var help: String
+    var remedy: Remedy
+
+    enum Remedy: Equatable {
+        /// Only another video helps.
+        case otherVideo
+        /// The same again may work now.
+        case again
+    }
+
+    /// While a video is loaded and copied.
+    init(loading name: String?, _ error: any Error) {
+        let quoted = name.map { "„\($0)“" }
+        switch error {
+        case SourceError.noPictures:
+            title = "In dieser Datei ist kein Video"
+            reason = "\(quoted ?? "Die Datei") enthält keine Bilder."
+            help = "Such ein anderes Video aus."
+            remedy = .otherVideo
+        case SourceError.changedSpeed:
+            title = "Dieses Video wechselt das Tempo"
+            reason = "\(quoted ?? "Es") hat Stellen, die erst beim Abspielen schneller oder langsamer werden."
+            help = "Exportiere es im Schnittprogramm als neues Video. Dann klappt es."
+            remedy = .otherVideo
+        case is SourceError:
+            title = "Dieses Video kann dein iPhone nicht lesen"
+            reason = "\(quoted ?? "Es") ist in einem Format gespeichert, das iOS nicht öffnen kann."
+            help = "Exportiere es im Schnittprogramm als H.264 oder HEVC. Dann klappt es."
+            remedy = .otherVideo
+        case LibraryError.diskFull(let needed):
+            title = "Dein iPhone ist voll"
+            reason = needed.map { "Für dieses Video müssen \(Texts.size($0)) frei sein." } ?? "Für dieses Video reicht der Platz nicht."
+            help = "Lösch etwas, das du nicht mehr brauchst, und versuch es noch einmal."
+            remedy = .again
+        case let error where error.isConnectionMissing:
+            title = "Keine Verbindung"
+            reason = "Das Video liegt noch in iCloud, und dein iPhone kann es gerade nicht holen."
+            help = "Versuch es noch einmal, sobald du wieder im Internet bist."
+            remedy = .again
+        default:
+            title = "Das Video ließ sich nicht laden"
+            reason = "Liegt es noch in iCloud, braucht dein iPhone dafür eine Verbindung zum Internet."
+            help = "Versuch es noch einmal."
+            remedy = .again
+        }
+    }
+
+    /// While the Cuts of a Project are searched.
+    init(searching name: String, _ error: any Error) {
+        remedy = .again
+        if case ProxyError.diskFull = error {
+            title = "Dein iPhone ist voll"
+            reason = "Zum Bearbeiten legt Open Reframe eine kleine Kopie deines Videos an. Dafür reicht der Platz nicht."
+            help = "Lösch etwas, das du nicht mehr brauchst. Dann geht es an derselben Stelle weiter."
+        } else {
+            title = "Die Schnittsuche ist stehen geblieben"
+            reason = "„\(name)“ lässt sich an einer Stelle nicht weiter lesen."
+            help = "Versuch es noch einmal. Bleibt es dabei, ist die Datei wahrscheinlich beschädigt."
+        }
+    }
+}

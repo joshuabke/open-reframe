@@ -10,7 +10,9 @@ public struct FoundShots: Equatable, Sendable {
     public var done: Int
 
     /// Nil if no piece is finished yet, or only those of another Range.
-    public init?(proxy: URL, range: Range<Int>) {
+    public static func read(proxy: URL, range: Range<Int>) async -> FoundShots? { FoundShots(proxy: proxy, range: range) }
+
+    private init?(proxy: URL, range: Range<Int>) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: proxy.path)) ?? []
         guard let last = names.filter({ $0.hasSuffix(".json") }).max(),
               let data = try? Data(contentsOf: proxy.appendingPathComponent(last)),

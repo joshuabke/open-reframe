@@ -18,7 +18,9 @@ extension ShapeStyle where Self == Color {
     static var onStrong: Color { Color(dark: 0x0A0D14, light: 0xFFFFFF) }
     /// On top of pictures the colours are the same in dark and light.
     static var overPicture: Color { Color(dark: 0xFFFFFF, light: 0xFFFFFF) }
-    static var onOverPicture: Color { Color(dark: 0x0A0D14, light: 0x0A0D14) }
+    /// Around what is picked in a picture, and signs on it.
+    static var frame: Color { Color(dark: 0xFFFFFF, light: 0xFFFFFF) }
+    static var onFrame: Color { Color(dark: 0x0A0D14, light: 0x0A0D14) }
     static var stage: Color { Color(dark: 0x000000, light: 0x000000) }
 }
 

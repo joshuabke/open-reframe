@@ -17,9 +17,6 @@ public struct RangePick: Equatable, Sendable {
         self.range = picked.flatMap { $0.isEmpty ? nil : $0 } ?? 0 ..< min(length, rate.frames(in: 60))
     }
 
-    /// Whether a Source is so long that the user picks a part first.
-    public static func isNeeded(length: Int, rate: FrameRate) -> Bool { length > rate.frames(in: 300) }
-
     private var shortest: Int { min(length, max(1, rate.frames(in: 1))) }
 
     /// The other edge stays where it is.

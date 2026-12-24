@@ -1,0 +1,80 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import Foundation
+import PhotosUI
+import ReframeCore
+import SwiftUI
+
+/// What the user picked, and where.
+enum Pick {
+    case photos(PhotosPickerItem)
+    case file(URL)
+}
+
+/// One video on its way into the Library.
+@MainActor @Observable
+final class Importing {
+    enum Place { case photos, iCloud, here }
+
+    let pick: Pick
+    /// The user's file name. Photos tells it only at the end.
+    private(set) var name: String?
+    private(set) var place: Place
+    /// Nil if the system does not say how far it is.
+    private(set) var fraction: Double?
+
+    init(_ pick: Pick) {
+        self.pick = pick
+        switch pick {
+        case .photos: (place, fraction) = (.photos, 0)
+        case .file(let url): (place, name) = (.here, url.lastPathComponent)
+        }
+    }
+
+    /// If it fails or is cancelled, nothing is left behind.
+    func run(into library: Library, targetRatio: TargetRatio) async throws -> ProjectFile {
+        switch pick {
+        case .photos(let item):
+            let video = try await reporting { try await PhotosVideo.load(item, progress: $0) } to: { self.fraction = $0 }
+            defer { Inbox.remove(video.url) }
+            name = video.url.lastPathComponent
+            return try await create(from: video.url, in: library, targetRatio)
+        case .file(let url):
+            let isOpen = url.startAccessingSecurityScopedResource()
+            defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
+            let video = FilesVideo(url: url)
+            if video.isInCloud { place = .iCloud }
+            #if DEBUG
+            try await TestHooks.stall { (place, fraction) = (.iCloud, $0) }
+            #endif
+            let file = try await video.fetch()
+            return try await create(from: file, in: library, targetRatio)
+        }
+    }
+
+    private func create(from video: URL, in library: Library, _ targetRatio: TargetRatio) async throws -> ProjectFile {
+        let name = name ?? video.lastPathComponent
+        return try await reporting {
+            try await library.create(from: video, name: name, targetRatio: targetRatio, progress: $0)
+        } to: { self.fraction = $0 }
+    }
+}
+
+/// Runs work in the background and shows how far it is, ten times a second at most, however often the work says so.
+@MainActor
+func reporting<Value: Sendable, Result: Sendable>(
+    _ work: @escaping @Sendable (@escaping @Sendable (Value) -> Void) async throws -> Result,
+    to show: (Value) -> Void
+) async throws -> Result {
+    let (values, report) = AsyncStream.makeStream(of: Value.self, bufferingPolicy: .bufferingNewest(1))
+    @Sendable nonisolated func run() async throws -> Result {
+        defer { report.finish() }
+        return try await work { report.yield($0) }
+    }
+    async let result = run()
+    for await value in values {
+        show(value)
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+    return try await result
+}

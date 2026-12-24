@@ -11,7 +11,7 @@ public struct ShotPictures: Sendable {
 
     let folder: URL
 
-    /// - Parameter folder: is created when the first picture is written.
+    /// - Parameter folder: is created with the first picture, but not the folder around it.
     public init(folder: URL) { self.folder = folder }
 
     /// The picture of a Shot is its middle frame, which gives the name too. If the Cuts around it move, it gets another.
@@ -55,7 +55,8 @@ public struct ShotPictures: Sendable {
         guard let target = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { throw CocoaError(.fileWriteUnknown) }
         CGImageDestinationAddImage(target, picture, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
         guard CGImageDestinationFinalize(target) else { throw CocoaError(.fileWriteUnknown) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Only this one folder: if the Project was deleted meanwhile, it must not come back.
+        if !folder.isThere { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
         try (data as Data).write(to: file, options: .atomic)
     }
 

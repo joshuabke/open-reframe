@@ -46,9 +46,4 @@ struct RangePickTests {
         pick.move(.end, to: 1)
         #expect(pick.range == 0 ..< 5)
     }
-
-    @Test func longIsMoreThanFiveMinutes() {
-        #expect(!RangePick.isNeeded(length: 7500, rate: FrameRate(25)))
-        #expect(RangePick.isNeeded(length: 7501, rate: FrameRate(25)))
-    }
 }
