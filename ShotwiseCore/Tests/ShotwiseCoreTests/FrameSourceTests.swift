@@ -180,6 +180,26 @@ func openGroups(_ source: Source) async throws -> Int {
         }
     }
 
+    /// Cameras count pictures in 1/24000 s and the movie around them in 1/600 s.
+    @Test(arguments: [nil, Int64(5), 100]) func editListInACoarserTimeBase(_ pause: Int64?) async throws {
+        let video = TestVideo.constant((24000, 1001), timescale: 24000, count: 90)
+        try await video.use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("coarse.mov")
+            let part = { (from: Int, to: Int) in CMTimeRange(start: video.time(video.ticks[from]), end: video.time(video.ticks[to])) }
+            let parts = [(0, 10), (30, 41), (50, 62), (5, 18), (70, 87)]
+            // The first part lasts 250.25 ticks of the movie and ends after 250.
+            let begin = CMTime(value: 250, timescale: 600)
+            try await splice(url, parts.map(part), timescale: 600, pause: pause.map { CMTime(value: $0, timescale: 600) }, at: begin, to: target)
+            let source = try await Source(url: target)
+            #expect(source.facts.edits.count == parts.count + (pause == nil ? 0 : 1))
+            #expect(source.timeline.rate == FrameRate(24000, 1001))
+            // A pause of 100 ticks is as long as four frames, one of 5 only a fifth.
+            let expected = Array(0 ..< 10) + Array(repeating: 9, count: pause == 100 ? 4 : 0) + parts.dropFirst().flatMap { Array($0.0 ..< $0.1) }
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
     @Test func aPauseBetweenPicturesIsNotAPicture() async throws {
         try await TestVideo.constant((25, 1), timescale: 600, count: 60).use { url in
             let target = url.deletingLastPathComponent().appendingPathComponent("pause.mov")
