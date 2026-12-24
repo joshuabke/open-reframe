@@ -23,6 +23,8 @@ struct TestFilm {
         var channels = 1
         var isAAC = false
         var isEnabled = true
+        /// What the channels are. Without it mono, stereo, or nothing known.
+        var layout: AudioChannelLayoutTag?
         var value: (Double, Int) -> Double
     }
 
@@ -46,7 +48,7 @@ struct TestFilm {
         let end = video.ticks[video.count]
         let sounds = try sounds.map { sound in
             let time = { (seconds: Double) in CMTime(value: Int64((seconds * 48000).rounded()), timescale: 48000) }
-            let track = try TestSound(start: time(sound.start), end: time(sound.end), channels: sound.channels, isAAC: sound.isAAC, value: sound.value)
+            let track = try TestSound(start: time(sound.start), end: time(sound.end), channels: sound.channels, isAAC: sound.isAAC, layout: sound.layout, value: sound.value)
             track.input.marksOutputTrackAsEnabled = sound.isEnabled
             writer.add(track.input)
             return track
@@ -115,16 +117,17 @@ extension CVPixelBuffer {
     }
 
     /// Reads one channel in codes: 0 is brightness, 1 is Cb, 2 is Cr.
-    func values(_ channel: Int) -> Values {
+    /// - Parameter every: only each so many-th sample, across and down.
+    func values(_ channel: Int, every: Int = 1) -> Values {
         let depth = PlaneFormat(CVPixelBufferGetPixelFormatType(self))!.depth, plane = min(channel, 1)
         CVPixelBufferLockBaseAddress(self, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(self, .readOnly) }
         let base = CVPixelBufferGetBaseAddressOfPlane(self, plane)!, stride = CVPixelBufferGetBytesPerRowOfPlane(self, plane)
-        let (width, height) = (CVPixelBufferGetWidthOfPlane(self, plane), CVPixelBufferGetHeightOfPlane(self, plane))
-        let (step, offset, unit) = (plane + 1, plane == 0 ? 0 : channel - 1, Double(1 << (16 - depth)))
+        let (width, height) = (CVPixelBufferGetWidthOfPlane(self, plane) / every, CVPixelBufferGetHeightOfPlane(self, plane) / every)
+        let (step, offset, unit) = (every * (plane + 1), plane == 0 ? 0 : channel - 1, Double(1 << (16 - depth)))
         var codes = [Double](repeating: 0, count: width * height)
         for y in 0 ..< height {
-            let row = base + y * stride
+            let row = base + y * every * stride
             for x in 0 ..< width {
                 let index = x * step + offset
                 codes[y * width + x] = depth == 8 ? Double(row.load(fromByteOffset: index, as: UInt8.self)) : Double(row.load(fromByteOffset: 2 * index, as: UInt16.self)) / unit

@@ -2,13 +2,11 @@
 
 import CoreVideo
 
-/// What the values of a picture mean, in the words of the file. Nothing is known about a tag that is missing.
+/// What the values of a picture mean, in the words of the file. A log curve has no word for `transfer`, so it is nil.
 struct ColorTags: Equatable, Sendable {
     var primaries: String?
     var transfer: String?
     var matrix: String?
-    /// Named besides `transfer`, which has no value for a log curve.
-    var log: String?
 
     static let rec709 = ColorTags(
         primaries: kCVImageBufferColorPrimaries_ITU_R_709_2 as String,
@@ -43,7 +41,7 @@ struct ColorTags: Equatable, Sendable {
         CVBufferRemoveAllAttachments(buffer)
         for (key, value) in [
             (kCVImageBufferColorPrimariesKey, primaries), (kCVImageBufferTransferFunctionKey, transfer),
-            (kCVImageBufferYCbCrMatrixKey, matrix), (kCVImageBufferLogTransferFunctionKey, log),
+            (kCVImageBufferYCbCrMatrixKey, matrix),
         ] {
             if let value { CVBufferSetAttachment(buffer, key, value as CFString, .shouldPropagate) }
         }
@@ -52,6 +50,6 @@ struct ColorTags: Equatable, Sendable {
 
 extension SourceFacts {
     var colorTags: ColorTags {
-        ColorTags(primaries: colorPrimaries, transfer: transferFunction, matrix: yCbCrMatrix, log: logTransferFunction)
+        ColorTags(primaries: colorPrimaries, transfer: transferFunction, matrix: yCbCrMatrix)
     }
 }

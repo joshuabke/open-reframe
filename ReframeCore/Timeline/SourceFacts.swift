@@ -23,8 +23,6 @@ public struct SourceFacts: Codable, Equatable, Sendable {
     public var colorPrimaries: String?
     public var transferFunction: String?
     public var yCbCrMatrix: String?
-    /// Log curves have a name of their own here, and none in `transferFunction`.
-    public var logTransferFunction: String?
     /// Where the colour samples of 4:2:0 and 4:2:2 lie. "Left" if the file does not say.
     public var chromaLocation: String?
     /// The first picture could be decoded on this device.
@@ -109,7 +107,6 @@ public struct SourceFacts: Codable, Equatable, Sendable {
         colorPrimaries = format.fact(kCMFormatDescriptionExtension_ColorPrimaries) as? String
         transferFunction = format.fact(kCMFormatDescriptionExtension_TransferFunction) as? String
         yCbCrMatrix = format.fact(kCMFormatDescriptionExtension_YCbCrMatrix) as? String
-        logTransferFunction = format.fact(kCMFormatDescriptionExtension_LogTransferFunction) as? String
         chromaLocation = format.fact(kCMFormatDescriptionExtension_ChromaLocationTopField) as? String
 
         duration = MediaTime(try await asset.load(.duration))

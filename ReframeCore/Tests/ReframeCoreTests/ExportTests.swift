@@ -80,11 +80,11 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
             }
             let source = try await Source(url: original)
             let path = CropPath(start: KeyCrop(cx: 0.47, cy: 0.5, s: 0.9), end: KeyCrop(cx: 0.53, cy: 0.5, s: 0.9))
-            let export = try Export(source, shots: [.init(frames: 0 ..< 40, framing: Framing(path: CropPath(still: path.start))), .init(frames: 40 ..< 100, framing: Framing(path: path))], targetRatio: 9.0 / 16, size: .maximum, codec: .hevc)
+            let export = try Export(source, shots: [.init(frames: 0 ..< 40, framing: Framing(path: CropPath(still: path.start))), .init(frames: 40 ..< 100, framing: Framing(path: path))], targetRatio: 9.0 / 16, codec: .hevc)
             _ = try await export.run(to: film)
-            // The Source has its own errors, the same in every frame of a still picture.
             var places: [Double] = []
-            for try await frame in try await Source(url: film).frames() { places.append(frame.pixelBuffer.values(0).spot(on: 200, noise: 8).x + 0.5) }
+            for try await frame in try await Source(url: film).frames() { places.append(4 * frame.pixelBuffer.values(0, every: 4).spot(on: 200, noise: 8).x + 0.5) }
+            print("places: \(places)")
             let formula = CropFormula(sourceRatio: 16.0 / 9, targetRatio: Double(export.width) / Double(export.height), rate: FrameRate(25))
             let errors = places.enumerated().map { frame, place in
                 let crop = frame < 40 ? formula.crop(CropPath(still: path.start), zoom: 1, at: frame, of: 40) : formula.crop(path, zoom: 1, at: frame - 40, of: 60)
@@ -100,9 +100,7 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
 
     private static let wide = ColorTags(primaries: AVVideoColorPrimaries_P3_D65, transfer: AVVideoTransferFunction_ITU_R_709_2, matrix: AVVideoYCbCrMatrix_ITU_R_709_2)
     private static let old = ColorTags(primaries: AVVideoColorPrimaries_SMPTE_C, transfer: AVVideoTransferFunction_ITU_R_709_2, matrix: AVVideoYCbCrMatrix_ITU_R_601_4)
-    private static let log = ColorTags(
-        primaries: AVVideoColorPrimaries_ITU_R_2020, transfer: nil, matrix: AVVideoYCbCrMatrix_ITU_R_2020, log: kCVImageBufferLogTransferFunction_AppleLog as String
-    )
+    private static let log = ColorTags(primaries: AVVideoColorPrimaries_ITU_R_2020, transfer: nil, matrix: AVVideoYCbCrMatrix_ITU_R_2020)
 
     @Test(.needs(.hevc10), arguments: [
         (kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, ColorTags.rec709, Export.Codec.h264),
@@ -178,6 +176,12 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
             for try await frame in try await Source(url: film).frames(2 ..< 3) {
                 let brightness = frame.pixelBuffer.values(0).spot(on: 200, noise: 8), color = frame.pixelBuffer.values(1).spot(on: 512, noise: 8)
                 let off = (2 * color.x + 0.5 - brightness.x - 0.5, 2 * color.y + 1 - brightness.y - 0.5)
+                print("film: \(brightness) \(color)")
+                let direct = makePicture(1080, 1080, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
+                for try await own in source.frames(2 ..< 3) {
+                    try PictureDrawing(source.facts, to: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange).draw(own.pixelBuffer, CropFormula(sourceRatio: 16.0 / 9, targetRatio: 1, rate: FrameRate(25)).crop(still.path, zoom: 1, at: 0, of: 1), into: direct)
+                    print("drawn: \(direct.values(0).spot(on: 200, noise: 8)) \(direct.values(1).spot(on: 512, noise: 8)) from \(own.pixelBuffer.values(0).spot(on: 200, noise: 8)) \(own.pixelBuffer.values(1).spot(on: 512, noise: 8))")
+                }
                 print("colour at \(location): \(off) px beside the brightness, six pixels for one of the Source")
                 #expect(abs(off.0) < 0.3 && abs(off.1) < 0.3)
             }
@@ -202,10 +206,10 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
                 generator.appliesPreferredTrackTransform = true
                 let image = try await generator.image(at: .zero).image
                 #expect((image.width, image.height) == (isUpright ? 180 : 320, isUpright ? 320 : 180))
-                var pixels = [UInt8](repeating: 0, count: 4)
-                let context = CGContext(data: &pixels, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 2, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
-                context.draw(image, in: CGRect(x: 0, y: 0, width: 2, height: 2))
-                return pixels.map { $0 > 160 ? 2 : $0 > 60 ? 1 : 0 }
+                var pixels = [UInt8](repeating: 0, count: 400)
+                let context = CGContext(data: &pixels, width: 20, height: 20, bitsPerComponent: 8, bytesPerRow: 20, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+                context.draw(image, in: CGRect(x: 0, y: 0, width: 20, height: 20))
+                return [105, 115, 305, 315].map { pixels[$0] > 160 ? 2 : pixels[$0] > 60 ? 1 : 0 }
             }
             let (shown, made) = (try await corners(original), try await corners(film))
             #expect(Set(shown).count == 3 && made == shown, "\(made), not \(shown)")
@@ -327,15 +331,17 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
         }
     }
 
-    @Test func manyChannelsBecomeTwo() async throws {
-        let frequencies = [440.0, 1000, 2000, 3000]
-        try await export([.init(end: 2.4, channels: 4) { time, channel in 0.2 * sin(time * frequencies[channel] * 2 * .pi) }]) { handling, film in
+    /// Channels with a name are mixed: centre and surround go to both sides or to theirs. Nobody knows what the others
+    /// are, so the first two stay, as they are.
+    @Test(arguments: [(6, kAudioChannelLayoutTag_MPEG_5_1_A, true), (4, kAudioChannelLayoutTag_DiscreteInOrder | 4, false), (4, 0, false)])
+    func manyChannelsBecomeTwo(_ channels: Int, _ layout: AudioChannelLayoutTag, _ isMixed: Bool) async throws {
+        let frequencies = [440.0, 1000, 2000, 3000, 4000, 5000]
+        try await export([.init(end: 2.4, channels: channels, layout: layout) { time, channel in 0.2 * sin(time * frequencies[channel] * 2 * .pi) }]) { handling, film in
             #expect(handling == .encoded)
             let heard = try await Heard(film)
-            #expect(heard.channels.count == 2)
-            let found = heard.channels.indices.map { channel in frequencies.map { heard.strength(of: $0, in: channel) } }
-            print("four channels become \(found)")
-            for index in frequencies.indices { #expect(found.contains { $0[index] > 0.02 }, "channel \(index) is lost") }
+            try #require(heard.channels.count == 2)
+            let found = heard.channels.indices.map { channel in frequencies.map { heard.strength(of: $0, in: channel) > 0.05 } }
+            #expect(found[0] == [true, false, isMixed, false, isMixed, false] && found[1] == [false, true, isMixed, false, false, isMixed], "\(found)")
         }
     }
 

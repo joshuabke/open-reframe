@@ -158,7 +158,7 @@ final class TestSound {
 
     /// - Parameter value: at a time in seconds and in a channel, -1 to 1.
     init(
-        start: CMTime, end: CMTime, channels: Int = 1, isAAC: Bool = false,
+        start: CMTime, end: CMTime, channels: Int = 1, isAAC: Bool = false, layout tag: AudioChannelLayoutTag? = nil,
         value: @escaping (Double, Int) -> Double = { time, _ in 0.25 * sin(time * 440 * 2 * .pi) }
     ) throws {
         (self.channels, self.value) = (channels, value)
@@ -171,10 +171,10 @@ final class TestSound {
             mBytesPerPacket: bytes, mFramesPerPacket: 1, mBytesPerFrame: bytes, mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 16, mReserved: 0
         )
         var layout = AudioChannelLayout()
-        layout.mChannelLayoutTag = [1: kAudioChannelLayoutTag_Mono, 2: kAudioChannelLayoutTag_Stereo][channels] ?? kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels)
+        layout.mChannelLayoutTag = tag ?? [1: kAudioChannelLayoutTag_Mono, 2: kAudioChannelLayoutTag_Stereo][channels] ?? kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels)
         var format: CMAudioFormatDescription?
         CMAudioFormatDescriptionCreate(
-            allocator: nil, asbd: &stream, layoutSize: MemoryLayout<AudioChannelLayout>.size, layout: &layout,
+            allocator: nil, asbd: &stream, layoutSize: tag == 0 ? 0 : MemoryLayout<AudioChannelLayout>.size, layout: &layout,
             magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format
         )
         guard let format else { throw TestVideo.Failure(description: "no sound format") }
