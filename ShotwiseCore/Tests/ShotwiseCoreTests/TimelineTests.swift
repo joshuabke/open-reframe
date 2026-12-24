@@ -86,6 +86,15 @@ struct TimelineTests {
         #expect(timeline.picture(shownAt: CMTime(value: 1251, timescale: 3000), after: 10) == 11)
     }
 
+    @Test func blackInAPauseIsNoPicture() throws {
+        // The decoder hands out black where the pause begins, however close the next picture is.
+        for pause in [Int64(1), 5, 23, 120] {
+            let timeline = try timeline([segment(0, 480, at: 0), segment(720, 960, at: 480 + pause)])
+            #expect(timeline.picture(shownAt: CMTime(value: 480, timescale: 600), after: 19) == nil)
+            #expect(timeline.picture(shownAt: CMTime(value: 480 + pause, timescale: 600), after: 19) == 20)
+        }
+    }
+
     @Test func manyCutsDoNotBendTheRate() throws {
         let ticks = (0 ... Int64(400)).map { $0 * 1001 }
         let segments = (0 ..< 30).map { segment(Int64($0) * 10010 + 500, Int64($0) * 10010 + 5500, at: Int64($0) * 5000, 30000) }

@@ -31,6 +31,31 @@ extension TestVideo {
     }
 }
 
+/// What 25 frames per second show of pictures that start at these ticks of 1/600 s, one by one.
+func shown(_ pictures: [(at: Int64, number: Int)], until end: Int64) -> [Int?] {
+    (0 ..< (2 * end + 24) / 48).map { frame in pictures.last { 2 * $0.at < (2 * frame + 1) * 24 }?.number }
+}
+
+/// Keyframes with pictures that are stored after them and shown before them.
+func openGroups(_ source: Source) async throws -> Int {
+    let track = try #require(try await source.asset.loadTrack(withTrackID: source.trackID))
+    let cursor = try #require(track.makeSampleCursorAtFirstSampleInDecodeOrder())
+    var (keyframe, found, isCounted) = (CMTime.negativeInfinity, 0, false)
+    var log: [String] = []
+    repeat {
+        let info = cursor.currentSampleSyncInfo
+        if info.sampleIsFullSync.boolValue || info.sampleIsPartialSync.boolValue {
+            log.append("\(cursor.presentationTimeStamp.value) full \(info.sampleIsFullSync) partial \(info.sampleIsPartialSync)")
+            (keyframe, isCounted) = (cursor.presentationTimeStamp, false)
+        } else if cursor.presentationTimeStamp < keyframe, !isCounted {
+            (found, isCounted) = (found + 1, true)
+            log.append("open")
+        }
+    } while cursor.stepInDecodeOrder(byCount: 1) == 1
+    print("groups in \(source.facts.codec):", log)
+    return found
+}
+
 /// One after the other: the encoder of a Mac takes only so many videos at once.
 @Suite(.serialized, .timeLimit(.minutes(2)), .needs(.h264)) struct FrameSourceTests {
     @Test(arguments: FrameRate.standard, [Int32(600), 1000, 90000]) func constantRate(_ rate: FrameRate, _ timescale: Int32) async throws {
@@ -172,6 +197,46 @@ extension TestVideo {
         }
     }
 
+    @Test(arguments: [Int64(1), 5, 12, 23]) func aPauseShorterThanAPicture(_ pause: Int64) async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 60).use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("short.mov")
+            let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from * 24, timescale: 600), end: CMTime(value: to * 24, timescale: 600)) }
+            try await splice(url, [part(0, 20), part(30, 40)], pause: CMTime(value: pause, timescale: 600), at: CMTime(value: 480, timescale: 600), to: target)
+            let source = try await Source(url: target)
+            let pictures = (0 ..< 20).map { (at: Int64($0) * 24, number: $0) } + (0 ..< 10).map { (at: 480 + pause + Int64($0) * 24, number: 30 + $0) }
+            let expected = shown(pictures, until: 720 + pause)
+            #expect(source.timeline.length == expected.count)
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
+    @Test func aPauseAfterALongPicture() async throws {
+        // Picture 10 stands for 12 frames, the pause after it lasts 5.
+        let ticks = (0 ... Int64(10)).map { $0 * 24 } + (0 ... Int64(30)).map { 528 + $0 * 24 }
+        try await TestVideo(timescale: 600, ticks: ticks).use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("long.mov")
+            let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from, timescale: 600), end: CMTime(value: to, timescale: 600)) }
+            try await splice(url, [part(0, 528), part(528, 1008)], pause: CMTime(value: 120, timescale: 600), at: CMTime(value: 528, timescale: 600), to: target)
+            let source = try await Source(url: target)
+            #expect(source.timeline.rate == FrameRate(25))
+            let expected = Array(0 ..< 10) + Array(repeating: 10, count: 17) + Array(11 ..< 31)
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
+    @Test(arguments: [AVVideoCodecType.h264, .hevc]) func groupsThatReachOverAKeyframe(_ codec: AVVideoCodecType) async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 150)
+        (video.codec, video.hasOpenGroups) = (codec, true)
+        try await video.use { url in
+            let source = try await Source(url: url)
+            try #require(try await openGroups(source) > 0, "the encoder closed every group")
+            #expect(try await source.frames().numbers() == Array(0 ..< 150))
+            for start in 0 ..< 150 { #expect(try await source.frames(start ..< start + 1).numbers() == [start]) }
+        }
+    }
+
     @Test func anotherSpeedIsRefused() async throws {
         try await TestVideo.constant((25, 1), timescale: 600, count: 50).use { url in
             let target = url.deletingLastPathComponent().appendingPathComponent("slow.mov")
@@ -217,6 +282,15 @@ extension TestVideo {
             }
             print("buffers for 300 frames: \(surfaces.count)")
             #expect(surfaces.count <= 30)
+        }
+    }
+
+    /// Motion JPEG can be decoded, but nothing in the file says how deep it is.
+    @Test func aCodecOfUnknownDepthIsRefused() async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 5)
+        video.codec = .jpeg
+        try await video.use { url in
+            await #expect { try await Source(url: url) } throws: { "\($0)".contains("unknownFormat") }
         }
     }
 

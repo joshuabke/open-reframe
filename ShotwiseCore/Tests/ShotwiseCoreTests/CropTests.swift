@@ -147,6 +147,17 @@ struct FramingTests {
         #expect(abs(framing.dragged(x: -0.1, y: 0, with: formula).path.end.cx - 0.7) < 1e-12)
     }
 
+    @Test func aGestureWithoutMovementChangesNothing() {
+        // The stored start lies beyond the left edge.
+        #expect(framing.dragged(x: 0, y: 0, with: formula) == framing)
+        #expect(framing.dragged(x: 0, y: 0, of: .start, with: formula) == framing)
+        #expect(framing.dragged(x: 0, y: 0.1, with: formula).path.start.cx == framing.path.start.cx)
+        // Pushing on against the edge is no movement either.
+        #expect(framing.dragged(x: -0.2, y: 0, with: formula) == framing)
+        #expect(framing.pinched(by: 1) == framing)
+        #expect(framing.zoomed(to: 1.5).pinched(by: 1, of: .start) == framing.zoomed(to: 1.5))
+    }
+
     @Test func draggingOneEnd() {
         let moved = framing.dragged(x: -0.1, y: 5, of: .end, with: formula)
         #expect(moved.path.start == framing.path.start)

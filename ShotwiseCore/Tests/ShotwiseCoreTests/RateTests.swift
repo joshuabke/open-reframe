@@ -51,6 +51,27 @@ struct RateTests {
         }
     }
 
+    /// 600 pictures with one gap in the middle, rounded and cut off.
+    @Test func aLongGapDoesNotChangeTheRate() throws {
+        var wrong: [String] = []
+        for rate in FrameRate.standard {
+            let exact = (Int64(rate.numerator), Int64(rate.denominator))
+            for timescale in [Int32(600), 1000, 24000, 30000, 90000] {
+                for gap in [Int64(1), 2, 5, 10, 30, 60, 200, 600, 1200, 20000] {
+                    for half in [Int64(1), 0] {
+                        let numbers = Array(0 ..< Int64(300)) + Array(300 + gap ... 600 + gap)
+                        let ticks = numbers.map { (2 * $0 * exact.1 * Int64(timescale) + half * exact.0) / (2 * exact.0) }
+                        let timeline = try Timeline(ticks: ticks, timescale: timescale)
+                        if timeline.rate != rate || !timeline.isConstant || timeline.length != 600 + Int(gap) {
+                            wrong.append("\(rate) in \(timescale), \(gap) missing, half \(half): \(timeline.rate) \(timeline.isConstant)")
+                        }
+                    }
+                }
+            }
+        }
+        #expect(wrong.isEmpty, "\(wrong.count) wrong: \(wrong.prefix(10))")
+    }
+
     @Test func variableRateGetsTheClosestStandardRate() throws {
         // 1/30 s and now and then 1/24 s.
         var ticks: [Int64] = [0]
