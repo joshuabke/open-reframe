@@ -1,0 +1,101 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+/// How the Crop of a Shot is found. Every Mode keeps its own Framing, so changing the Mode loses nothing.
+public enum Mode: String, Codable, CaseIterable, Sendable { case manual, autoframe, movement }
+
+/// Frames `start` to `end` (exclusive) between two Cuts. Only a `ShotList` changes a Shot.
+public struct Shot: Equatable, Sendable, Identifiable {
+    public internal(set) var start: Int
+    public internal(set) var end: Int
+    public internal(set) var mode = Mode.manual
+    var framings = Framings()
+    /// Of the suggestion, 0 to 1. Nil as long as there was none.
+    public internal(set) var confidence: Double?
+    public internal(set) var isMovementPossible = false
+    /// Changed one by one. "All Shots" and suggestions for all leave this Shot alone.
+    public internal(set) var isChangedByHand = false
+    /// What another version stored here. It moves with the Shot.
+    var unknown: [String: JSONValue] = [:]
+
+    struct Framings: Codable, Equatable {
+        var manual = Framing.centred
+        var autoframe: Framing?
+        var movement: Framing?
+
+        subscript(mode: Mode) -> Framing? {
+            switch mode {
+            case .manual: manual
+            case .autoframe: autoframe
+            case .movement: movement
+            }
+        }
+    }
+
+    /// Manual, with the largest Crop in the centre.
+    init(_ frames: Range<Int>) { (start, end) = (frames.lowerBound, frames.upperBound) }
+
+    /// No two Shots of a list start at the same frame.
+    public var id: Int { start }
+    public var frames: Range<Int> { start ..< end }
+    public var count: Int { end - start }
+
+    /// The Framing of the active Mode.
+    public var framing: Framing { framings[mode] ?? framings.manual }
+
+    /// The Framing a Mode keeps, nil if the Shot never had that Mode.
+    public func framing(in mode: Mode) -> Framing? { framings[mode] }
+
+    /// The Crop in one frame of the Timeline.
+    public func crop(at frame: Int, with formula: CropFormula) -> Crop {
+        formula.crop(framing.path, zoom: framing.zoom, at: frame - start, of: count)
+    }
+
+    /// Gives a Mode its Framing and makes it the active one.
+    /// - Parameter unknown: what another version stored with this Framing.
+    mutating func set(_ framing: Framing, in mode: Mode, unknown rest: JSONValue?) {
+        var framing = framing
+        // Only a Movement has two ends.
+        if mode != .movement { framing.path.end = framing.path.start }
+        switch mode {
+        case .manual: framings.manual = framing
+        case .autoframe: framings.autoframe = framing
+        case .movement: framings.movement = framing
+        }
+        var stored = unknown[CodingKeys.framings.rawValue]?.members ?? [:]
+        stored[mode.rawValue] = rest
+        unknown[CodingKeys.framings.rawValue] = stored.isEmpty ? nil : .object(stored)
+        self.mode = mode
+    }
+
+    func unknown(in mode: Mode) -> JSONValue? { unknown[CodingKeys.framings.rawValue]?.members?[mode.rawValue] }
+}
+
+extension Framing {
+    /// The largest Crop in the centre, whatever the target ratio is.
+    public static let centred = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1)))
+
+    /// The formula divides by both.
+    var isValid: Bool { zoom > 0 && path.start.s > 0 && path.end.s > 0 }
+}
+
+extension Shot: Codable {
+    enum CodingKeys: String, CodingKey {
+        case start, end, mode, framings, confidence
+        case isMovementPossible = "movementPossible"
+        case isChangedByHand = "changedByHand"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        start = try values.decode(Int.self, forKey: .start)
+        end = try values.decode(Int.self, forKey: .end)
+        mode = try values.decode(Mode.self, forKey: .mode)
+        framings = try values.decode(Framings.self, forKey: .framings)
+        confidence = try values.decodeIfPresent(Double.self, forKey: .confidence)
+        isMovementPossible = try values.decode(Bool.self, forKey: .isMovementPossible)
+        isChangedByHand = try values.decode(Bool.self, forKey: .isChangedByHand)
+        guard framings[mode] != nil, Mode.allCases.allSatisfy({ framings[$0]?.isValid ?? true }) else {
+            throw DecodingError.dataCorruptedError(forKey: .framings, in: values, debugDescription: "no Crop for this Mode")
+        }
+    }
+}
