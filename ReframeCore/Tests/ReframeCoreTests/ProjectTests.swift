@@ -152,6 +152,47 @@ struct ProjectTests {
         #expect(try Project(json: project.json()) == project)
     }
 
+    @Test func unknownValuesOfEveryKindSurvive() throws {
+        let text = String(decoding: try edited().json(), as: UTF8.self)
+        let extra = #""new":{"a":true,"b":false,"c":1,"d":0,"e":1.5,"f":-9007199254740993,"g":9223372036854775807,"h":18446744073709551615,"i":0.30000000000000004,"j":1e+300,"k":null,"l":"1","m":[[],{},[true,1,null,{"n":[1]}]]}"#
+        let newer = "{" + extra + "," + text.dropFirst()
+        let again = String(decoding: try Project(json: Data(newer.utf8)).json(), as: UTF8.self)
+        #expect(again.contains(extra))
+        // 1.0 and 1 are the same number in JSON.
+        let one = "{" + #""new":[1.0,true]"# + "," + text.dropFirst()
+        #expect(String(decoding: try Project(json: Data(one.utf8)).json(), as: UTF8.self).contains(#""new":[1,true]"#))
+    }
+
+    /// The stored Crops must not drift, however often a Project is opened.
+    @Test func everyDigitSurvives() throws {
+        var numbers = SeededNumbers(state: 5)
+        var project = Project.sample(length: 5000)
+        project.finishSearch(cuts: Array(1 ..< 2000))
+        for index in 0 ..< 200 {
+            let values = (0 ..< 6).map { _ in Double.random(in: 1e-6 ... 1, using: &numbers) }
+            let path = CropPath(start: KeyCrop(cx: values[0], cy: values[1], s: values[2]), end: KeyCrop(cx: values[3], cy: values[4], s: values[5]))
+            project.shots = project.shots.withFraming(Framing(path: path), in: .movement, at: index)
+        }
+        let again = try Project(json: project.json())
+        #expect(again == project)
+        #expect(try again.json() == project.json())
+    }
+
+    /// Against plain reading and writing on the same machine at the same time, so a slow one does not fail. It takes
+    /// about 6 times as long; trying every type for every value took more than 30 times.
+    @Test func manyShotsAreReadAndWrittenQuickly() throws {
+        var project = Project.sample(length: 200_000)
+        project.finishSearch(cuts: (1 ..< 2000).map { 100 * $0 })
+        project.unknown["new"] = .bool(true)
+        let clock = ContinuousClock()
+        let own = try (0 ..< 3).map { _ in try clock.measure { _ = try Project(json: project.json()) } }.min()!
+        let plain = try (0 ..< 3).map { _ in
+            try clock.measure { _ = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project)) }
+        }.min()!
+        print("2000 Shots written and read in \(own), plain \(plain)")
+        #expect(own < plain * 12)
+    }
+
     @Test func undoBringsUnknownFieldsBack() throws {
         let newer = try changed(edited().json()) { ($0["shots"] as! [NSMutableDictionary])[1]["title"] = "Chorus" }
         var editor = ProjectEditor(try Project(json: newer))

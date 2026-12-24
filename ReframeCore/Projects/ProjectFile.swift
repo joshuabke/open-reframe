@@ -49,6 +49,10 @@ public final class ProjectFile: Identifiable, Sendable {
 
     /// Saves the change at once, in the background. The call returns immediately, also on the main actor. Changes are
     /// written in the order of the calls; one that is older than the next may be skipped.
+    ///
+    /// This replaces the whole Project. As long as a `ProjectEditor` is open, only its Project may be saved: whatever
+    /// else changes, such as the end of the search for Cuts, goes through `ProjectEditor.update`. Otherwise the next
+    /// edit writes over it.
     public func save(_ project: Project) {
         let isChange = content.withLock {
             guard $0.project != project else { return false }

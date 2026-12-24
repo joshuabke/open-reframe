@@ -1,6 +1,7 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import Foundation
+import os
 
 /// Why something with the files of a Project failed. For the log and for the app, which has its own words for the user.
 public enum LibraryError: Error {
@@ -35,6 +36,8 @@ public actor Library {
         public let lastChange: Date
         public let hasExport: Bool
     }
+
+    private static let logger = Logger(subsystem: "ReframeCore", category: "Library")
 
     private let url: URL
     /// Has to be free after the copy: for the first pieces of the Proxy, and iOS needs some room as well. The pass over
@@ -135,7 +138,11 @@ public actor Library {
         // Counts for everything in it.
         var (folder, values) = (url, URLResourceValues())
         values.isExcludedFromBackup = true
-        try folder.setResourceValues(values)
+        // Without this mark the backup gets larger, but that must not keep anybody from the videos.
+        do { try folder.setResourceValues(values) } catch {
+            let error = error as NSError
+            Self.logger.error("not left out of the backup: \(error.domain, privacy: .public) \(error.code)")
+        }
         for item in try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
         where [Self.draftPrefix, Self.doomedPrefix].contains(where: item.lastPathComponent.hasPrefix) {
             try? FileManager.default.removeItem(at: item)
