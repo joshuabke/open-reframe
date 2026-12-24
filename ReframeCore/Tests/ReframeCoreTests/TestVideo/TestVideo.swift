@@ -171,10 +171,10 @@ final class TestSound {
             mBytesPerPacket: bytes, mFramesPerPacket: 1, mBytesPerFrame: bytes, mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 16, mReserved: 0
         )
         var layout = AudioChannelLayout()
-        layout.mChannelLayoutTag = kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels)
+        layout.mChannelLayoutTag = [1: kAudioChannelLayoutTag_Mono, 2: kAudioChannelLayoutTag_Stereo][channels] ?? kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels)
         var format: CMAudioFormatDescription?
         CMAudioFormatDescriptionCreate(
-            allocator: nil, asbd: &stream, layoutSize: channels > 2 ? MemoryLayout<AudioChannelLayout>.size : 0, layout: channels > 2 ? &layout : nil,
+            allocator: nil, asbd: &stream, layoutSize: MemoryLayout<AudioChannelLayout>.size, layout: &layout,
             magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format
         )
         guard let format else { throw TestVideo.Failure(description: "no sound format") }

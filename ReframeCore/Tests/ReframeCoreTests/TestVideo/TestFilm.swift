@@ -95,9 +95,9 @@ extension CVPixelBuffer {
         for y in 0 ..< CVPixelBufferGetHeightOfPlane(self, plane) {
             let row = base + y * stride
             for x in 0 ..< CVPixelBufferGetWidthOfPlane(self, plane) {
-                let (a, b) = value(x, y)
-                for (channel, code) in (plane == 0 ? [a] : [a, b]).enumerated() {
-                    let index = x * (plane + 1) + channel
+                let codes = value(x, y)
+                for channel in 0 ... plane {
+                    let code = channel == 0 ? codes.0 : codes.1, index = x * (plane + 1) + channel
                     if depth == 8 {
                         row.storeBytes(of: UInt8(code.rounded()), toByteOffset: index, as: UInt8.self)
                     } else {

@@ -301,8 +301,8 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
 
     @Test func noSound() async throws {
         try await export([]) { handling, film in
-            #expect(handling == .none)
-            #expect(try await AVURLAsset(url: film).loadTracks(withMediaType: .audio).isEmpty)
+            let tracks = try await AVURLAsset(url: film).loadTracks(withMediaType: .audio)
+            #expect(handling == .none && tracks.isEmpty)
         }
         // There is some, but it ends before the part that is exported.
         try await withTemporaryFolder { folder in
@@ -318,8 +318,8 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
         try await export([
             .init(end: 2.4, value: tone(440)), .init(end: 2.4, value: tone(1000)), .init(end: 2.4, isEnabled: false, value: tone(3000)),
         ]) { handling, film in
-            #expect(handling == .encoded)
-            #expect(try await AVURLAsset(url: film).loadTracks(withMediaType: .audio).count == 1)
+            let tracks = try await AVURLAsset(url: film).loadTracks(withMediaType: .audio)
+            #expect(handling == .encoded && tracks.count == 1)
             let heard = try await Heard(film), found = [440, 1000, 3000].map { heard.strength(of: $0, in: 0) }
             print("tracks: \(heard.channels.count) channels, \(found)")
             #expect(heard.channels.count == 2)
@@ -428,9 +428,10 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
             let export = try await Export(Source(url: url), shots: [.init(frames: 0 ..< 100, framing: still)], targetRatio: 9.0 / 16)
             try await withSmallDisk(megabytes: 24) { disk in
                 let film = disk.appendingPathComponent("film.mp4"), filler = disk.appendingPathComponent("filler")
-                let free = { try disk.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity! }
+                // Asked anew each time: a URL remembers what it was told.
+                let free = { @Sendable in (try? URL(fileURLWithPath: disk.path).resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity) ?? 0 }
                 let files = { try FileManager.default.contentsOfDirectory(atPath: disk.path).filter { !$0.hasPrefix(".") } }
-                try #require(try free() > export.bytesNeeded)
+                try #require(free() > export.bytesNeeded)
                 // It becomes full on the way.
                 await #expect {
                     try await export.run(to: film) { if $0 == 10 { try? Data(count: free() - 300_000).write(to: filler) } }
