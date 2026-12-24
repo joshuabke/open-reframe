@@ -37,7 +37,7 @@ docs/
 4. Every other frame *n* shows the last picture that starts before *n* + ½, counted in frames. The half absorbs the rounding. With a variable rate a picture may be shown twice or skipped. In a gap the picture before it stays, also where the edit list has a pause and the decoder hands out black.
 5. The Timeline ends where the last picture ends: its length is that time times the rate, rounded, and at least 1.
 6. Sound keeps its distance to the picture. It is moved by the same amount as time zero.
-7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it. 
+7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it.
    - A damaged picture does not stop it. The picture before stays, the count goes on, and the frame says that its picture was replaced. If the first pictures are damaged, the first good one stands in for them.
    - The decoder gives up at a damaged picture and has to be started again behind it. It takes the pictures in the order they are stored and gives up at a damaged one even if no other needs it. Some that are stored before it are shown after it: the next 16 are tried, more cannot be out of order, then the keyframes. All others up to the next keyframe are lost.
    - Which pictures come out of a damaged group is partly chance. A picture behind a gap therefore counts only if it is a keyframe or the next one comes too. So the same frames are replaced, whether the pass was interrupted or not.
@@ -80,7 +80,8 @@ crop(k, n):                                         frame k of n in the Shot
 - `vmax` is in widths of the Crop per second, 0.5 to begin with, and stored with the Project. 1.875 is the steepest point of the curve. A movement that is too fast for its Shot becomes shorter from both ends; the editor shows the two ends as they will be.
 - Autoframe and Manual are the same case with equal ends.
 - After the search for Cuts every Shot is in Manual, with the largest Crop in the centre.
-- "All Shots" moves every Crop by the same amount and sets one Zoom Factor for all, as one step for undo. Shots that were changed one by one ("changed by hand") stay as they are. Moving all Shots does not set this mark, so Autoframe for all Shots may still replace the Crop; undo brings it back. A Shot in Autoframe goes to Manual, as when it is dragged alone.
+- What the fingers change in Autoframe, position or zoom, goes on in Manual: the Framing is taken over, and the suggestion stays as it was. Changing the Mode only shows the Framing that Mode has kept.
+- "All Shots" moves every Crop by the same amount and sets one Zoom Factor for all, as one step for undo. Shots that were changed one by one ("changed by hand") stay as they are. Moving all Shots does not set this mark, so Autoframe for all Shots may still replace the Crop; undo brings it back. A Shot in Autoframe goes to Manual, as when it is changed alone. Going back to the centre removes the mark again.
 - A stored `s` can be above 1 in a Movement, at one end or at both. Sizing one end stores the Zoom Factor divided by the zoom this end is shown with, so with a Zoom Factor of 2 the largest Crop is `s` = 2. The formula caps the result, not the stored value.
 - In Movement each end has its own position and size. Two fingers on one end change the size of that end; with no end selected they scale both.
 
@@ -90,15 +91,20 @@ One folder per Project with a random id, in Application Support:
 
 | File | Content |
 | --- | --- |
-| `project.json` | format version, display name, facts about the Source, Timeline, Range, target ratio, highest speed, Shots, state |
+| `project.json` | format version, display name, facts about the Source, Timeline, target ratio, highest speed, Shots, state, the part of the Range that has been searched for Cuts |
 | `source.<ext>` | the app's copy of the picked video |
 | `proxy/0000.mov`, `0000.json` … | the Proxy in pieces of 300 frames, each with the state of the search for Cuts at its end |
 | `thumbs/` | one picture per Shot |
 | `export.mp4` | the last finished export |
 
-A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence, "movement possible" and changed by hand.
+A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence, "movement possible" and changed by hand. The Shots always cover the whole Range without a gap, so the Range is not stored a second time; before the search for Cuts it is one Shot.
 
-- Every change is saved at once, atomically. Fields a version does not know survive reading and writing. A file that cannot be read is never overwritten.
+- Every change is saved at once, in the background, in order and atomically: first a draft, completely on the disk, then it takes the name `project.json`. If the disk is full, the old file stays and the change is kept in memory for the next attempt.
+- Fields a version does not know survive reading and writing, at any depth. Those of a Shot move with it through split, join and undo. This works because a field never changes its meaning: a new meaning gets a new name. The higher format version stays in the file.
+- A file that cannot be read, or whose values do not fit together, is never overwritten. The Project stays in the Library and can only be deleted.
+- A new Project is put together under a name that starts with `.new-`, and a deleted one first gets a name that starts with `.deleted-`. The next start of the app deletes what a crash leaves of them.
+- Splitting a Shot gives both parts its Framing. Of two joined Shots the first one decides.
+- With another Range the search runs again, because the Proxy has to match. In the part that has been searched before, Shots and Cuts stay as the user left them; the new Cuts count only outside. Undo starts anew. Another target ratio changes nothing that is stored.
 - Undo and redo keep whole Shot lists as values, in memory, until the Project is closed.
 - Projects are left out of the iCloud backup: they are large, and Shots without their video are of no use. On a new iPhone the Library is empty.
 - The user's file name is only a display name. It is never part of a path.
@@ -106,7 +112,7 @@ A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, C
 ## Import
 
 - From Photos with the system picker, which needs no permission, asked for the file as it is stored (`current`); from Files with the document picker. iOS still renders slow motion clips before handing them over. A video that is only in iCloud is loaded by the system first, so this step has its own progress and can be cancelled.
-- The video is copied into the Project. A reference would break as soon as the user deletes or moves the original. On the same volume the copy is a clone, which takes no extra space until the original is gone. So the copy is tried first; the free space is checked for what is written afterwards.
+- The video is copied into the Project. A reference would break as soon as the user deletes or moves the original. On the same volume the copy is a clone, which takes no extra space until the original is gone. So the copy is tried first; the free space is checked for what is written afterwards, at least 500 MB.
 - What iOS cannot decode is refused right after picking, with a message that says what helps. So is everything but H.264, HEVC and ProRes, even if iOS decodes it, as AV1 on newer iPhones: only for these three the depth of the pictures is known from the file. An alpha channel is ignored.
 - Up to 5 minutes the work starts by itself. For a longer Source the user picks the Range first and starts it.
 
