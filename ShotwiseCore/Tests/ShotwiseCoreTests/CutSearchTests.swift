@@ -12,7 +12,7 @@ struct CutSearchTests {
 
     /// The scenes as small pictures. `repeats` shows every picture that often, as one number or in turn.
     func pictures(_ scenes: [Scene], repeats: [Int] = [1]) -> [SmallPicture] {
-        let (width, height) = (320, 180)
+        let (width, height) = (128, 72)
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
         let painter = Painter(width: width, height: height, scenes: scenes, isNumbered: false)
@@ -63,7 +63,7 @@ struct CutSearchTests {
     @Test(arguments: rates) func flashes(_ rate: FrameRate) {
         for lasting in [1, 2, 3, Int(rate.framesPerSecond / 5)] {
             for disturbance in [Scene.Disturbance.flash(at: 20, lasting: lasting), .blackout(at: 20, lasting: lasting)] {
-                let scenes = [Scene(length: 60, look: 1, disturbances: [disturbance]), Scene(length: 40, look: 2)]
+                let scenes = [Scene(length: 60, look: 1, objects: .none, disturbances: [disturbance]), Scene(length: 40, look: 2)]
                 #expect(cuts(pictures(scenes), rate) == [60], "\(disturbance)")
             }
         }

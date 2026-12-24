@@ -64,7 +64,7 @@ struct CutSearch: Codable, Equatable, Sendable {
         // Two pictures without any detail, black ones above all, are not alike in their noise.
         let step = Step(change: change, likeness: change < 1.5 ? 1 : picture.likeness(to: last))
         for index in hits.indices where next - hits[index].frame <= reach { hits[index].see(step) }
-        if step.likeness < 0.4, change * sensitivity >= 6 {
+        if step.likeness < 0.75, change * sensitivity >= 6 {
             // A flash washes the detail out, a blackout swallows it.
             let isFlash = picture.detail < last.detail / 2 || picture.meanBrightness > last.meanBrightness + 60
             var hit = Hit(frame: next, step: step, around: Step(change: 0, likeness: 1), before: isFlash ? last : nil)
@@ -74,7 +74,7 @@ struct CutSearch: Codable, Equatable, Sendable {
         steps = (steps + [step]).suffix(reach)
 
         // The picture from before the flash is back: neither its beginning nor its end was a Cut.
-        if let flashed = hits.firstIndex(where: { $0.frame < next && next - $0.frame <= flash && $0.before.map { $0.likeness(to: picture) > 0.6 } ?? false }) {
+        if let flashed = hits.firstIndex(where: { $0.frame < next && next - $0.frame <= flash && $0.before.map { $0.likeness(to: picture) > 0.5 } ?? false }) {
             hits.removeSubrange(flashed...)
         }
         while let first = hits.first, next - first.frame >= max(reach, flash) {
@@ -83,7 +83,9 @@ struct CutSearch: Codable, Equatable, Sendable {
         }
     }
 
-    private func isCut(_ hit: Hit) -> Bool { hit.weight * sensitivity >= 1.6 }
+    /// Edges of two different pictures lie in the same place by chance, if there are only a few long ones. The more they
+    /// do, the more the hit has to stand out.
+    private func isCut(_ hit: Hit) -> Bool { hit.weight * sensitivity >= 1.6 + 10 * max(hit.step.likeness - 0.4, 0) }
 
     /// The Cuts, if no more pictures come. Black up to the end belongs to the Shot before it.
     var result: [Int] {

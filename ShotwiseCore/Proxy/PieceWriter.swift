@@ -17,7 +17,7 @@ struct ProxyShape: Equatable, Sendable {
         // Pixels that are not square are stretched, not squeezed.
         let (width, height) = (Double(facts.width) * max(1, pixel), Double(facts.height) * max(1, 1 / pixel))
         let scale = min(1, Self.longSide / max(width, height))
-        let even = { (length: Double) in max(16, 2 * Int((length * scale / 2).rounded())) }
+        let even = { (length: Double) in max(16, 2 * Int(length * scale / 2 + 0.001)) }
         (self.width, self.height) = (even(width), even(height))
         transform = CGAffineTransform(scaleX: facts.isMirrored ? -1 : 1, y: 1)
             .concatenating(CGAffineTransform(rotationAngle: CGFloat(facts.rotation) * .pi / 180))

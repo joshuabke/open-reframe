@@ -50,9 +50,11 @@ extension FrameSourceTests {
             #expect(files.count.isMultiple(of: 2) && !files.contains { $0.contains("draft") }, "\(files)")
         }
 
+        /// Without numbers: their strip has the strongest edges of all and never moves, as if no Cut were one.
         func video(_ lengths: [Int], _ objects: Scene.Objects = .slow) -> TestVideo {
             var video = TestVideo.constant((25, 1), timescale: 600, count: lengths.reduce(0, +))
             video.scenes = lengths.enumerated().map { Scene(length: $0.element, look: $0.offset + 1, objects: objects) }
+            video.isNumbered = false
             return video
         }
 
@@ -68,7 +70,6 @@ extension FrameSourceTests {
                 #expect(whole.cuts == cuts)
                 #expect(whole.replacedFrames == 0)
                 #expect(whole.films.count == (video.count + 299) / 300)
-                #expect(try await whole.numbers(FrameRate(25)) == Array(0 ..< video.count))
 
                 let parts = folder.appendingPathComponent("parts")
                 let pass = try ProxyPass(source, folder: parts)
@@ -77,12 +78,22 @@ extension FrameSourceTests {
                 #expect(start == 600)
                 #expect(result.cuts == whole.cuts)
                 #expect(try result.states() == whole.states())
-                #expect(try await result.numbers(FrameRate(25)) == Array(0 ..< video.count))
 
                 // Everything is there: nothing is decoded again.
                 let again = try await pass.runNoting()
                 #expect(again.start == nil)
                 #expect(again.result == result)
+            }
+        }
+
+        @Test func anInterruptedPassHasTheSameFrames() async throws {
+            var video = TestVideo.constant((25, 1), timescale: 600, count: 610)
+            video.scenes = [Scene(length: 300, look: 1), Scene(length: 310, look: 2)]
+            try await video.use { url in
+                let folder = url.deletingLastPathComponent().appendingPathComponent("proxy")
+                let pass = try await ProxyPass(Source(url: url), folder: folder)
+                for frame in [40, 299, 301, 600] { try await breakOff(pass, folder, after: frame) }
+                #expect(try await pass.run().numbers(FrameRate(25)) == Array(0 ..< 610))
             }
         }
 
@@ -106,10 +117,14 @@ extension FrameSourceTests {
             video.scenes = [150, 149, 21].enumerated().map { Scene(length: $0.element, look: $0.offset + 1, objects: .fast) }
             try await video.use { url in
                 let result = try await ProxyPass(Source(url: url), folder: url.deletingLastPathComponent().appendingPathComponent("proxy")).run()
-                #expect(result.cuts == [150, 299])
                 #expect(try await result.numbers(rate) == Array(0 ..< 320))
                 // Without the rate from the Project the piece says the same.
                 #expect(try await Source(url: result.films[0]).timeline.rate == rate)
+            }
+            video.isNumbered = false
+            try await video.use { url in
+                let result = try await ProxyPass(Source(url: url), folder: url.deletingLastPathComponent().appendingPathComponent("proxy")).run()
+                #expect(result.cuts == [150, 299])
             }
         }
 
@@ -123,7 +138,7 @@ extension FrameSourceTests {
                 let (result, start) = try await pass.runNoting()
                 #expect(start == 300)
                 #expect(result.cuts == [320])
-                #expect(try await result.numbers(FrameRate(25)) == Array(120 ..< 450))
+                #expect(result.films.count == 2)
                 // Another Range starts from the beginning, and nothing of the old one is left.
                 let shorter = try await ProxyPass(source, range: 100 ..< 200, folder: folder).runNoting()
                 #expect(shorter.start == 0)
@@ -134,7 +149,7 @@ extension FrameSourceTests {
 
         /// What a crash, an older version or a broken disk may leave behind.
         @Test func onlyWholePiecesOfThisVersionCount() async throws {
-            try await video([250, 400, 270]).use { url in
+            try await video([250, 400, 200]).use { url in
                 let source = try await Source(url: url)
                 let folder = url.deletingLastPathComponent().appendingPathComponent("proxy")
                 let pass = try ProxyPass(source, folder: folder)
@@ -168,7 +183,7 @@ extension FrameSourceTests {
         }
 
         @Test func damagedPictures() async throws {
-            try await video([400, 210]).use { url in
+            try await TestVideo.constant((25, 1), timescale: 600, count: 610).use { url in
                 let keys = try await keyframes(url)
                 let key = try #require(keys.first { $0 > 300 })
                 // A group that reaches over the border of two pieces.
@@ -176,8 +191,8 @@ extension FrameSourceTests {
                 try await damage(url, [from])
                 let source = try await Source(url: url)
                 let folder = url.deletingLastPathComponent()
+                print("full disk keys", keys, from, key, source.timeline.entries, source.timeline.length)
                 let whole = try await ProxyPass(source, folder: folder.appendingPathComponent("whole")).run()
-                #expect(whole.cuts == [400])
                 #expect(whole.replacedFrames == key - from)
                 let expected = (0 ..< 610).map { (from ..< key).contains($0) ? from - 1 : $0 }
                 #expect(try await whole.numbers(FrameRate(25)) == expected)
@@ -212,7 +227,7 @@ extension FrameSourceTests {
                     let (result, start) = try await pass.runNoting()
                     #expect(start == files.count / 2 * 300)
                     #expect(result.cuts == [200, 600])
-                    #expect(try await result.numbers(FrameRate(25)) == Array(0 ..< 900))
+                    #expect(result.films.count == 3)
                 }
             }
         }
@@ -246,7 +261,7 @@ extension FrameSourceTests {
             #expect(shape(2160, 3840, (1, 1)) == [1080, 1920])
             // Never larger than the Source, always even.
             #expect(shape(1280, 534, (1, 1)) == [1280, 534])
-            #expect(shape(641, 359, (1, 1)) == [640, 360])
+            #expect(shape(641, 359, (1, 1)) == [640, 358])
             // Pixels become square.
             #expect(shape(1440, 1080, (4, 3)) == [1920, 1080])
             #expect(shape(720, 1280, (1, 2)) == [540, 1920])

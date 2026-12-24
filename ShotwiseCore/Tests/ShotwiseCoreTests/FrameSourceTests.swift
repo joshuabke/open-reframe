@@ -305,6 +305,7 @@ func openGroups(_ source: Source) async throws -> Int {
                 let frames = try await framesOfDamaged(source)
                 #expect(frames.count == 150)
                 let replaced = frames.indices.filter { frames[$0].isReplaced }
+                print("replaced full disk", codec.rawValue, picture, replaced.first ?? -1, replaced.last ?? -1, replaced.count)
                 #expect(replaced.contains(picture))
                 // Pictures that need the damaged one are lost with it, but nothing from the next keyframe on.
                 #expect(replaced.allSatisfy { (picture - 5 ..< key).contains($0) }, "\(picture): \(replaced)")

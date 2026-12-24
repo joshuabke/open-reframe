@@ -40,6 +40,7 @@ docs/
 7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it. 
    - A damaged picture does not stop it. The picture before stays, the count goes on, and the frame says that its picture was replaced. If the first pictures are damaged, the first good one stands in for them.
    - The decoder gives up at a damaged picture and has to be started again behind it. First the next few pictures are tried, because others may not need the damaged one, then the keyframes. Pictures that depend on the damaged one are lost with it.
+   - Which pictures come out of a damaged group is partly chance. A picture behind a gap therefore counts only if it is a keyframe or the next one comes too. So the same frames are replaced, whether the pass was interrupted or not.
    - It stops with an error that names the frame if nothing more comes, or if the system took the decoder away. That is no damage, and skipping pictures then would lose good ones.
 8. Cuts, Shots and the Range are frame numbers on the Timeline of the whole Source, so they stay valid when the Range changes.
 
@@ -115,8 +116,8 @@ The Range is decoded once at full rate, with the screen kept on. Each frame goes
 
 A Cut is found like this:
 
-1. **Hit:** brightness and colour change by at least 6 of 255 levels per cell, and the edges of the two pictures do not lie in the same place. They are compared at every offset of a few cells, so neither light nor movement makes a hit by itself.
-2. **Second check:** the change has to stand out by a factor of 1.6 from those just before and after. It counts for more if the pictures nearby are alike and only these two are not. Without this, fast hands in front of a still camera or a whip pan look like Cuts. "Just before and after" is one frame at 24 frames per second and five at 120, because a Source may store every picture several times. So a Shot has to be longer than that.
+1. **Hit:** brightness and colour change by at least 6 of 255 levels per cell, and less than three quarters of the edges of the two pictures lie in the same place. They are compared at every offset of a few cells, so neither light nor movement makes a hit by itself.
+2. **Second check:** the change has to stand out from those just before and after, by a factor of 1.6 or more: up to 5 if many edges still lie in the same place. It counts for more if the pictures nearby are alike and only these two are not. Without this, fast hands in front of a still camera or a whip pan look like Cuts. "Just before and after" is one frame at 24 frames per second and five at 120, because a Source may store every picture several times. So a Shot has to be longer than that.
 3. **Flash:** if a hit washes the picture out or blackens it, and the picture from before is back within a quarter of a second, neither end of it is a Cut.
 4. **Black end:** a hit after which everything is black up to the end of the Range is not a Cut.
 
