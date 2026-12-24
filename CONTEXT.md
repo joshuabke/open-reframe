@@ -4,16 +4,20 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 
 | Term | On screen | Meaning |
 | --- | --- | --- |
-| Source | Original | The uploaded file. Exports always read it, the phone never does. |
-| Proxy | Vorschau | Small H.264 copy of the whole Source, on the same Timeline. Analysis and editor use only this. |
+| Project | Video | One Source with its Range, Shots, settings and exports. |
+| Library | Deine Videos | All Projects on this iPhone. |
+| Source | Original | The app's own copy of the video the user picked. It is never changed. Exports always read it. |
+| Range | Teil | The frames of the Source the user wants to work on. The whole Source, unless the user picks a part of a long one. |
+| Proxy | Vorschau | Small copy of the Range, on the same Timeline, without sound. Suggestions and the editor's picture read only this. |
 | Timeline | | The one constant frame rate chosen for a Source. Frame *n* is the same picture in Proxy, analysis, editor and export. |
 | Shot | Shot | Frames `start` (inclusive) to `end` (exclusive) between two Cuts. |
 | Cut | Schnitt | The first frame of a new Shot, as a frame number. Never seconds. |
 | Crop | Ausschnitt | The part of the Source that is visible in one frame, in the target ratio. |
 | Key Crop | Start, Ende | A stored Crop: centre `cx`, `cy` and size `s`, all 0 to 1. `s` is the share of the largest Crop that fits. |
-| Path | Bewegung | Start and end Key Crop plus the easing curve. A still Shot has equal ends. |
-| Zoom Factor | Zoom | One number per Shot that scales the Path without changing what is stored. |
-| Mode | Bildmodus | Autoframe, Manual (Manuell), Zoom, Pan (Schwenk). Each Mode keeps its own Path. |
+| Path | | Start and end Key Crop plus the easing curve. A still Shot has equal ends. |
+| Zoom Factor | Zoom | One number per Mode of a Shot that scales the Path without changing what is stored. |
+| Mode | Bildmodus | Autoframe, Manual (Manuell) or Movement (Bewegung). Each Mode keeps its own Path. |
+| Movement | Bewegung | The Mode with two different Key Crops. Moving and zooming are one thing, not two Modes. |
 | Confidence | bitte prüfen | How sure a suggestion is, 0 to 1. Low means a still Crop and a mark. |
-| Link | Link | The unguessable address that gives access to its own Projects only. |
-| Project | Video | One Source with its Shots, settings and exports. |
+| Finished View | Fertiges Bild | The editor's default: only the Crop, as large as possible, on black. |
+| Whole View | Ganzes Bild | The whole Source picture with the frame on it, dimmed outside. |

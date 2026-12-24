@@ -1,0 +1,307 @@
+{
+ "version": 1,
+ "title": "Shotwise: iPhone-App",
+ "kind": "prototype",
+ "description": "iPhone-App (SwiftUI, App Store). Ablauf vom Auswählen bis zum fertigen Video, alles auf dem Handy. Editor mit dem fertigen Bild als Standard, drei Modi, Dialoge und Export. Dazu ein klickbarer Editor mit echten Schnitten. Bildmaterial: Tears of Steel, (CC) Blender Foundation, mango.blender.org, CC BY 3.0.",
+ "artboards": [
+  {
+   "id": "editor-b",
+   "title": "Fertiges Bild (Standard)",
+   "file": "editor-b.html",
+   "width": 390,
+   "height": 844,
+   "group": "Editor"
+  },
+  {
+   "id": "editor-a",
+   "title": "Ganzes Bild (umgeschaltet)",
+   "file": "editor-a.html",
+   "width": 390,
+   "height": 844,
+   "group": "Editor"
+  },
+  {
+   "id": "prototyp",
+   "title": "Klickbar: 9 echte Shots, alle drei Modi",
+   "file": "prototyp.html",
+   "width": 390,
+   "height": 844,
+   "group": "Editor zum Ausprobieren"
+  },
+  {
+   "id": "start",
+   "title": "1 · Start",
+   "file": "start.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf"
+  },
+  {
+   "id": "fehler",
+   "title": "2 · Langes Video: Teil wählen",
+   "file": "fehler.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf"
+  },
+  {
+   "id": "upload",
+   "title": "3 · Schnitte suchen",
+   "file": "upload.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf"
+  },
+  {
+   "id": "uebersicht",
+   "title": "4 · Übersicht",
+   "file": "uebersicht.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf"
+  },
+  {
+   "id": "start-wieder",
+   "title": "Deine Videos (ab dem zweiten Mal)",
+   "file": "start-wieder.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf: Mediathek und Fehler"
+  },
+  {
+   "id": "laden",
+   "title": "Video liegt noch in iCloud",
+   "file": "laden.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf: Mediathek und Fehler"
+  },
+  {
+   "id": "format-fehler",
+   "title": "Format geht nicht",
+   "file": "format-fehler.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf: Mediathek und Fehler"
+  },
+  {
+   "id": "modus-manuell",
+   "title": "Manuell, beim Ziehen",
+   "file": "modus-manuell.html",
+   "width": 390,
+   "height": 844,
+   "group": "Bildmodi"
+  },
+  {
+   "id": "modus-zoom",
+   "title": "Bewegung, Ende gewählt",
+   "file": "modus-zoom.html",
+   "width": 390,
+   "height": 844,
+   "group": "Bildmodi"
+  },
+  {
+   "id": "modus-schwenk",
+   "title": "Bewegung, Schwenk und Zoom in einem",
+   "file": "modus-schwenk.html",
+   "width": 390,
+   "height": 844,
+   "group": "Bildmodi"
+  },
+  {
+   "id": "modus-schwenk-rand",
+   "title": "Bewegung, am Rand gekürzt",
+   "file": "modus-schwenk-rand.html",
+   "width": 390,
+   "height": 844,
+   "group": "Bildmodi"
+  },
+  {
+   "id": "ansicht-fertig",
+   "title": "Fertiges Bild in 4:5",
+   "file": "ansicht-fertig.html",
+   "width": 390,
+   "height": 844,
+   "group": "Bildmodi"
+  },
+  {
+   "id": "hinweis-unsicher",
+   "title": "Bitte prüfen",
+   "file": "hinweis-unsicher.html",
+   "width": 390,
+   "height": 844,
+   "group": "Hinweise und andere Formate"
+  },
+  {
+   "id": "hinweis-pixel",
+   "title": "Zu wenig Pixel",
+   "file": "hinweis-pixel.html",
+   "width": 390,
+   "height": 844,
+   "group": "Hinweise und andere Formate"
+  },
+  {
+   "id": "quelle-hochkant",
+   "title": "Hochformat zu 1:1",
+   "file": "quelle-hochkant.html",
+   "width": 390,
+   "height": 844,
+   "group": "Hinweise und andere Formate"
+  },
+  {
+   "id": "quelle-opengate",
+   "title": "Open Gate 3:2 zu 9:16",
+   "file": "quelle-opengate.html",
+   "width": 390,
+   "height": 844,
+   "group": "Hinweise und andere Formate"
+  },
+  {
+   "id": "kleines-iphone",
+   "title": "Kleinstes iPhone (SE)",
+   "file": "kleines-iphone.html",
+   "width": 375,
+   "height": 667,
+   "group": "Hinweise und andere Formate"
+  },
+  {
+   "id": "blatt-mehr",
+   "title": "Mehr",
+   "file": "blatt-mehr.html",
+   "width": 390,
+   "height": 844,
+   "group": "Mehr zum Shot"
+  },
+  {
+   "id": "blatt-aehnliche",
+   "title": "Auf ähnliche anwenden",
+   "file": "blatt-aehnliche.html",
+   "width": 390,
+   "height": 844,
+   "group": "Mehr zum Shot"
+  },
+  {
+   "id": "blatt-teilen",
+   "title": "Hier teilen",
+   "file": "blatt-teilen.html",
+   "width": 390,
+   "height": 844,
+   "group": "Mehr zum Shot"
+  },
+  {
+   "id": "export",
+   "title": "5 · Exportieren",
+   "file": "export.html",
+   "width": 390,
+   "height": 844,
+   "group": "Export"
+  },
+  {
+   "id": "export-laeuft",
+   "title": "6 · Export läuft",
+   "file": "export-laeuft.html",
+   "width": 390,
+   "height": 844,
+   "group": "Export"
+  },
+  {
+   "id": "fertig",
+   "title": "7 · Fertig",
+   "file": "fertig.html",
+   "width": 390,
+   "height": 844,
+   "group": "Export"
+  },
+  {
+   "id": "export-unterbrochen",
+   "title": "Export unterbrochen",
+   "file": "export-unterbrochen.html",
+   "width": 390,
+   "height": 844,
+   "group": "Export"
+  }
+ ],
+ "tweaks": [
+  {
+   "id": "accent",
+   "label": "Farbe von Rahmen, Auswahl und Hauptknopf",
+   "type": "color",
+   "var": "--accent",
+   "default": "#ffffff"
+  },
+  {
+   "id": "fill",
+   "label": "Füllfarbe der App (Karten und Knöpfe folgen)",
+   "type": "color",
+   "var": "--fill",
+   "default": "#0a0d14"
+  },
+  {
+   "id": "scheme",
+   "label": "Oberfläche",
+   "type": "select",
+   "var": "--scheme",
+   "options": [
+    {
+     "label": "Dunkel",
+     "value": "dark"
+    },
+    {
+     "label": "Hell",
+     "value": "light"
+    }
+   ],
+   "default": "dark"
+  },
+  {
+   "id": "leiste",
+   "label": "Shot-Leiste",
+   "type": "select",
+   "var": "--strip-order",
+   "options": [
+    {
+     "label": "Oben",
+     "value": "0"
+    },
+    {
+     "label": "Unten, näher am Daumen",
+     "value": "2"
+    }
+   ],
+   "default": "0"
+  },
+  {
+   "id": "dim",
+   "label": "Abdunklung im ganzen Bild",
+   "type": "range",
+   "var": "--dim",
+   "min": 0.3,
+   "max": 0.9,
+   "step": 0.02,
+   "unit": "",
+   "default": 0.62
+  },
+  {
+   "id": "frame",
+   "label": "Rahmenstärke im ganzen Bild",
+   "type": "range",
+   "var": "--frame",
+   "min": 1,
+   "max": 5,
+   "step": 0.5,
+   "unit": "px",
+   "default": 2
+  },
+  {
+   "id": "radius",
+   "label": "Ecken der Knöpfe",
+   "type": "range",
+   "var": "--radius",
+   "min": 2,
+   "max": 28,
+   "step": 2,
+   "unit": "px",
+   "default": 14
+  }
+ ]
+}

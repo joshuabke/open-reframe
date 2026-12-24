@@ -1,21 +1,25 @@
 # Shotwise
 
-Reframe a finished video for another aspect ratio, shot by shot, on your phone.
+Reframe a finished video for another aspect ratio, shot by shot, on your iPhone.
 
-Shotwise is a self-hosted web app. It finds every camera cut, suggests a crop for each shot, and lets you move the frame with one finger where the suggestion does not fit. Between two shots the crop always jumps, it never slides. Movement inside a shot happens only if you switch it on.
+Shotwise is a native iPhone app. It finds every camera cut, suggests a crop for each shot, and lets you move the frame with one finger where the suggestion does not fit. Between two shots the crop always jumps, it never slides. Movement inside a shot happens only if you switch it on.
+
+Everything runs on the phone. There is no account, no server and no upload.
 
 > **Status:** early development, nothing to install yet. The plan is in [docs/architecture.md](docs/architecture.md), the work in the [issues](https://github.com/joshuabke/shotwise/issues).
 
 ## What it will do
 
-- Take any aspect ratio and resolution up to 8K width, including open gate, portrait and anamorphic, in H.264, HEVC and ProRes, 8 and 10 bit
+- Open videos from Photos and Files in any aspect ratio, including open gate, portrait and anamorphic: everything the iPhone itself can decode in H.264, HEVC and ProRes, 8 and 10 bit
 - Export to 9:16, 4:5, 1:1, 16:9 or a ratio of your own
-- Frame each shot in one of four modes: Autoframe, Manual, Zoom and Pan
-- Run on a small Linux server without a GPU, on amd64 and arm64, with `docker compose up`
-- Open through personal links, without accounts
+- Frame each shot in one of three modes: Autoframe, Manual and Movement
+- Remember your videos and crops, so you can go on later
+- Ask which part you need before it starts on a long video
 
-The interface is in German for now.
+The screens are drawn in [docs/mockups](docs/mockups/shotwise-app/notes.md).
+
+It needs iOS 18 or later. The interface is in German for now.
 
 ## License
 
-[AGPL-3.0](LICENSE). If you offer a changed version as a service, you have to publish your changes.
+[AGPL-3.0](LICENSE).
