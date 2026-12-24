@@ -23,11 +23,14 @@ class AppCase: XCTestCase {
     enum Look: String, CaseIterable { case dark, light, small, large }
 
     /// - Parameter file: what "Aus Dateien wählen" picks.
-    func launch(file: URL? = nil, stall: String? = nil, look: Look = .dark) {
+    /// - Parameter stall: what goes wrong or takes long, see `TestHooks`.
+    /// - Parameter hold: frames after which the search stands still until it is cancelled.
+    func launch(file: URL? = nil, stall: String? = nil, hold: Int? = nil, look: Look = .dark) {
         app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
         app.launchEnvironment = ["REFRAME_LIBRARY": library.path(percentEncoded: false)]
         app.launchEnvironment["REFRAME_FILE"] = file?.path(percentEncoded: false)
         app.launchEnvironment["REFRAME_STALL"] = stall
+        app.launchEnvironment["REFRAME_HOLD"] = hold.map(String.init)
         app.launchEnvironment["REFRAME_SMALL"] = look == .small ? "1" : nil
         if look == .large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] }
         app.launchEnvironment["REFRAME_LOOK"] = look == .light ? "light" : "dark"

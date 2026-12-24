@@ -1,6 +1,6 @@
 name: CI
 
-# Every pull request, and branches before their pull request exists. GitHub's own runners only: this repo is public.
+# Every pull request, and feat/ branches before their pull request exists. GitHub's own runners only: this repo is public.
 on:
   pull_request:
   push:
@@ -16,6 +16,8 @@ concurrency:
 jobs:
   core:
     name: ReframeCore
+    # A feat/ branch of this repo was already run when it was pushed.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'feat/')
     runs-on: macos-26
     timeout-minutes: 30
     defaults:
@@ -45,6 +47,7 @@ jobs:
 
   app:
     name: App and UI tests
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'feat/')
     runs-on: macos-26
     timeout-minutes: 45
     steps:

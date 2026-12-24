@@ -47,10 +47,10 @@ struct RootView: View {
             .onChange(of: photo) {
                 guard let photo else { return }
                 self.photo = nil
-                model.start(.photos(photo))
+                model.start(Importing(.photos(photo)))
             }
             .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.movie]) { result in
-                if case .success(let url) = result { model.start(.file(url)) }
+                if case .success(let url) = result { model.start(Importing(.file(url))) }
             }
     }
 
@@ -60,16 +60,16 @@ struct RootView: View {
             LibraryScreen(model: model, pickPhoto: pickPhoto, pickFile: pickFile)
         case .importing(let importing):
             LoadingScreen(importing: importing, cancel: model.cancelImport)
-        case .importProblem(let problem, let pick):
+        case .importProblem(let problem, let importing):
             ProblemScreen(problem: problem) {
                 switch problem.remedy {
                 case .again:
-                    Button("Noch einmal versuchen") { model.start(pick) }.buttonStyle(.wide(.main))
+                    Button("Noch einmal versuchen") { model.start(importing) }.buttonStyle(.wide(.main))
                     Button("Zurück") { model.showLibrary() }.buttonStyle(.wide(.quiet))
                 case .otherVideo:
                     Button {
                         model.showLibrary()
-                        if case .photos = pick { pickPhoto() } else { pickFile() }
+                        if case .photos = importing.pick { pickPhoto() } else { pickFile() }
                     } label: {
                         Icon(.iconVideo)
                         Text("Anderes Video auswählen")
@@ -86,7 +86,7 @@ struct RootView: View {
 
     private func pickFile() {
         #if DEBUG
-        if let file = TestHooks.file { return model.start(.file(file)) }
+        if let file = TestHooks.file { return model.start(Importing(.file(file))) }
         #endif
         isPickingFile = true
     }

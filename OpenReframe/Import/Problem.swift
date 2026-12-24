@@ -17,6 +17,8 @@ struct Problem: Equatable {
         case again
     }
 
+    private static let full = "Dein iPhone ist voll"
+
     /// While a video is loaded and copied.
     init(loading name: String?, _ error: any Error) {
         let quoted = name.map { "„\($0)“" }
@@ -31,17 +33,31 @@ struct Problem: Equatable {
             reason = "\(quoted ?? "Es") hat Stellen, die erst beim Abspielen schneller oder langsamer werden."
             help = "Exportiere es im Schnittprogramm als neues Video. Dann klappt es."
             remedy = .otherVideo
-        case let error where error.isUnreadableFile:
+        case _ where error.isInterruption:
+            title = "Das Video ließ sich nicht prüfen"
+            reason = "Dein iPhone konnte \(quoted ?? "es") gerade nicht öffnen."
+            help = "Versuch es noch einmal."
+            remedy = .again
+        case _ where error.isUnreadableFile:
             title = "Dieses Video kann dein iPhone nicht lesen"
             reason = "\(quoted ?? "Es") ist in einem Format gespeichert, das iOS nicht öffnen kann."
             help = "Exportiere es im Schnittprogramm als H.264 oder HEVC. Dann klappt es."
             remedy = .otherVideo
-        case LibraryError.diskFull(let needed):
-            title = "Dein iPhone ist voll"
-            reason = needed.map { "Für dieses Video müssen \(Texts.size($0)) frei sein." } ?? "Für dieses Video reicht der Platz nicht."
+        case is SourceError:
+            title = "Das Video ließ sich nicht prüfen"
+            reason = "Dein iPhone konnte \(quoted ?? "es") nicht öffnen."
+            help = "Versuch es noch einmal. Bleibt es dabei, exportiere es im Schnittprogramm als H.264 oder HEVC."
+            remedy = .again
+        case LibraryError.diskFull(let needed?):
+            (title, reason) = (Self.full, "Für dieses Video müssen \(Texts.size(needed)) frei sein.")
             help = "Lösch etwas, das du nicht mehr brauchst, und versuch es noch einmal."
             remedy = .again
-        case let error where error.isConnectionMissing:
+        case LibraryError.diskFull,
+             _ where error.isPhoneFull:
+            (title, reason) = (Self.full, "Für dieses Video reicht der Platz nicht.")
+            help = "Lösch etwas, das du nicht mehr brauchst, und versuch es noch einmal."
+            remedy = .again
+        case _ where error.isConnectionMissing:
             title = "Keine Verbindung"
             reason = "Das Video liegt noch in iCloud, und dein iPhone kann es gerade nicht holen."
             help = "Versuch es noch einmal, sobald du wieder im Internet bist."
@@ -58,7 +74,7 @@ struct Problem: Equatable {
     init(searching name: String, _ error: any Error) {
         remedy = .again
         if case ProxyError.diskFull = error {
-            title = "Dein iPhone ist voll"
+            title = Self.full
             reason = "Zum Bearbeiten legt Open Reframe eine kleine Kopie deines Videos an. Dafür reicht der Platz nicht."
             help = "Lösch etwas, das du nicht mehr brauchst. Dann geht es an derselben Stelle weiter."
         } else {

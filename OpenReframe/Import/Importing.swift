@@ -1,6 +1,6 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
-import Foundation
+import OSLog
 import PhotosUI
 import ReframeCore
 import SwiftUI
@@ -22,6 +22,10 @@ final class Importing {
     private(set) var place: Place
     /// Nil if the system does not say how far it is.
     private(set) var fraction: Double?
+    /// What Photos handed over. It is kept for another try, because it may have taken long to load.
+    private var loaded: URL?
+    /// The app was in the background since the last try began.
+    private var wasInBackground = false
 
     init(_ pick: Pick) {
         self.pick = pick
@@ -31,14 +35,24 @@ final class Importing {
         }
     }
 
-    /// If it fails or is cancelled, nothing is left behind.
+    /// Nobody will try again.
+    func discard() {
+        if let loaded { Inbox.remove(loaded) }
+        loaded = nil
+    }
+
+    func enteredBackground() { wasInBackground = true }
+
+    /// If it fails it can be called again. If it fails or is cancelled, the Library stays as it was.
     func run(into library: Library, targetRatio: TargetRatio) async throws -> ProjectFile {
         switch pick {
         case .photos(let item):
-            let video = try await reporting { try await PhotosVideo.load(item, progress: $0) } to: { self.fraction = $0 }
-            defer { Inbox.remove(video.url) }
-            name = video.url.lastPathComponent
-            return try await create(from: video.url, in: library, targetRatio)
+            if loaded == nil {
+                loaded = try await reporting { try await PhotosVideo.load(item, progress: $0) } to: { self.fraction = $0 }.url
+                name = loaded?.lastPathComponent
+            }
+            guard let loaded else { throw CocoaError(.fileNoSuchFile) }
+            return try await create(from: loaded, in: library, targetRatio)
         case .file(let url):
             let isOpen = url.startAccessingSecurityScopedResource()
             defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
@@ -54,12 +68,27 @@ final class Importing {
 
     private func create(from video: URL, in library: Library, _ targetRatio: TargetRatio) async throws -> ProjectFile {
         let name = name ?? video.lastPathComponent
-        // The first picture is decoded now. In the background iOS takes the decoder away, and a good video would look
-        // like one that cannot be read.
-        while UIApplication.shared.applicationState == .background { try await Task.sleep(for: .milliseconds(200)) }
-        return try await reporting {
-            try await library.create(from: video, name: name, targetRatio: targetRatio, progress: $0)
-        } to: { self.fraction = $0 }
+        var attempt = 0
+        while true {
+            attempt += 1
+            // The first picture is decoded now. In the background iOS takes the decoder away. If that happens meanwhile,
+            // no error says anything about the video, and it is tried again as soon as the app is back.
+            while UIApplication.shared.applicationState == .background { try await Task.sleep(for: .milliseconds(200)) }
+            wasInBackground = false
+            do {
+                #if DEBUG
+                try TestHooks.takeDecoderAway()
+                #endif
+                return try await reporting {
+                    try await library.create(from: video, name: name, targetRatio: targetRatio, progress: $0)
+                } to: { self.fraction = $0 }
+            } catch {
+                let isAway = wasInBackground || UIApplication.shared.applicationState == .background
+                guard !Task.isCancelled, !(error is LibraryError), attempt <= 3, isAway || error.isInterruption else { throw error }
+                Logger.app.error("import, once more: \(error.logText, privacy: .public)")
+                try await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 }
 

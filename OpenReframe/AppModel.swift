@@ -10,7 +10,7 @@ final class AppModel {
     enum Screen {
         case library
         case importing(Importing)
-        case importProblem(Problem, Pick)
+        case importProblem(Problem, Importing)
         case project(OpenProject)
     }
 
@@ -21,6 +21,7 @@ final class AppModel {
 
     private let library: Library
     private var importWork: Task<Void, Never>?
+    private var isOpening = false
     /// The Project closed last, until nothing writes into its folder any more.
     private var closing: Task<Void, Never>?
 
@@ -44,12 +45,16 @@ final class AppModel {
 
     // MARK: Import
 
-    func start(_ pick: Pick) {
-        let importing = Importing(pick)
+    /// Also for another try with what is already loaded.
+    func start(_ importing: Importing) {
         screen = .importing(importing)
         importWork = Task {
             do {
                 let file = try await importing.run(into: library, targetRatio: targetRatio)
+                importing.discard()
+                #if DEBUG
+                await TestHooks.stayInBackground()
+                #endif
                 // Cancelled in the last moment, when it was already in the Library.
                 if Task.isCancelled {
                     try await library.delete(file.id)
@@ -57,9 +62,9 @@ final class AppModel {
                 }
                 screen = .project(OpenProject(file))
             } catch {
-                if Task.isCancelled { return }
+                if Task.isCancelled { return importing.discard() }
                 Logger.app.error("import: \(error.logText, privacy: .public)")
-                screen = .importProblem(Problem(loading: importing.name, error), pick)
+                screen = .importProblem(Problem(loading: importing.name, error), importing)
             }
         }
     }
@@ -71,9 +76,19 @@ final class AppModel {
 
     // MARK: Projects
 
+    /// Only one at a time, and only if the user still waits for it: a second tap would start another search in the
+    /// same folder, which nobody sees and nobody can cancel.
     func open(_ entry: Library.Entry) async {
+        guard !isOpening else { return }
+        isOpening = true
+        defer { isOpening = false }
         do {
-            screen = .project(OpenProject(try await library.open(entry.id)))
+            let file = try await library.open(entry.id)
+            #if DEBUG
+            await TestHooks.openSlowly()
+            #endif
+            guard case .library = screen, entries?.contains(where: { $0.id == entry.id }) == true else { return }
+            screen = .project(OpenProject(file))
         } catch {
             Logger.app.error("open: \(error.logText, privacy: .public)")
             await load()
@@ -88,6 +103,7 @@ final class AppModel {
     }
 
     func showLibrary() {
+        if case .importProblem(_, let importing) = screen { importing.discard() }
         if case .project(let project) = screen {
             let last = closing
             closing = Task {
@@ -108,10 +124,10 @@ final class AppModel {
     // MARK: Foreground and background
 
     func changed(to phase: ScenePhase) {
-        guard case .project(let project) = screen else { return }
-        switch phase {
-        case .background: project.pause()
-        case .active: project.resume()
+        switch (screen, phase) {
+        case (.importing(let importing), .background): importing.enteredBackground()
+        case (.project(let project), .background): project.pause()
+        case (.project(let project), .active): project.resume()
         default: break
         }
     }

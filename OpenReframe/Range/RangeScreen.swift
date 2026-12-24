@@ -45,13 +45,14 @@ struct RangeScreen: View {
             }
             .buttonStyle(.wide(.quiet))
         }
-        .task {
+        .task(id: project.returns) {
             await project.open()
             guard let source = project.source else { return }
-            player = PartPlayer(source, frame: pick.range.lowerBound)
-            let frames = (0 ..< Self.stripCount).map { (2 * $0 + 1) * pick.length / (2 * Self.stripCount) }
+            if player == nil { player = PartPlayer(source, frame: pick.range.lowerBound) }
+            let places = (0 ..< Self.stripCount).filter { strip[$0] == nil }
+            let frames = places.map { (2 * $0 + 1) * pick.length / (2 * Self.stripCount) }
             for await picture in source.pictures(at: frames, longSide: 240) {
-                strip[frames.firstIndex(of: picture.frame) ?? 0] = picture.image
+                if let index = frames.firstIndex(of: picture.frame) { strip[places[index]] = picture.image }
             }
         }
         .onDisappear { player?.stop() }

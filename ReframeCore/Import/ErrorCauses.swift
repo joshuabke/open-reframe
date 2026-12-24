@@ -19,11 +19,27 @@ extension Error {
         }
     }
 
-    /// AVFoundation can do nothing with the file: broken, or a format it does not know.
+    /// The video itself is the reason: broken, or in a format this device cannot decode. To try again would not help.
     public var isUnreadableFile: Bool {
-        if self is SourceError { return true }
-        let codes = [AVError.fileFormatNotRecognized, .fileFailedToParse, .decoderNotFound].map(\.rawValue)
-        return hasCause { $0.domain == AVFoundationErrorDomain && codes.contains($0.code) }
+        if let error = self as? SourceError {
+            guard case .readFailed(_, let inner) = error else { return true }
+            return inner?.isUnreadableFile ?? false
+        }
+        return hasCause {
+            switch ($0.domain, $0.code) {
+            case (AVFoundationErrorDomain, AVError.fileFormatNotRecognized.rawValue), (AVFoundationErrorDomain, AVError.fileFailedToParse.rawValue),
+                 (AVFoundationErrorDomain, AVError.decoderNotFound.rawValue), (NSCocoaErrorDomain, CocoaError.fileReadCorruptFile.rawValue): true
+            // kVTCouldNotFindVideoDecoderErr and kVTVideoDecoderUnsupportedDataFormatErr.
+            case (NSOSStatusErrorDomain, -12906), (NSOSStatusErrorDomain, -12910): true
+            default: false
+            }
+        }
+    }
+
+    /// There is no room for the video, neither for iOS nor for the app.
+    public var isPhoneFull: Bool {
+        // PHPhotosError.notEnoughSpace.
+        isOutOfSpace || hasCause { $0.domain == "PHPhotosErrorDomain" && $0.code == 3305 }
     }
 
     /// iOS took the decoder or the writer away, as it does in the background. The video is fine.
@@ -33,6 +49,7 @@ extension Error {
             switch ($0.domain, $0.code) {
             // AVError.operationInterrupted and mediaServicesWereReset, which macOS does not have.
             case (AVFoundationErrorDomain, -11847), (AVFoundationErrorDomain, -11819): true
+            case (AVFoundationErrorDomain, AVError.decoderTemporarilyUnavailable.rawValue), (AVFoundationErrorDomain, AVError.encoderTemporarilyUnavailable.rawValue): true
             // kVTInvalidSessionErr, kVTVideoDecoderNotAvailableNowErr and kVTVideoEncoderNotAvailableNowErr.
             case (NSOSStatusErrorDomain, -12903), (NSOSStatusErrorDomain, -12913), (NSOSStatusErrorDomain, -12915): true
             default: false

@@ -27,6 +27,13 @@ struct ErrorCausesTests {
         #expect(!URLError(.notConnectedToInternet).isUnreadableFile)
     }
 
+    @Test func findsAFullPhoneInsideOtherErrors() {
+        #expect(error("NSItemProviderErrorDomain", -1000, error(NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue)).isPhoneFull)
+        #expect(error(NSCocoaErrorDomain, 512, error(NSPOSIXErrorDomain, Int(ENOSPC))).isPhoneFull)
+        #expect(error("NSItemProviderErrorDomain", -1000, error("PHPhotosErrorDomain", 3305)).isPhoneFull)
+        #expect(!error("PHPhotosErrorDomain", 3169).isPhoneFull)
+    }
+
     @Test func anInterruptionIsNoDamage() {
         let interrupted = error(AVFoundationErrorDomain, -11847)
         #expect(SourceError.readFailed(frame: 7, underlying: interrupted).isInterruption)

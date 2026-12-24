@@ -15,8 +15,10 @@ final class OpenProject {
     private(set) var problem: Problem?
     /// The user broke off the search of a long video and may pick another part.
     private var isPickingAgain = false
-    /// The app is in the background.
+    /// The search waits until the app is on screen.
     private var isPaused = false
+    /// Goes up when the app comes back on screen. Work that iOS stopped in the background is done again.
+    private(set) var returns = 0
 
     /// Frames of the Range that are searched.
     private(set) var done = 0
@@ -54,14 +56,14 @@ final class OpenProject {
 
     /// Opens the video for the screen that picks a part.
     func open() async {
-        do { _ = try await openSource() } catch { fail(error) }
+        do { _ = try await openSource() } catch { if UIApplication.shared.applicationState != .background { fail(error) } }
     }
 
     private func openSource() async throws -> Source {
         if let source { return source }
         let source = try await Source(url: file.video, rate: project.timeline.rate)
         self.source = source
-        draw { try? await $0.makeCover(of: source) }
+        drawCover()
         return source
     }
 
@@ -104,6 +106,10 @@ final class OpenProject {
     }
 
     func resume() {
+        returns += 1
+        // Pictures cannot be made in the background either. Those that are there are not made again.
+        drawCover()
+        if case .shots = step { drawShots() }
         guard isPaused else { return }
         isPaused = false
         if case .search = step { search() }
@@ -119,6 +125,8 @@ final class OpenProject {
 
     /// Goes on after the last finished piece.
     private func search() {
+        // The import may have ended there. `pause` was too early then.
+        if UIApplication.shared.applicationState == .background { return isPaused = true }
         let last = searching
         last?.cancel()
         searching = Task {
@@ -129,6 +137,8 @@ final class OpenProject {
                     return try await runPass { interruptions = 0 }
                 } catch {
                     if Task.isCancelled { return }
+                    // Not even an unknown error says anything about the video there, and `pause` may still be on its way.
+                    if UIApplication.shared.applicationState == .background { return isPaused = true }
                     Logger.app.error("search: \(error.logText, privacy: .public)")
                     interruptions += 1
                     guard error.isInterruption, interruptions <= 3 else { return fail(error) }
@@ -144,7 +154,14 @@ final class OpenProject {
         // Of an interrupted pass only the finished pieces count.
         done = await lookAtFinishedPieces()?.done ?? 0
         var pieces = FoundShots.pieces(after: done)
-        let result = try await reporting { try await pass.run(progress: $0) } to: { frames in
+        let result = try await reporting { show in
+            try await pass.run { frames in
+                show(frames)
+                #if DEBUG
+                TestHooks.holdSearch(after: frames)
+                #endif
+            }
+        } to: { frames in
             done = frames
             onProgress()
             guard FoundShots.pieces(after: frames) != pieces else { return }
@@ -178,6 +195,11 @@ final class OpenProject {
 
     /// Makes what is missing, for example because the app was closed right after the search.
     func drawShots() { draw(project.shots.map(\.frames)) }
+
+    private func drawCover() {
+        guard let source else { return }
+        draw { try? await $0.makeCover(of: source) }
+    }
 
     private func draw(_ shots: some Sequence<Range<Int>>) {
         let (shots, proxy, range, rate) = (Array(shots), file.folder.proxy, project.range, project.timeline.rate)

@@ -12,7 +12,8 @@ public enum SourceError: Error {
     case unknownFormat(codec: String)
     /// The edit list plays a part faster or slower.
     case changedSpeed
-    /// The file broke off or the system stopped the decoder. `frame` is the first one that is missing.
+    /// The file broke off or the system stopped the decoder. `frame` is the first one that is missing. While a video is
+    /// opened this says nothing about the video: it can be tried again.
     case readFailed(frame: Int, underlying: (any Error)?)
 }
 
@@ -38,7 +39,7 @@ public struct Source: Sendable {
         do {
             _ = try await first.next()
             goodPicture = first.picture
-        } catch let error where !(error is CancellationError) {
+        } catch SourceError.readFailed(_, let cause?) where cause.isUnreadableFile {
             throw SourceError.notDecodable
         }
     }
