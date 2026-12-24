@@ -1,6 +1,7 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
+import Synchronization
 import Testing
 import VideoToolbox
 @testable import ReframeCore
@@ -180,6 +181,26 @@ func openGroups(_ source: Source) async throws -> Int {
         }
     }
 
+    /// Cameras count pictures in 1/24000 s and the movie around them in 1/600 s.
+    @Test(arguments: [nil, Int64(5), 100]) func editListInACoarserTimeBase(_ pause: Int64?) async throws {
+        let video = TestVideo.constant((24000, 1001), timescale: 24000, count: 90)
+        try await video.use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("coarse.mov")
+            let part = { (from: Int, to: Int) in CMTimeRange(start: video.time(video.ticks[from]), end: video.time(video.ticks[to])) }
+            let parts = [(0, 10), (30, 41), (50, 62), (5, 18), (70, 87)]
+            // The first part lasts 250.25 ticks of the movie and ends after 250.
+            let begin = CMTime(value: 250, timescale: 600)
+            try await splice(url, parts.map(part), timescale: 600, pause: pause.map { CMTime(value: $0, timescale: 600) }, at: begin, to: target)
+            let source = try await Source(url: target)
+            #expect(source.facts.edits.count == parts.count + (pause == nil ? 0 : 1))
+            #expect(source.timeline.rate == FrameRate(24000, 1001))
+            // A pause of 100 ticks is as long as four frames, one of 5 only a fifth.
+            let expected = Array(0 ..< 10) + Array(repeating: 9, count: pause == 100 ? 4 : 0) + parts.dropFirst().flatMap { Array($0.0 ..< $0.1) }
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
     @Test func aPauseBetweenPicturesIsNotAPicture() async throws {
         try await TestVideo.constant((25, 1), timescale: 600, count: 60).use { url in
             let target = url.deletingLastPathComponent().appendingPathComponent("pause.mov")
@@ -258,16 +279,195 @@ func openGroups(_ source: Source) async throws -> Int {
         }
     }
 
-    @Test func aFileThatBreaksOffIsAnError() async throws {
+    /// The frames of a damaged video. Every good number is the frame's own, every replaced one that of a frame before.
+    func framesOfDamaged(_ source: Source, _ range: Range<Int>? = nil) async throws -> [(shown: Int?, isReplaced: Bool)] {
+        var all: [(shown: Int?, isReplaced: Bool)] = []
+        for try await frame in source.frames(range) {
+            #expect(frame.number == (range?.lowerBound ?? 0) + all.count)
+            all.append((NumberStrip.read(frame.pixelBuffer), frame.isReplaced))
+            #expect(frame.isReplaced == (all.last?.shown != frame.number))
+        }
+        return all
+    }
+
+    @Test(arguments: [AVVideoCodecType.h264, .hevc, .proRes422]) func aDamagedPictureIsReplaced(_ codec: AVVideoCodecType) async throws {
+        switch codec {
+        case .hevc: guard await Capability.hevc8.isThere else { return }
+        case .proRes422: guard await Capability.prores422.isThere else { return }
+        default: break
+        }
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 150)
+        video.codec = codec
+        for picture in [20, 21, 22, 23, 100] {
+            try await video.use { url in
+                try await damage(url, [picture])
+                let key = try #require(try await keyframes(url).first { $0 > picture })
+                let source = try await Source(url: url)
+                let frames = try await framesOfDamaged(source)
+                #expect(frames.count == 150)
+                let replaced = frames.indices.filter { frames[$0].isReplaced }
+                #expect(replaced.contains(picture))
+                // Pictures that need the damaged one are lost with it, but nothing from the next keyframe on.
+                #expect(replaced.allSatisfy { (picture - 5 ..< key).contains($0) }, "\(picture): \(replaced)")
+                if codec == .proRes422 { #expect(replaced == [picture]) }
+                // The one before stays.
+                #expect(replaced == Array(replaced[0] ..< replaced[0] + replaced.count))
+                #expect(replaced.allSatisfy { frames[$0].shown == replaced[0] - 1 })
+                // The same, wherever the decoder starts.
+                for start in stride(from: picture - 3, through: key, by: 5) {
+                    let part = try await framesOfDamaged(source, start ..< start + 2)
+                    #expect(part.map(\.shown) == frames[start ..< start + 2].map(\.shown), "\(picture) from \(start)")
+                }
+            }
+        }
+    }
+
+    @Test func aDamagedKeyframeTakesItsGroupWithIt() async throws {
         try await TestVideo.constant((25, 1), timescale: 600, count: 200).use { url in
+            let keys = try await keyframes(url)
+            try #require(keys.count > 3)
+            try await damage(url, [0, keys[2]])
             let source = try await Source(url: url)
-            // Nobody else may touch the file, but storage can fail while it is read.
-            let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as! Int
-            let file = try FileHandle(forWritingTo: url)
-            try file.seek(toOffset: UInt64(size / 3))
-            try file.write(contentsOf: Data(count: size / 3))
-            try file.close()
-            await #expect { _ = try await source.frames().numbers() } throws: { if case SourceError.readFailed = $0 { true } else { false } }
+            let frames = try await framesOfDamaged(source)
+            // Nothing comes before the first group, so its frames show the first good picture.
+            let expected = Array(repeating: keys[1], count: keys[1]) + Array(keys[1] ..< keys[2]) + Array(repeating: keys[2] - 1, count: keys[3] - keys[2]) + Array(keys[3] ..< 200)
+            #expect(frames.map(\.shown) == expected)
+            #expect(try await framesOfDamaged(source, keys[2] + 7 ..< keys[2] + 9).map(\.shown) == [keys[2] - 1, keys[2] - 1])
+            #expect(try await framesOfDamaged(source, 3 ..< 5).map(\.shown) == [keys[1], keys[1]])
+        }
+    }
+
+    @Test func nothingMoreIsAnError() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 200).use { url in
+            let key = try await keyframes(url)[2]
+            try await damage(url, key ..< 200)
+            let source = try await Source(url: url)
+            await #expect { _ = try await framesOfDamaged(source) } throws: {
+                if case let SourceError.readFailed(frame, _) = $0 { (key - 5 ... key).contains(frame) } else { false }
+            }
+            // The good part can still be used.
+            #expect(try await source.frames(0 ..< key - 5).numbers() == Array(0 ..< key - 5))
+        }
+    }
+
+    /// Every ninth picture needs only the ones nine before it. It is stored before the eight between them, and those need
+    /// both and the one in their middle. No encoder of a Mac makes groups like that, so the file comes from ffmpeg:
+    ///
+    ///     ffmpeg -f lavfi -i "color=c=gray:s=320x180:r=25:d=6,format=yuv420p,geq=lum='if(gte(Y,150),if(eq(mod(floor(N/
+    ///     pow(2,floor(X*18/320))),2),lt(Y,165)),235,16),60+mod(X+2*N,120))':cb=128:cr=128" -c:v libx264 -crf 26 -bf 8
+    ///     -x264-params b-adapt=0:b-pyramid=normal:keyint=75:min-keyint=75:scenecut=0:weightp=0
+    ///     -bsf:v filter_units=remove_types=6 -video_track_timescale 600 long-b-groups.mov
+    @Test func damageInALongGroup() async throws {
+        let file = try #require(Bundle.module.url(forResource: "long-b-groups", withExtension: "mov"))
+        for picture in [22, 24, 58] {
+            try await withTemporaryFolder { folder in
+                let url = folder.appendingPathComponent("test.mov")
+                try FileManager.default.copyItem(at: file, to: url)
+                try await damage(url, [picture])
+                let source = try await Source(url: url)
+                let frames = try await framesOfDamaged(source)
+                #expect(frames.count == 150)
+                let replaced = frames.indices.filter { frames[$0].isReplaced }
+                #expect(replaced.contains(picture))
+                // The ninth sometimes comes although nothing after it does, so it does not count. At the keyframe all is well.
+                let group = picture / 9 * 9
+                #expect(replaced.allSatisfy { (group + 1 ..< 75).contains($0) }, "\(replaced)")
+                for start in Array(group ... group + 11) + [73, 74, 75] {
+                    #expect(try await framesOfDamaged(source, start ..< start + 2).map(\.shown) == frames[start ..< start + 2].map(\.shown), "\(picture) from \(start)")
+                }
+            }
+        }
+    }
+
+    /// The last picture stays if no more than a second is missing.
+    @Test(.needs(.prores422)) func aDamagedEnd() async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 150)
+        video.codec = .proRes422
+        for good in [149, 125, 124] {
+            try await video.use { url in
+                try await damage(url, good ..< 150)
+                let source = try await Source(url: url)
+                let starts = [good - 1, good, good + 1, 137, 149].filter { $0 < 150 }
+                if good == 124 {
+                    for start in [0] + starts {
+                        await #expect("from \(start)") { _ = try await framesOfDamaged(source, start ..< 150) } throws: {
+                            if case let SourceError.readFailed(frame, _) = $0 { frame == max(start, good) } else { false }
+                        }
+                    }
+                } else {
+                    #expect(try await framesOfDamaged(source).map(\.shown) == Array(0 ..< good) + Array(repeating: good - 1, count: 150 - good))
+                    for start in starts {
+                        #expect(try await framesOfDamaged(source, start ..< 150).map(\.shown) == (start ..< 150).map { min($0, good - 1) }, "from \(start)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Here the reader leaves pictures out and calls it a success, or gives up with good ones still in its hands.
+    @Test(arguments: [1, 2, 5]) func aDamagedEndOfAGroup(_ damaged: Int) async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 150).use { url in
+            try await damage(url, 150 - damaged ..< 150)
+            let source = try await Source(url: url)
+            let frames = try await framesOfDamaged(source)
+            #expect(frames.count == 150)
+            #expect(frames.last?.isReplaced == true)
+            for start in 135 ..< 150 {
+                #expect(try await framesOfDamaged(source, start ..< 150).map(\.shown) == frames[start...].map(\.shown), "from \(start)")
+            }
+        }
+    }
+
+    /// How often the decoder starts to get the frames.
+    func counted(_ source: Source, _ range: Range<Int>) async throws -> (frames: [(shown: Int?, isReplaced: Bool)]?, starts: Int) {
+        final class Counter: Sendable { let starts = Mutex(0) }
+        let counter = Counter()
+        let frames = try await FrameSource.$onStart.withValue({ counter.starts.withLock { $0 += 1 } }) { () -> [(shown: Int?, isReplaced: Bool)]? in
+            do {
+                return try await framesOfDamaged(source, range)
+            } catch SourceError.readFailed {
+                return nil
+            }
+        }
+        return (frames, counter.starts.withLock { $0 })
+    }
+
+    @Test(.needs(.prores422)) func startInTheMiddleOfLongDamage() async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 300)
+        video.codec = .proRes422
+        try await video.use { url in
+            try await damage(url, 40 ..< 290)
+            let source = try await Source(url: url)
+            let (frames, starts) = try await counted(source, 240 ..< 295)
+            #expect(frames?.map(\.shown) == Array(repeating: 39, count: 50) + Array(290 ..< 295))
+            // Once back to the last good picture and once forward to the next.
+            #expect(starts < 500)
+        }
+    }
+
+    @Test(.needs(.prores422)) func aBrokenDecoderIsNoDamage() async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 600)
+        video.codec = .proRes422
+        try await video.use { url in
+            let source = try await Source(url: url)
+            // Not even what was good before can be decoded now. It does not have to try everything to find out.
+            try await damage(url, [0])
+            try await damage(url, 200 ..< 590)
+            let long = try await counted(source, 199 ..< 600)
+            #expect(long.frames == nil)
+            #expect(long.starts < 100)
+            // Nor may it take the end for damaged.
+            try await damage(url, 590 ..< 600)
+            let end = try await counted(source, 590 ..< 600)
+            #expect(end.frames == nil)
+            #expect(end.starts < 100)
+        }
+    }
+
+    @Test func noGoodPictureAtAll() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 100).use { url in
+            try await damage(url, 0 ..< 100)
+            await #expect { try await Source(url: url) } throws: { if case SourceError.notDecodable = $0 { true } else { false } }
         }
     }
 

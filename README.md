@@ -30,6 +30,8 @@ The logic is in the Swift package `ReframeCore`, which also builds for macOS 15 
 cd ReframeCore
 swift test                                  # generates its own test videos
 swift run reframe-tool info <video>        # facts, frame rate and number of frames as JSON
+swift run -c release reframe-tool cuts <video>             # the cuts as frame numbers, as JSON
+swift run -c release reframe-tool proxy <video> <folder>   # the same, and keeps the small copy for the editor
 ```
 
 ## License
