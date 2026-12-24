@@ -1,0 +1,311 @@
+// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import AVFoundation
+import Testing
+import VideoToolbox
+@testable import ShotwiseCore
+
+extension FrameSource {
+    /// The numbers in the pictures. Checks on the way that the frames are counted without a gap.
+    func numbers() async throws -> [Int?] {
+        var numbers: [Int?] = []
+        for try await frame in self {
+            #expect(frame.number == range.lowerBound + numbers.count)
+            numbers.append(NumberStrip.read(frame.pixelBuffer))
+        }
+        return numbers
+    }
+}
+
+extension TestVideo {
+    /// The picture each frame has to show, worked out from the recipe alone and one by one.
+    func expected(_ rate: FrameRate, length: Int) -> [Int?] {
+        let from = shown?.lowerBound ?? ticks[0]
+        let first = ticks.lastIndex { $0 <= from }!
+        return (0 ..< length).map { frame in
+            if frame == 0 { return first }
+            return (first ..< count).last {
+                2 * (ticks[$0] - ticks[first]) * Int64(rate.numerator) < Int64(2 * frame + 1) * Int64(timescale) * Int64(rate.denominator)
+            }
+        }
+    }
+}
+
+/// What 25 frames per second show of pictures that start at these ticks of 1/600 s, one by one.
+func shown(_ pictures: [(at: Int64, number: Int)], until end: Int64) -> [Int?] {
+    (0 ..< (2 * end + 24) / 48).map { frame in pictures.last { 2 * $0.at < (2 * frame + 1) * 24 }?.number }
+}
+
+/// Keyframes with pictures that are stored after them and shown before them.
+func openGroups(_ source: Source) async throws -> Int {
+    let track = try #require(try await source.asset.loadTrack(withTrackID: source.trackID))
+    let cursor = try #require(track.makeSampleCursorAtFirstSampleInDecodeOrder())
+    var (keyframe, found, isCounted) = (CMTime.negativeInfinity, 0, false)
+    repeat {
+        let info = cursor.currentSampleSyncInfo
+        if info.sampleIsFullSync.boolValue || info.sampleIsPartialSync.boolValue {
+            (keyframe, isCounted) = (cursor.presentationTimeStamp, false)
+        } else if cursor.presentationTimeStamp < keyframe, !isCounted {
+            (found, isCounted) = (found + 1, true)
+        }
+    } while cursor.stepInDecodeOrder(byCount: 1) == 1
+    return found
+}
+
+/// One after the other: the encoder of a Mac takes only so many videos at once.
+@Suite(.serialized, .timeLimit(.minutes(2)), .needs(.h264)) struct FrameSourceTests {
+    @Test(arguments: FrameRate.standard, [Int32(600), 1000, 90000]) func constantRate(_ rate: FrameRate, _ timescale: Int32) async throws {
+        let video = TestVideo.constant((Int64(rate.numerator), Int64(rate.denominator)), timescale: timescale, count: 300)
+        try await video.use { url in
+            let source = try await Source(url: url)
+            #expect(source.timeline.rate == rate)
+            #expect(source.timeline.isConstant)
+            #expect(source.timeline.zero == .zero)
+            #expect(try await source.frames().numbers() == Array(0 ..< 300))
+        }
+    }
+
+    @Test func missingPictures() async throws {
+        var video = TestVideo.constant((30000, 1001), timescale: 600, count: 400)
+        video.ticks = video.ticks.enumerated().filter { $0.offset % 9 != 1 && !(100 ..< 112).contains($0.offset) }.map(\.element)
+        try await video.use { url in
+            let source = try await Source(url: url)
+            #expect(source.timeline.rate == FrameRate(30000, 1001))
+            #expect(source.timeline.length == 400)
+            #expect(try await source.frames().numbers() == video.expected(source.timeline.rate, length: 400))
+        }
+    }
+
+    @Test func variableRate() async throws {
+        var ticks: [Int64] = [0]
+        for number in 0 ..< 300 { ticks.append(ticks.last! + [20, 21, 25, 13, 19, 48, 5][number * number % 7]) }
+        let video = TestVideo(timescale: 600, ticks: ticks)
+        try await video.use { url in
+            let source = try await Source(url: url)
+            let timeline = source.timeline
+            #expect(!timeline.isConstant)
+            #expect(timeline.pictures == pictures(ticks))
+            let expected = video.expected(timeline.rate, length: timeline.length)
+            #expect(Set(expected).count < expected.count)
+            #expect(try await source.frames().numbers() == expected)
+            // The same frames, whichever one the decoder starts at.
+            for start in stride(from: 1, to: timeline.length, by: 17) {
+                #expect(try await source.frames(start ..< min(start + 5, timeline.length)).numbers() == Array(expected[start ..< min(start + 5, timeline.length)]))
+            }
+        }
+    }
+
+    @Test func startAtAnyFrame() async throws {
+        // Longer than one group of pictures that depend on each other, with pictures stored out of order.
+        try await TestVideo.constant((30000, 1001), timescale: 30000, count: 110).use { url in
+            let source = try await Source(url: url)
+            let track = try #require(try await source.asset.loadTrack(withTrackID: source.trackID))
+            let cursor = try #require(track.makeSampleCursorAtFirstSampleInDecodeOrder())
+            cursor.stepInDecodeOrder(byCount: 1)
+            try #require(cursor.presentationTimeStamp > CMTime(value: 1001, timescale: 30000), "the video has no B-frames")
+            for start in 0 ..< 110 {
+                #expect(try await source.frames(start ..< start + 2).numbers() == Array(start ..< min(start + 2, 110)))
+            }
+            #expect(try await source.frames(110 ..< 120).numbers().isEmpty)
+            #expect(try await source.frames(-5 ..< 1).numbers() == [0])
+        }
+    }
+
+    @Test(arguments: [AVVideoCodecType.h264, .hevc]) func editListFromTheMiddleOfAPicture(_ codec: AVVideoCodecType) async throws {
+        guard codec == .h264 ? true : await Capability.hevc8.isThere else { return }
+        var video = TestVideo.constant((24000, 1001), timescale: 24000, count: 120)
+        video.codec = codec
+        video.shown = 10 * 1001 + 700 ..< 100 * 1001 + 300
+        video.soundStart = 20 * 1001
+        try await video.use { url in
+            let source = try await Source(url: url)
+            let timeline = source.timeline
+            #expect(timeline.rate == FrameRate(24000, 1001))
+            #expect(timeline.zero == CMTime(value: -700, timescale: 24000))
+            #expect(timeline.length == 90)
+            #expect(try await source.frames().numbers() == Array(10 ..< 100))
+            #expect(try await source.frames(0 ..< 1).numbers() == [10])
+            #expect(try await source.frames(1 ..< 3).numbers() == [11, 12])
+            // The sound starts ten frames after the first picture, measured from its own start.
+            let sound = try #require(source.facts.sound)
+            #expect(abs((sound.start.cmTime - timeline.time(of: 10)).seconds) < 0.0001)
+        }
+    }
+
+    @Test func soundOffset() async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 50)
+        video.soundStart = 150
+        try await video.use { url in
+            let sound = try #require(try await Source(url: url).facts.sound)
+            #expect(sound.codec == "lpcm")
+            #expect(sound.sampleRate == 48000)
+            #expect(sound.channels == 1)
+            #expect(sound.start.cmTime == CMTime(value: 150, timescale: 600))
+            #expect(sound.duration.cmTime == CMTime(value: 1050, timescale: 600))
+        }
+    }
+
+    @Test func twoSegments() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 100).use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("two.mov")
+            let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from, timescale: 600), end: CMTime(value: to, timescale: 600)) }
+            // The first part starts in picture 5, the second goes back and starts in picture 2.
+            try await splice(url, [part(5 * 24 + 6, 30 * 24 + 6), part(2 * 24 + 5, 20 * 24)], pause: CMTime(value: 60, timescale: 600), to: target)
+            let source = try await Source(url: target)
+            #expect(source.facts.edits.count == 3)
+            #expect(source.facts.edits.first?.mediaStart == nil)
+            #expect(source.timeline.zero == CMTime(value: 54, timescale: 600))
+            #expect(source.timeline.rate == FrameRate(25))
+            // Pictures 5 to 29, then six ticks of 30. Picture 2 follows at 25.25 frames, picture 3 at 26.04.
+            let expected = Array(5 ..< 30) + Array(2 ..< 20)
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
+    /// The edit list counts in 1/1000 s and the pictures in 1/600 s, so a part ends a fraction of a tick inside the next
+    /// picture. The decoder hands that one out as well.
+    @Test func editListInAnotherTimeBase() async throws {
+        let video = TestVideo.constant((24000, 1001), timescale: 600, count: 90)
+        try await video.use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("thousandths.mov")
+            let part = { (from: Int, to: Int) in CMTimeRange(start: video.time(video.ticks[from]), end: video.time(video.ticks[to])) }
+            let parts = [(0, 10), (30, 41), (50, 62), (5, 18), (70, 87)]
+            try await splice(url, parts.map(part), timescale: 1000, to: target)
+            let source = try await Source(url: target)
+            let expected = parts.flatMap { Array($0.0 ..< $0.1) }
+            #expect(source.timeline.rate == FrameRate(24000, 1001))
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
+    @Test func aPauseBetweenPicturesIsNotAPicture() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 60).use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("pause.mov")
+            let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from * 24, timescale: 600), end: CMTime(value: to * 24, timescale: 600)) }
+            try await splice(url, [part(0, 20), part(30, 40)], pause: CMTime(value: 5 * 24, timescale: 600), at: CMTime(value: 20 * 24, timescale: 600), to: target)
+            let source = try await Source(url: target)
+            // The decoder shows black there. The Timeline holds the last picture.
+            let expected = Array(0 ..< 20) + Array(repeating: 19, count: 5) + Array(30 ..< 40)
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
+    @Test(arguments: [Int64(1), 5, 12, 23]) func aPauseShorterThanAPicture(_ pause: Int64) async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 60).use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("short.mov")
+            let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from * 24, timescale: 600), end: CMTime(value: to * 24, timescale: 600)) }
+            try await splice(url, [part(0, 20), part(30, 40)], pause: CMTime(value: pause, timescale: 600), at: CMTime(value: 480, timescale: 600), to: target)
+            let source = try await Source(url: target)
+            let pictures = (0 ..< 20).map { (at: Int64($0) * 24, number: $0) } + (0 ..< 10).map { (at: 480 + pause + Int64($0) * 24, number: 30 + $0) }
+            let expected = shown(pictures, until: 720 + pause)
+            #expect(source.timeline.length == expected.count)
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
+    @Test func aPauseAfterALongPicture() async throws {
+        // Picture 10 stands for 12 frames, the pause after it lasts 5.
+        let ticks = (0 ... Int64(10)).map { $0 * 24 } + (0 ... Int64(30)).map { 528 + $0 * 24 }
+        try await TestVideo(timescale: 600, ticks: ticks).use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("long.mov")
+            let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from, timescale: 600), end: CMTime(value: to, timescale: 600)) }
+            try await splice(url, [part(0, 528), part(528, 1008)], pause: CMTime(value: 120, timescale: 600), at: CMTime(value: 528, timescale: 600), to: target)
+            let source = try await Source(url: target)
+            #expect(source.timeline.rate == FrameRate(25))
+            let expected = Array(0 ..< 10) + Array(repeating: 10, count: 17) + Array(11 ..< 31)
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
+    /// Only HEVC: asked for the same, the encoder for H.264 marks no keyframe but the first.
+    @Test(.needs(.hevc8)) func groupsThatReachOverAKeyframe() async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 150)
+        (video.codec, video.hasOpenGroups) = (.hevc, true)
+        try await video.use { url in
+            let source = try await Source(url: url)
+            try #require(try await openGroups(source) > 0, "the encoder closed every group")
+            #expect(try await source.frames().numbers() == Array(0 ..< 150))
+            for start in 0 ..< 150 { #expect(try await source.frames(start ..< start + 1).numbers() == [start]) }
+        }
+    }
+
+    @Test func anotherSpeedIsRefused() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 50).use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("slow.mov")
+            let half = CMTime(value: 600, timescale: 600)
+            try await splice(url, [CMTimeRange(start: .zero, duration: half)], firstPartLasts: CMTime(value: 1200, timescale: 600), to: target)
+            await #expect { try await Source(url: target) } throws: { if case SourceError.changedSpeed = $0 { true } else { false } }
+        }
+    }
+
+    @Test func cancelling() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 200).use { url in
+            let frames = try await Source(url: url).frames()
+            let task = Task {
+                var seen = 0
+                for try await _ in frames {
+                    seen += 1
+                    if seen == 10 { withUnsafeCurrentTask { $0?.cancel() } }
+                }
+                return seen
+            }
+            await #expect(throws: CancellationError.self) { try await task.value }
+        }
+    }
+
+    @Test func aFileThatBreaksOffIsAnError() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 200).use { url in
+            let source = try await Source(url: url)
+            // Nobody else may touch the file, but storage can fail while it is read.
+            let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as! Int
+            let file = try FileHandle(forWritingTo: url)
+            try file.seek(toOffset: UInt64(size / 3))
+            try file.write(contentsOf: Data(count: size / 3))
+            try file.close()
+            await #expect { _ = try await source.frames().numbers() } throws: { if case SourceError.readFailed = $0 { true } else { false } }
+        }
+    }
+
+    @Test func fewBuffersInFlight() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 300).use { url in
+            var surfaces: Set<UInt32> = []
+            for try await frame in try await Source(url: url).frames() {
+                surfaces.insert(IOSurfaceGetID(try #require(CVPixelBufferGetIOSurface(frame.pixelBuffer)).takeUnretainedValue()))
+            }
+            print("buffers for 300 frames: \(surfaces.count)")
+            #expect(surfaces.count <= 30)
+        }
+    }
+
+    /// Motion JPEG can be decoded, but nothing in the file says how deep it is.
+    @Test func aCodecOfUnknownDepthIsRefused() async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 5)
+        video.codec = .jpeg
+        try await video.use { url in
+            await #expect { try await Source(url: url) } throws: { if case SourceError.unknownFormat(codec: "jpeg") = $0 { true } else { false } }
+        }
+    }
+
+    @Test func anUnknownCodecIsRefused() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 10).use { url in
+            var data = try Data(contentsOf: url)
+            let name = try #require(data.range(of: Data("avc1".utf8), options: .backwards))
+            data.replaceSubrange(name, with: Data("zzz9".utf8))
+            try data.write(to: url)
+            await #expect { try await Source(url: url) } throws: { if case SourceError.notDecodable = $0 { true } else { false } }
+        }
+    }
+
+    @Test func notAVideo() async throws {
+        try await withTemporaryFolder { folder in
+            let url = folder.appendingPathComponent("text.mov")
+            try Data("not a video".utf8).write(to: url)
+            await #expect(throws: (any Error).self) { try await Source(url: url) }
+        }
+    }
+}

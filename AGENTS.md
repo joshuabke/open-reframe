@@ -24,7 +24,7 @@ Native iPhone app (SwiftUI, App Store) that reframes a finished video shot by sh
 ## Building
 
 - Swift builds only on a Mac. Who edits on another machine copies the worktree to a build folder on the Mac, builds there and never edits there.
-- The Mac is somebody's work machine: one build at a time under the lock your brief names, only the tests of what you changed, own `-derivedDataPath` and own simulator, both deleted at the end.
+- The Mac is somebody's work machine: one build at a time under the lock your brief names, only the tests of what you changed, own `-derivedDataPath`, deleted at the end. Reuse an existing simulator that nobody else is using; never create, erase or delete one for a run, each new one downloads gigabytes.
 - Tests of `ShotwiseCore` run on macOS, without a simulator. The whole suite runs in CI on GitHub's Mac runners.
 - Decoding, encoding, speed and memory count only when measured on a real iPhone. The simulator says nothing about them.
 
