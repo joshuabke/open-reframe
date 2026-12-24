@@ -187,11 +187,10 @@ extension FrameSourceTests {
                 let keys = try await keyframes(url)
                 let key = try #require(keys.first { $0 > 300 })
                 // A group that reaches over the border of two pieces.
-                let from = keys.last { $0 < 300 }!
+                let from = try #require(keys.last(where: { $0 < 300 }))
                 try await damage(url, [from])
                 let source = try await Source(url: url)
                 let folder = url.deletingLastPathComponent()
-                print("full disk keys", keys, from, key, source.timeline.entries, source.timeline.length)
                 let whole = try await ProxyPass(source, folder: folder.appendingPathComponent("whole")).run()
                 #expect(whole.replacedFrames == key - from)
                 let expected = (0 ..< 610).map { (from ..< key).contains($0) ? from - 1 : $0 }
@@ -221,7 +220,6 @@ extension FrameSourceTests {
                     try Data(count: free - 700_000).write(to: filler)
                     await #expect { try await pass.run() } throws: { if case ProxyError.diskFull = $0 { true } else { false } }
                     let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
-                    print("on the full disk: \(files.sorted())")
                     #expect(files.count.isMultiple(of: 2) && files.count < 6 && !files.contains { $0.contains("draft") })
                     try FileManager.default.removeItem(at: filler)
                     let (result, start) = try await pass.runNoting()
