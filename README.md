@@ -16,6 +16,8 @@ Everything runs on the phone. There is no account, no server and no upload.
 - Remember your videos and crops, so you can go on later
 - Ask which part you need before it starts on a long video
 
+The screens are drawn in [docs/mockups](docs/mockups/shotwise-app/notes.md).
+
 It needs iOS 18 or later. The interface is in German for now.
 
 ## License

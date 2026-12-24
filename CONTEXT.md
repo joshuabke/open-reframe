@@ -8,7 +8,7 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Library | Deine Videos | All Projects on this iPhone. |
 | Source | Original | The app's own copy of the video the user picked. It is never changed. Exports always read it. |
 | Range | Teil | The frames of the Source the user wants to work on. The whole Source, unless the user picks a part of a long one. |
-| Proxy | Vorschau | Small copy of the Range, on the same Timeline. Analysis and editor read only this. |
+| Proxy | Vorschau | Small copy of the Range, on the same Timeline, without sound. Suggestions and the editor's picture read only this. |
 | Timeline | | The one constant frame rate chosen for a Source. Frame *n* is the same picture in Proxy, analysis, editor and export. |
 | Shot | Shot | Frames `start` (inclusive) to `end` (exclusive) between two Cuts. |
 | Cut | Schnitt | The first frame of a new Shot, as a frame number. Never seconds. |
