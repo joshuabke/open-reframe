@@ -1,0 +1,201 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+/// The Shots of a Project. They follow each other without a gap and cover the whole Range, at any time: there is no way
+/// to make or read a list that does not.
+///
+/// Every edit is a function that returns a new list. One that changes nothing returns an equal list. A gesture always
+/// starts from the list it began with, as in `Framing`.
+public struct ShotList: Equatable, Sendable {
+    private var shots: [Shot]
+
+    /// One Shot between every two Cuts, in Manual with the largest Crop in the centre. Cuts outside the Range do not count.
+    public init(range: Range<Int>, cuts: [Int]) {
+        precondition(!range.isEmpty)
+        shots = Self.tiles(range, cuts).map(Shot.init)
+    }
+
+    /// The frames all Shots cover together.
+    public var range: Range<Int> { shots[0].start ..< shots[shots.count - 1].end }
+
+    /// The Shot this frame belongs to.
+    public func index(at frame: Int) -> Int? {
+        range.contains(frame) ? shots.partitioningIndex { $0.end > frame } : nil
+    }
+
+    private static func tiles(_ range: Range<Int>, _ cuts: [Int]) -> [Range<Int>] {
+        let starts = Set(cuts.filter(range.contains) + [range.lowerBound]).sorted()
+        return zip(starts, starts.dropFirst() + [range.upperBound]).map { $0 ..< $1 }
+    }
+}
+
+extension ShotList: RandomAccessCollection {
+    public var startIndex: Int { 0 }
+    public var endIndex: Int { shots.count }
+    public subscript(index: Int) -> Shot { shots[index] }
+}
+
+// MARK: Cuts
+
+extension ShotList {
+    /// A Shot cannot be split where it starts.
+    public func canSplit(at frame: Int) -> Bool { index(at: frame).map { shots[$0].start < frame } ?? false }
+
+    /// A new Shot begins at `frame`. Both keep the Framing.
+    public func split(at frame: Int) -> ShotList {
+        guard canSplit(at: frame), let index = index(at: frame) else { return self }
+        var result = self
+        var second = shots[index]
+        second.start = frame
+        result.shots[index].end = frame
+        result.shots.insert(second, at: index + 1)
+        return result
+    }
+
+    /// The first of the two decides how the new Shot looks.
+    public func joinedWithNext(_ index: Int) -> ShotList {
+        guard index >= 0, index + 1 < shots.count else { return self }
+        var result = self
+        let next = result.shots.remove(at: index + 1)
+        result.shots[index].end = next.end
+        return result
+    }
+
+    public func joinedWithPrevious(_ index: Int) -> ShotList { joinedWithNext(index - 1) }
+
+    /// The list for another Range or for new Cuts. Shots within `kept` stay as they are, cut off at its ends; a Cut
+    /// there was found already, and the user may have removed it. Everything else is made from `cuts`. A Shot that
+    /// reaches out of `kept` keeps its Framing.
+    func fitted(to range: Range<Int>, keeping kept: Range<Int>?, cuts: [Int]) -> ShotList {
+        guard let kept else { return ShotList(range: range, cuts: cuts) }
+        let isInside = { (frame: Int) in kept.lowerBound < frame && frame < kept.upperBound }
+        let starts = cuts.filter { !isInside($0) } + shots.map(\.start).filter(isInside)
+        var result = self
+        result.shots = Self.tiles(range, starts).map { frames in
+            let known = frames.clamped(to: kept)
+            guard !known.isEmpty, let index = index(at: known.lowerBound) else { return Shot(frames) }
+            var shot = shots[index]
+            (shot.start, shot.end) = (frames.lowerBound, frames.upperBound)
+            return shot
+        }
+        return result
+    }
+}
+
+// MARK: One Shot
+
+extension ShotList {
+    /// Marks the Shot as changed by hand if the change does something.
+    private func changed(_ index: Int, _ change: (inout Shot) -> Void) -> ShotList {
+        guard shots.indices.contains(index) else { return self }
+        var result = self
+        change(&result.shots[index])
+        if result.shots[index] != shots[index] { result.shots[index].isChangedByHand = true }
+        return result
+    }
+
+    /// Moves the Crop by a share of the displayed picture, in Movement both ends or the selected one. What the fingers
+    /// change in Autoframe goes on in Manual, and the suggestion stays as it was.
+    public func dragged(_ index: Int, x: Double, y: Double, of end: Framing.End? = nil, with formula: CropFormula) -> ShotList {
+        changed(index) { $0.touch(end) { $0.dragged(x: x, y: y, of: $1, with: formula) } }
+    }
+
+    public func zoomed(_ index: Int, to value: Double, of end: Framing.End? = nil) -> ShotList {
+        changed(index) { $0.touch(end) { $0.zoomed(to: value, of: $1) } }
+    }
+
+    /// Two fingers, `scale` times as far apart as in the beginning.
+    public func pinched(_ index: Int, by scale: Double, of end: Framing.End? = nil) -> ShotList {
+        changed(index) { $0.touch(end) { $0.pinched(by: scale, of: $1) } }
+    }
+
+    /// Gives a Mode its Framing and makes it the active one. Without a Movement both ends are the start.
+    public func withFraming(_ framing: Framing, in mode: Mode, at index: Int) -> ShotList {
+        precondition(framing.isValid)
+        return changed(index) { $0.set(framing, in: mode, unknown: $0.unknown(in: mode)) }
+    }
+
+    /// Every Mode comes back with the Framing it had. A Mode that never had one needs `withFraming` first.
+    public func withMode(_ mode: Mode, at index: Int) -> ShotList {
+        changed(index) { if $0.framing(in: mode) != nil { $0.mode = mode } }
+    }
+
+    /// Mode and Crop of the Shot before. Its suggestion belongs to its own pictures, so Autoframe becomes Manual.
+    public func likePrevious(_ index: Int) -> ShotList {
+        guard index > 0, shots.indices.contains(index) else { return self }
+        let previous = shots[index - 1]
+        return changed(index) {
+            $0.set(previous.framing, in: previous.mode == .autoframe ? .manual : previous.mode, unknown: previous.unknown(in: previous.mode))
+        }
+    }
+
+    /// Back to Manual with the largest Crop in the centre, as after the search for Cuts: "All Shots" moves it again.
+    public func centred(_ index: Int) -> ShotList {
+        guard shots.indices.contains(index) else { return self }
+        var result = self
+        result.shots[index].set(.centred, in: .manual, unknown: nil)
+        result.shots[index].isChangedByHand = false
+        return result
+    }
+}
+
+// MARK: All Shots
+
+extension ShotList {
+    /// Shots that were changed one by one stay, and nothing here sets that mark.
+    private func allChanged(_ change: (inout Shot) -> Void) -> ShotList {
+        var result = self
+        for index in shots.indices where !shots[index].isChangedByHand { change(&result.shots[index]) }
+        return result
+    }
+
+    /// By the same amount, but every Crop stops at the edge.
+    public func allDragged(x: Double, y: Double, with formula: CropFormula) -> ShotList {
+        allChanged { $0.touch(nil) { $0.dragged(x: x, y: y, of: $1, with: formula) } }
+    }
+
+    /// The zoom a gesture for all Shots starts with. Nil if every Shot was changed one by one.
+    public var zoomOfAll: Double? { shots.first { !$0.isChangedByHand }?.framing.zoom }
+
+    /// One Zoom Factor for all.
+    public func allZoomed(to value: Double) -> ShotList {
+        allChanged { $0.touch(nil) { $0.zoomed(to: value, of: $1) } }
+    }
+
+    /// Only Shots that have a Framing for this Mode.
+    public func allWithMode(_ mode: Mode) -> ShotList {
+        allChanged { if $0.framing(in: mode) != nil { $0.mode = mode } }
+    }
+}
+
+extension Shot {
+    /// What fingers do. A still Shot has no ends to select.
+    fileprivate mutating func touch(_ end: Framing.End?, _ change: (Framing, Framing.End?) -> Framing) {
+        let result = change(framing, mode == .movement ? end : nil)
+        guard result != framing else { return }
+        set(result, in: mode == .autoframe ? .manual : mode, unknown: unknown(in: mode))
+    }
+}
+
+// MARK: Storage
+
+extension ShotList: Codable {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        shots = try container.decode([Shot].self)
+        guard let first = shots.first, first.start >= 0, shots.allSatisfy({ $0.start < $0.end }),
+              zip(shots, shots.dropFirst()).allSatisfy({ $0.end == $1.start }) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Shots with a gap")
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(shots)
+    }
+
+    /// What another version stored in every Shot.
+    var unknown: [JSONValue] {
+        get { shots.map { .object($0.unknown) } }
+        set { for (index, value) in zip(shots.indices, newValue) { shots[index].unknown = value.members ?? [:] } }
+    }
+}
