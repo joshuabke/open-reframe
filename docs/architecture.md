@@ -74,7 +74,7 @@ crop(k, n):                                         frame k of n in the Shot
 - `vmax` is in widths of the Crop per second, 0.5 to begin with, and stored with the Project. 1.875 is the steepest point of the curve. A movement that is too fast for its Shot becomes shorter from both ends; the editor shows the two ends as they will be.
 - Autoframe and Manual are the same case with equal ends.
 - After the search for Cuts every Shot is in Manual, with the largest Crop in the centre.
-- "All Shots" moves every Crop by the same amount and sets one Zoom Factor for all, as one step for undo. Shots that were changed one by one stay as they are. A Shot in Autoframe goes to Manual, as when it is dragged alone.
+- "All Shots" moves every Crop by the same amount and sets one Zoom Factor for all, as one step for undo. Shots that were changed one by one ("changed by hand") stay as they are. Moving all Shots does not set this mark, so Autoframe for all Shots may still replace the Crop; undo brings it back. A Shot in Autoframe goes to Manual, as when it is dragged alone.
 - A stored `s` can be above 1 in a Movement, at one end or at both. Sizing one end stores the Zoom Factor divided by the zoom this end is shown with, so with a Zoom Factor of 2 the largest Crop is `s` = 2. The formula caps the result, not the stored value.
 - In Movement each end has its own position and size. Two fingers on one end change the size of that end; with no end selected they scale both.
 
