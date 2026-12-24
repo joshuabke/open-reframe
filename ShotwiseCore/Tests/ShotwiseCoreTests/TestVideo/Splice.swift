@@ -4,11 +4,12 @@ import AVFoundation
 
 /// Puts parts of a video one behind the other in the edit list, without touching the pictures. It can leave a pause and
 /// play the first part at another speed.
-func splice(_ url: URL, _ parts: [CMTimeRange], pause: CMTime? = nil, at: CMTime = .zero, firstPartLasts: CMTime? = nil, to target: URL) async throws {
+func splice(_ url: URL, _ parts: [CMTimeRange], timescale: Int32? = nil, pause: CMTime? = nil, at: CMTime = .zero, firstPartLasts: CMTime? = nil, to target: URL) async throws {
     let source = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     let track = try await source.loadTracks(withMediaType: .video)[0]
     let movie = try AVMutableMovie(settingsFrom: nil, options: nil)
-    movie.timescale = try await track.load(.naturalTimeScale)
+    let own = try await track.load(.naturalTimeScale)
+    movie.timescale = timescale ?? own
     movie.defaultMediaDataStorage = AVMediaDataStorage(url: target)
     guard let copy = movie.addMutableTrack(withMediaType: .video, copySettingsFrom: track) else {
         throw TestVideo.Failure(description: "no track")

@@ -26,7 +26,7 @@ docs/
 
 ## One Timeline
 
-1. The frame index holds start time and duration of every picture in the Source, 16 bytes each. `AVSampleCursor` reads them without decoding. Its times are those of the media, so they are converted through the track's segments (the edit list). Several segments follow each other as they do in the player; an edit list that changes the speed is refused.
+1. The frame index holds start time and duration of every picture in the Source, 16 bytes each. `AVSampleCursor` reads them without decoding. Its times are those of the media, so they are converted through the track's segments (the edit list). Times of media and edit list are counted in a time base in which both are whole numbers, so that a rounded tick cannot swap two pictures where segments meet. Several segments follow each other as they do in the player; an edit list that changes the speed is refused.
 2. One constant rate is chosen once and stored with the Project:
    - Files round their time stamps, so equal durations are no test. A line is fitted through the time stamps of all pictures that are shown, with gaps counted as missing pictures. They are the times of the media: cuts in the edit list do not change the rate.
    - The standard rate closest to that line is taken if it is within 2 % and every time stamp then lies within one tick of the file's time base. (Without the 2 %, half of 23.976 would fit into it as well, with every other frame a repeated one.) If it does not fit but the line itself does, the Source keeps its own rate, as the simplest fraction that fits.

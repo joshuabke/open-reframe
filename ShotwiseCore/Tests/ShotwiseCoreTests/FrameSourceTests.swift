@@ -142,6 +142,23 @@ extension TestVideo {
         }
     }
 
+    /// The edit list counts in 1/1000 s and the pictures in 1/600 s, so a part ends a fraction of a tick inside the next
+    /// picture. The decoder hands that one out as well.
+    @Test func editListInAnotherTimeBase() async throws {
+        let video = TestVideo.constant((24000, 1001), timescale: 600, count: 90)
+        try await video.use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("thousandths.mov")
+            let part = { (from: Int, to: Int) in CMTimeRange(start: video.time(video.ticks[from]), end: video.time(video.ticks[to])) }
+            let parts = [(0, 10), (30, 41), (50, 62), (5, 18), (70, 87)]
+            try await splice(url, parts.map(part), timescale: 1000, to: target)
+            let source = try await Source(url: target)
+            let expected = parts.flatMap { Array($0.0 ..< $0.1) }
+            #expect(source.timeline.rate == FrameRate(24000, 1001))
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
     @Test func aPauseBetweenPicturesIsNotAPicture() async throws {
         try await TestVideo.constant((25, 1), timescale: 600, count: 60).use { url in
             let target = url.deletingLastPathComponent().appendingPathComponent("pause.mov")

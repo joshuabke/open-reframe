@@ -15,15 +15,17 @@ public struct Timeline: Sendable {
     /// Where the first picture comes into view. After `zero` if the edit list cuts into it.
     let begin: CMTime
 
-    /// The pictures as they are shown, in ticks from `zero`.
+    /// The pictures as they are shown, in ticks from `zero`. The ticks are fine enough for media and edit list, so
+    /// nothing is rounded: a part may end a fraction of a tick inside the next picture.
     let pictures: [PictureSpan]
     let timescale: Int32
 
     /// - Parameter rate: the rate stored with the Project. Without it the rate is chosen.
     init(index: FrameIndex, rate: FrameRate? = nil) throws {
-        let scale = index.timescale
+        let media = index.timescale
+        let scale = index.commonTimescale
         var shown: [PictureSpan] = []
-        var used: [Int64] = []
+        var used: [PictureSpan] = []
         var (zero, begin) = (CMTime.zero, CMTime.zero)
 
         for segment in index.segments {
@@ -32,34 +34,34 @@ public struct Timeline: Sendable {
             let tick = CMTime(value: 1, timescale: max(100, min(source.duration.timescale, target.duration.timescale)))
             guard CMTimeAbsoluteValue(source.duration - target.duration) <= tick else { throw SourceError.changedSpeed }
 
-            let (from, to) = (source.start.ticks(scale, .down), source.end.ticks(scale, .up))
+            let (from, to) = (source.start.ticks(media, .down), source.end.ticks(media, .up))
             let next = index.pictures.partitioningIndex { $0.start > from }
             for picture in index.pictures[max(0, next - 1)...] {
                 guard picture.start < to else { break }
                 guard picture.end > from else { continue }
-                used.append(picture.start)
-                if shown.isEmpty {
+                if used.isEmpty {
                     // The first picture counts from its own start, even if only its end is shown.
-                    zero = target.start - source.start + CMTime(value: picture.start, timescale: scale)
+                    zero = target.start - source.start + CMTime(value: picture.start, timescale: media)
                     begin = CMTimeMaximum(zero, target.start)
-                    let end = min(picture.duration, (target.end - zero).ticks(scale, .nearest))
-                    shown.append(PictureSpan(start: 0, duration: max(1, end)))
-                    continue
                 }
-                let shift = (target.start - source.start - zero).ticks(scale, .nearest)
-                let start = max(picture.start + shift, (target.start - zero).ticks(scale, .nearest))
-                let end = min(picture.end + shift, (target.end - zero).ticks(scale, .nearest))
-                if end > start { shown.append(PictureSpan(start: start, duration: end - start)) }
+                // From here on in ticks from `zero`.
+                let own = target.start - source.start - zero + CMTime(value: picture.start, timescale: media)
+                let start = used.isEmpty ? CMTime.zero : CMTimeMaximum(own, target.start - zero)
+                let end = CMTimeMinimum(own + CMTime(value: picture.duration, timescale: media), target.end - zero)
+                used.append(picture)
+                let first = start.ticks(scale, .nearest)
+                shown.append(PictureSpan(start: first, duration: max(0, end.ticks(scale, .nearest) - first)))
             }
         }
         guard let last = shown.last else { throw SourceError.noPictures }
 
         // The rate is a property of the media. Cuts in the edit list must not bend the line.
+        var starts = used.map(\.start)
         if index.segments.count > 1 {
-            used.sort()
-            used = used.enumerated().filter { $0.offset == 0 || used[$0.offset - 1] != $0.element }.map(\.element)
+            starts.sort()
+            starts = starts.enumerated().filter { $0.offset == 0 || starts[$0.offset - 1] != $0.element }.map(\.element)
         }
-        let choice = RateChoice(starts: used, single: shown[0].duration, timescale: scale)
+        let choice = RateChoice(starts: starts, single: used[0].duration, timescale: media)
 
         self.rate = rate ?? choice.rate
         self.isConstant = choice.isConstant

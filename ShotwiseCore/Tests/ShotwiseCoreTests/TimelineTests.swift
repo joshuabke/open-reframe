@@ -68,6 +68,24 @@ struct TimelineTests {
         #expect(timeline.picture(at: 10) == 11)
     }
 
+    @Test func fractionsOfATickAreKept() throws {
+        // 0.417 s are 250.2 ticks of the media, in which picture 10 starts at 250.
+        let part = { (from: CMTime, at: Int64, lasting: Int64) in
+            let duration = CMTime(value: lasting, timescale: 1000)
+            return CMTimeMapping(source: CMTimeRange(start: from, duration: duration), target: CMTimeRange(start: CMTime(value: at, timescale: 1000), duration: duration))
+        }
+        let index = FrameIndex(timescale: 600, pictures: pictures((0 ... 90).map { TestVideo.roundedTick($0, (24000, 1001), 600) }), segments: [
+            part(.zero, 0, 417), part(CMTime(value: 751, timescale: 600), 417, 400),
+        ])
+        let timeline = try Timeline(index: index)
+        #expect(timeline.timescale == 3000)
+        #expect(timeline.pictures[10] == PictureSpan(start: 1250, duration: 1))
+        #expect(timeline.pictures[11].start == 1251)
+        #expect(timeline.picture(at: 10) == 11)
+        #expect(timeline.picture(shownAt: CMTime(value: 1250, timescale: 3000), after: 9) == 10)
+        #expect(timeline.picture(shownAt: CMTime(value: 1251, timescale: 3000), after: 10) == 11)
+    }
+
     @Test func manyCutsDoNotBendTheRate() throws {
         let ticks = (0 ... Int64(400)).map { $0 * 1001 }
         let segments = (0 ..< 30).map { segment(Int64($0) * 10010 + 500, Int64($0) * 10010 + 5500, at: Int64($0) * 5000, 30000) }

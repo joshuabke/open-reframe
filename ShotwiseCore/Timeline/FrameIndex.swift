@@ -42,6 +42,23 @@ struct FrameIndex: Sendable {
         )
     }
 
+    /// The time base in which all times of media and edit list are whole numbers. If there is none that a `CMTime` can
+    /// hold, it is the one of the media.
+    var commonTimescale: Int32 {
+        var common = Int64(timescale)
+        for segment in segments {
+            for range in [segment.source, segment.target] {
+                for other in [range.start.timescale, range.duration.timescale].map(Int64.init) where other > 0 {
+                    var (a, b) = (common, other)
+                    while b > 0 { (a, b) = (b, a % b) }
+                    common = common / a * other
+                    guard common <= Int32.max else { return timescale }
+                }
+            }
+        }
+        return Int32(common)
+    }
+
     /// Files store durations in decoding order, where they say nothing about how long a picture is shown. That is the
     /// distance to the next one. All durations together are the length of the media, which gives the last one.
     static func inShownOrder(_ decoded: [PictureSpan]) -> [PictureSpan] {
