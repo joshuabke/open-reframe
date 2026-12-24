@@ -33,7 +33,7 @@ docs/
    - Otherwise the Source is variable and gets the standard rate closest to the line. Because gaps count as missing pictures, dropped frames do not pull the line down.
    - Standard rates: 24000/1001, 24, 25, 30000/1001, 30, 48, 50, 60000/1001, 60, 100, 120000/1001, 120.
 3. Time zero is the start of the first picture that is shown, even if the edit list cuts into it. Frame 0 is always this picture.
-4. Every other frame *n* shows the last picture that starts before *n* + ½, counted in frames. The half absorbs the rounding. With a variable rate a picture may be shown twice or skipped.
+4. Every other frame *n* shows the last picture that starts before *n* + ½, counted in frames. The half absorbs the rounding. With a variable rate a picture may be shown twice or skipped. In a gap the picture before it stays, also where the edit list has a pause and the decoder hands out black.
 5. The Timeline ends where the last picture ends: its length is that time times the rate, rounded, and at least 1.
 6. Sound keeps its distance to the picture. It is moved by the same amount as time zero.
 7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it.

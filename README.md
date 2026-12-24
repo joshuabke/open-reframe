@@ -20,6 +20,16 @@ The screens are drawn in [docs/mockups](docs/mockups/shotwise-app/notes.md).
 
 It needs iOS 18 or later. The interface is in German for now.
 
+## Development
+
+The logic is in the Swift package `ShotwiseCore`, which also builds for macOS 15 or later:
+
+```sh
+cd ShotwiseCore
+swift test                                  # generates its own test videos
+swift run shotwise-tool info <video>        # facts, frame rate and number of frames as JSON
+```
+
 ## License
 
 [AGPL-3.0](LICENSE).

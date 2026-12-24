@@ -203,6 +203,16 @@ extension TestVideo {
         }
     }
 
+    @Test func anUnknownCodecIsRefused() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 10).use { url in
+            var data = try Data(contentsOf: url)
+            let name = try #require(data.range(of: Data("avc1".utf8), options: .backwards))
+            data.replaceSubrange(name, with: Data("zzz9".utf8))
+            try data.write(to: url)
+            await #expect { try await Source(url: url) } throws: { if case SourceError.notDecodable = $0 { true } else { false } }
+        }
+    }
+
     @Test func notAVideo() async throws {
         try await withTemporaryFolder { folder in
             let url = folder.appendingPathComponent("text.mov")
