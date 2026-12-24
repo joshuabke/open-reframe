@@ -1,21 +1,10 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-*.egg-info/
+# Xcode and Swift
+.build/
+DerivedData/
+xcuserdata/
+*.xcresult
+*.xcuserstate
 
-# Frontend
-node_modules/
-dist/
-test-results/
-playwright-report/
-
-# Local data and settings
-/data/
-.env
-compose.override.yml
-testdata/generated/
+# Local
+.DS_Store
 .tmp/
