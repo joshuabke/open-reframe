@@ -48,12 +48,12 @@ enum VideoCopy {
 
 extension Error {
     /// Foundation wraps the error of the file system.
-    var isDiskFull: Bool {
+    var isOutOfSpace: Bool {
         let error = self as NSError
         switch (error.domain, error.code) {
         case (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue), (NSPOSIXErrorDomain, Int(ENOSPC)),
              (NSPOSIXErrorDomain, Int(EDQUOT)): return true
-        default: return error.underlyingErrors.contains { $0.isDiskFull }
+        default: return error.underlyingErrors.contains { $0.isOutOfSpace }
         }
     }
 }

@@ -11,7 +11,7 @@ public enum LibraryError: Error {
     case failed(any Error)
 
     init(_ error: any Error) {
-        if let error = error as? LibraryError { self = error } else { self = error.isDiskFull ? .diskFull(needed: nil) : .failed(error) }
+        if let error = error as? LibraryError { self = error } else { self = error.isOutOfSpace ? .diskFull(needed: nil) : .failed(error) }
     }
 }
 
