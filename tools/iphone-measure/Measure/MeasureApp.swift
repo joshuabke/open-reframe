@@ -1,4 +1,4 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import MeasureKit
 import SwiftUI
@@ -19,7 +19,7 @@ struct MeasureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Shotwise: Messen").font(.title.bold())
+            Text("Open Reframe: Messen").font(.title.bold())
             Text("Tippe auf den Knopf und warte, bis die App dich zum Home-Bildschirm schickt. Öffne sie nach drei "
                 + "Minuten wieder und lass sie dann offen, am besten am Ladekabel.")
                 .foregroundStyle(.secondary)

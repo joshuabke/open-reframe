@@ -1,4 +1,4 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import Foundation
 import Synchronization
@@ -33,7 +33,7 @@ public struct Report: Codable, Sendable, Equatable {
     public var text: String {
         let date = started.formatted(
             .dateTime.day(.twoDigits).month(.twoDigits).year().hour().minute().locale(Locale(identifier: "de_DE")))
-        var lines = ["Shotwise: Messung", "Status: \(status)", "Begonnen: \(date)"]
+        var lines = ["Open Reframe: Messung", "Status: \(status)", "Begonnen: \(date)"]
         for step in steps {
             let mark = switch step.state {
             case .open: "OFFEN"

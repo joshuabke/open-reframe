@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+# Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 #
 # Tries run.sh against stand-ins for the tools of the Mac. Needs no iPhone and no Mac.
 set -u
@@ -38,7 +38,7 @@ case "$*" in
 	locked) [ "$n" -ge 17 ] && state=fertig ;;
 	esac
 	[ "$n" -eq 0 ] && state="alter Bericht"
-	printf 'Shotwise: Messung\nStatus: %s\n' "$state" >"$dest" ;;
+	printf 'Open Reframe: Messung\nStatus: %s\n' "$state" >"$dest" ;;
 *"info processes"*)
 	[ "$mode" = gone ] && exit 1
 	# Apple's own app for measuring lengths is always running here.

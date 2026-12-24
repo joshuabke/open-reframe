@@ -7,10 +7,10 @@ Terms are defined in [CONTEXT.md](../CONTEXT.md).
 One iPhone app, portrait only, iOS 18 or later, Swift 6. No server, no network access, no third-party code to begin with.
 
 ```
-Shotwise.xcodeproj
-Shotwise/              the app: SwiftUI screens, player view, import, share
-ShotwiseUITests/
-ShotwiseCore/          Swift package for iOS and macOS, no SwiftUI
+OpenReframe.xcodeproj
+OpenReframe/           the app: SwiftUI screens, player view, import, share
+OpenReframeUITests/
+ReframeCore/           Swift package for iOS and macOS, no SwiftUI
   Timeline/            frame index, constant rate, FrameSource
   Crop/                the formula, Key Crops, Zoom Factor, drag and pinch
   Cuts/                the search for Cuts and its second check
@@ -18,12 +18,12 @@ ShotwiseCore/          Swift package for iOS and macOS, no SwiftUI
   Suggest/             Autoframe and suggestions for Movement
   Render/              the Metal drawing routine, export
   Projects/            files, autosave, undo
-  shotwise-tool        command line for macOS: cuts, export and measurements without the app
+  reframe-tool         command line for macOS: cuts, export and measurements without the app
   Tests/
 docs/
 ```
 
-`ShotwiseCore` also builds for macOS, so its tests run without a simulator, in CI on GitHub's Mac runners. AVFoundation decodes and encodes, Metal draws, Vision finds faces and people. All three are part of iOS, so the app ships no models and no codecs.
+`ReframeCore` also builds for macOS, so its tests run without a simulator, in CI on GitHub's Mac runners. AVFoundation decodes and encodes, Metal draws, Vision finds faces and people. All three are part of iOS, so the app ships no models and no codecs.
 
 ## One Timeline
 
