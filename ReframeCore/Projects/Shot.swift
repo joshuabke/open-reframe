@@ -11,6 +11,8 @@ public struct Shot: Equatable, Sendable, Identifiable {
     var framings = Framings()
     /// Of the suggestion, 0 to 1. Nil as long as there was none.
     public internal(set) var confidence: Double?
+    /// Why the Confidence is not higher, the strongest reason first.
+    public internal(set) var doubts: [Doubt] = []
     public internal(set) var isMovementPossible = false
     /// Changed one by one. "All Shots" and suggestions for all leave this Shot alone.
     public internal(set) var isChangedByHand = false
@@ -61,10 +63,25 @@ public struct Shot: Equatable, Sendable, Identifiable {
         case .autoframe: framings.autoframe = framing
         case .movement: framings.movement = framing
         }
+        setUnknown(rest, in: mode)
+        self.mode = mode
+    }
+
+    private mutating func setUnknown(_ rest: JSONValue?, in mode: Mode) {
         var stored = unknown[CodingKeys.framings.rawValue]?.members ?? [:]
         stored[mode.rawValue] = rest
         unknown[CodingKeys.framings.rawValue] = stored.isEmpty ? nil : .object(stored)
-        self.mode = mode
+    }
+
+    /// Autoframe with this Crop. The ends of a Movement wait in their Mode, which stays off. A Movement that the user may
+    /// have made stays, and so does the mark: what was changed by hand is still there in the other Modes.
+    mutating func suggest(_ suggestion: Suggestion) {
+        if !isChangedByHand || framings.movement == nil {
+            framings.movement = suggestion.movement.map { Framing(path: $0) }
+            setUnknown(nil, in: .movement)
+        }
+        set(Framing(path: CropPath(still: suggestion.crop)), in: .autoframe, unknown: nil)
+        (confidence, doubts, isMovementPossible) = (suggestion.confidence, suggestion.doubts, suggestion.movement != nil)
     }
 
     func unknown(in mode: Mode) -> JSONValue? { unknown[CodingKeys.framings.rawValue]?.members?[mode.rawValue] }
@@ -83,7 +100,7 @@ extension Framing {
 
 extension Shot: Codable {
     enum CodingKeys: String, CodingKey {
-        case start, end, mode, framings, confidence
+        case start, end, mode, framings, confidence, doubts
         case isMovementPossible = "movementPossible"
         case isChangedByHand = "changedByHand"
     }
@@ -95,6 +112,7 @@ extension Shot: Codable {
         mode = try values.decode(Mode.self, forKey: .mode)
         framings = try values.decode(Framings.self, forKey: .framings)
         confidence = try values.decodeIfPresent(Double.self, forKey: .confidence)
+        doubts = try values.decodeIfPresent([Doubt].self, forKey: .doubts) ?? []
         isMovementPossible = try values.decode(Bool.self, forKey: .isMovementPossible)
         isChangedByHand = try values.decode(Bool.self, forKey: .isChangedByHand)
         guard framings[mode] != nil, Mode.allCases.allSatisfy({ framings[$0]?.isValid ?? true }) else {

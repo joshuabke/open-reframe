@@ -167,6 +167,26 @@ extension ShotList {
     }
 }
 
+// MARK: Suggestions
+
+extension ShotList {
+    /// The Shots Autoframe may change when it runs for all.
+    public var forAutoframe: [Range<Int>] { filter { !$0.isChangedByHand }.map(\.frames) }
+
+    /// Switches the Shots to Autoframe, in one step. A suggestion whose Shot was split, joined or moved meanwhile does not
+    /// count, and neither does one for a Shot that was changed by hand.
+    /// - Parameter asked: the Shot for which the user asked for a suggestion. It gets it in any case.
+    public func withSuggestions(_ suggestions: [Suggestion], asked: Range<Int>? = nil) -> ShotList {
+        var result = self
+        for suggestion in suggestions {
+            guard let index = index(at: suggestion.shot.lowerBound), shots[index].frames == suggestion.shot,
+                  !shots[index].isChangedByHand || suggestion.shot == asked else { continue }
+            result.shots[index].suggest(suggestion)
+        }
+        return result
+    }
+}
+
 extension Shot {
     /// What fingers do. A still Shot has no ends to select.
     fileprivate mutating func touch(_ end: Framing.End?, _ change: (Framing, Framing.End?) -> Framing) {
