@@ -204,7 +204,7 @@ extension FrameSourceTests {
                     let filler = disk.appendingPathComponent("filler")
                     let free = try disk.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity!
                     try Data(count: free - 700_000).write(to: filler)
-                    await #expect { try await pass.run() } throws: { if case ProxyError.diskFull = $0 { true } else { print("full disk: \($0)"); return false } }
+                    await #expect { try await pass.run() } throws: { if case ProxyError.diskFull = $0 { true } else { false } }
                     let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
                     print("on the full disk: \(files.sorted())")
                     #expect(files.count.isMultiple(of: 2) && files.count < 6 && !files.contains { $0.contains("draft") })
