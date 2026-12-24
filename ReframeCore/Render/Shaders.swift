@@ -1,6 +1,6 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
-/// Compiled when the first drawing is made: the command line tools of Swift do not build Metal files.
+/// Compiled when the first picture is drawn: the command line tools of Swift do not build Metal files.
 ///
 /// A picture is drawn in two steps. `across` scales the rows, `down` the columns. `down` is a function and not a step
 /// of its own, so that each kernel that finishes a plane, or later a picture for the screen, starts from the same samples.

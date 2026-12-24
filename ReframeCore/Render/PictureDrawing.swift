@@ -24,10 +24,8 @@ final class PictureDrawing {
     private let target: PlaneFormat
     private let becomesRec709: Bool
 
-    private let device: any MTLDevice
+    private let kernels: Kernels
     private let queue: any MTLCommandQueue
-    private let across: any MTLComputePipelineState
-    private let finish: any MTLComputePipelineState
     private let cache: CVMetalTextureCache
     /// Kept from picture to picture: a still Shot needs the same weights again, and all have the same size.
     private var axes: [Int: Axis] = [:]
@@ -41,19 +39,34 @@ final class PictureDrawing {
         becomesRec709 = facts.colorTags.isHDR && target.depth == 8
         tags = becomesRec709 ? .rec709 : facts.colorTags
 
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { throw DrawingError.noMetal }
-        (self.device, self.queue) = (device, queue)
-        let library = try device.makeLibrary(source: shaders, options: nil)
-        let pipeline = { (name: String) in
-            guard let function = library.makeFunction(name: name) else { throw DrawingError.noMetal }
-            return try device.makeComputePipelineState(function: function)
-        }
-        across = try pipeline("across")
-        finish = try pipeline(becomesRec709 ? "finishRec709" : "finishPlane")
+        kernels = try Kernels.shared.get()
         var cache: CVMetalTextureCache?
-        CVMetalTextureCacheCreate(nil, nil, device, nil, &cache)
-        guard let cache else { throw DrawingError.noMetal }
-        self.cache = cache
+        CVMetalTextureCacheCreate(nil, nil, kernels.device, nil, &cache)
+        guard let queue = kernels.device.makeCommandQueue(), let cache else { throw DrawingError.noMetal }
+        (self.queue, self.cache) = (queue, cache)
+    }
+
+    /// Compiled once. Metal allows these to be used from everywhere.
+    private struct Kernels: @unchecked Sendable {
+        let device: any MTLDevice
+        let across: any MTLComputePipelineState
+        let finishPlane: any MTLComputePipelineState
+        let finishRec709: any MTLComputePipelineState
+
+        static let shared = Result { try Kernels() }
+
+        private init() throws {
+            guard let device = MTLCreateSystemDefaultDevice() else { throw DrawingError.noMetal }
+            let library = try device.makeLibrary(source: shaders, options: nil)
+            let pipeline = { (name: String) in
+                guard let function = library.makeFunction(name: name) else { throw DrawingError.noMetal }
+                return try device.makeComputePipelineState(function: function)
+            }
+            self.device = device
+            across = try pipeline("across")
+            finishPlane = try pipeline("finishPlane")
+            finishRec709 = try pipeline("finishRec709")
+        }
     }
 
     /// - Parameter picture: as the decoder hands it out.
@@ -74,6 +87,7 @@ final class PictureDrawing {
                     scale(encoder, from[input].texture, columns, rows.used, into: texture)
                     return (texture: texture, rows: rows)
                 }
+                let finish = becomesRec709 ? kernels.finishRec709 : kernels.finishPlane
                 encoder.setComputePipelineState(finish)
                 for (index, input) in inputs.enumerated() {
                     encoder.setTexture(input.texture, index: index)
@@ -141,8 +155,8 @@ final class PictureDrawing {
     private func axis(_ place: Int, _ grid: Resampling.Grid, _ samples: Int) throws -> Axis {
         if let axis = axes[place], axis.grid == grid, axis.samples == samples { return axis }
         let new = Resampling(grid, samples: samples)
-        guard let first = device.makeBuffer(bytes: new.first, length: 4 * new.first.count, options: .storageModeShared),
-              let weights = device.makeBuffer(bytes: new.weights, length: 4 * new.weights.count, options: .storageModeShared)
+        guard let first = kernels.device.makeBuffer(bytes: new.first, length: 4 * new.first.count, options: .storageModeShared),
+              let weights = kernels.device.makeBuffer(bytes: new.weights, length: 4 * new.weights.count, options: .storageModeShared)
         else { throw DrawingError.noMetal }
         let axis = Axis(grid: grid, samples: samples, used: new.used, taps: new.taps, first: first, weights: weights)
         axes[place] = axis
@@ -193,14 +207,14 @@ final class PictureDrawing {
     private func scale(
         _ encoder: any MTLComputeCommandEncoder, _ stored: any MTLTexture, _ columns: Axis, _ rows: Range<Int>, into scaled: any MTLTexture
     ) {
-        encoder.setComputePipelineState(across)
+        encoder.setComputePipelineState(kernels.across)
         encoder.setTexture(stored, index: 0)
         encoder.setTexture(scaled, index: 1)
         encoder.setBuffer(columns.first, offset: 0, index: 0)
         encoder.setBuffer(columns.weights, offset: 0, index: 1)
         var values = (Int32(columns.taps), Int32(rows.lowerBound))
         encoder.setBytes(&values, length: 8, index: 2)
-        run(encoder, across, width: columns.grid.count, height: rows.count)
+        run(encoder, kernels.across, width: columns.grid.count, height: rows.count)
     }
 
     private func run(_ encoder: any MTLComputeCommandEncoder, _ pipeline: any MTLComputePipelineState, width: Int, height: Int) {
@@ -220,7 +234,7 @@ final class PictureDrawing {
             pixelFormat: isColor ? .rg32Float : .r32Float, width: width, height: stored.height, mipmapped: false
         )
         (description.usage, description.storageMode) = ([.shaderRead, .shaderWrite], .private)
-        guard let texture = device.makeTexture(descriptor: description) else { throw DrawingError.noMetal }
+        guard let texture = kernels.device.makeTexture(descriptor: description) else { throw DrawingError.noMetal }
         scaled[place] = texture
         return texture
     }
