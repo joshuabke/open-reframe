@@ -20,6 +20,11 @@ import Testing
         let (encoded, facts) = try await makeClip(spec, frames: 40, at: url)
         #expect(encoded.bytes > 0)
         #expect(facts.matches(spec))
+        if spec.codec == .hevc {
+            var other = spec
+            other.bits = spec.bits == 8 ? 10 : 8
+            #expect(!facts.matches(other))
+        }
         let decoded = try await decodeClip(url, format: spec.pixelFormat)
         #expect(decoded.frames == 40)
         #expect(decoded.pixelFormat == spec.pixelFormat)

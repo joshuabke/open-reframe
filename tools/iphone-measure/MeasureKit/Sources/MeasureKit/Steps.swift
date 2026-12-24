@@ -121,7 +121,8 @@ private func measureDecoding(
     context.log("Datei \(facts.text)")
     await context.note("Decoder") {
         let decoder = try await decoderFacts(url)
-        return "\(decoder.hardware ? "Hardware" : "Software"), gibt von sich aus \(fourCC(decoder.pixelFormat)) heraus"
+        let kind = decoder.hardware.map { $0 ? "Hardware" : "Software" } ?? "Hardware oder Software nicht erkennbar"
+        return "\(kind), gibt von sich aus \(fourCC(decoder.pixelFormat)) heraus"
     }
 
     func measure(_ format: OSType?) async throws -> String {

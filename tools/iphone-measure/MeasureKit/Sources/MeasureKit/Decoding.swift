@@ -113,7 +113,8 @@ private func metalAnswer(_ buffer: CVPixelBuffer, _ drawing: Drawing) -> String 
 }
 
 struct DecoderFacts: Sendable {
-    var hardware: Bool
+    /// Nil if the decoder does not say.
+    var hardware: Bool?
     /// What the decoder hands out when nobody asks for anything.
     var pixelFormat: OSType
 }
@@ -151,7 +152,7 @@ func decoderFacts(_ url: URL) async throws -> DecoderFacts {
     try check(status, "Dekodieren")
     guard let pixelFormat else { throw MeasureError("Decoder gibt kein Bild heraus") }
     return DecoderFacts(
-        hardware: try readFlag(session, kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder),
+        hardware: try? readFlag(session, kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder),
         pixelFormat: pixelFormat)
 }
 

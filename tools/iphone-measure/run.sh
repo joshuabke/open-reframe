@@ -37,7 +37,8 @@ locked() {
 	if [ -n "${BUILD_LOCK:-}" ]; then /usr/bin/lockf -k "$BUILD_LOCK" "$@"; else "$@"; fi
 }
 launch() {
-	xcrun devicectl device process launch --quiet --terminate-existing --device "$device" "$app" -run "$1" -long "$long"
+	xcrun devicectl device process launch --quiet --terminate-existing --device "$device" -- \
+		"$app" -run "$1" -long "$long"
 }
 fetch() {
 	xcrun devicectl device copy from --quiet --device "$device" --domain-type appDataContainer \
