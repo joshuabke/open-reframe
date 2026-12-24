@@ -125,16 +125,36 @@ private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void)
                 #expect(throws: CancellationError.self) { try result.get() }
                 #expect(try folder.items == [])
 
+                // With all the free space as reserve there is no room for the video itself.
+                let free = Int64(try #require(try volume.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity))
+                let size = Int64(try #require(try video.resourceValues(forKeys: [.fileSizeKey]).fileSize))
                 do {
-                    _ = try await Library(folder: folder, reserve: 8_000_000).create(from: video, name: "Film.mov", targetRatio: .portrait)
-                    Issue.record("it does not fit")
+                    _ = try await Library(folder: folder, reserve: free).create(from: video, name: "Film.mov", targetRatio: .portrait)
+                    Issue.record("it does not fit: \(size) bytes, \(free) free")
                 } catch LibraryError.diskFull(let needed) {
-                    #expect(needed ?? 0 > 8_000_000)
+                    #expect(needed == free + size)
                 }
                 #expect(try folder.items == [])
 
                 let file = try await Library(folder: folder, reserve: 0).create(from: video, name: "Film.mov", targetRatio: .portrait)
                 #expect(files.contentsEqual(atPath: file.video.path, andPath: video.path))
+            }
+        }
+    }
+
+    @Test func aCopyStopsAtOnceWhenCancelled() async throws {
+        try await withTemporaryFolder { folder in
+            // More than one part.
+            let large = folder.appending(path: "large.mov")
+            try Data(count: 6_000_000).write(to: large)
+            try await withSmallVolume(megabytes: 8) { volume in
+                let target = volume.appending(path: "source.mov")
+                let result = await Task {
+                    try await VideoCopy.make(of: large, at: target, reserve: 0) { _ in withUnsafeCurrentTask { $0?.cancel() } }
+                }.result
+                #expect(throws: CancellationError.self) { try result.get() }
+                let copied = try #require(try target.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+                #expect(copied > 0 && copied < 6_000_000)
             }
         }
     }
