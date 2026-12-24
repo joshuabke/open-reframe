@@ -1,8 +1,8 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import CoreMedia
 import Testing
-@testable import ShotwiseCore
+@testable import ReframeCore
 
 struct TimelineTests {
     /// Part of the media from `from` to `to`, shown at `at`, all in ticks of `timescale`.

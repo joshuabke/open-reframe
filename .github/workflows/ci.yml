@@ -15,12 +15,12 @@ concurrency:
 
 jobs:
   core:
-    name: ShotwiseCore
+    name: ReframeCore
     runs-on: macos-26
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: ShotwiseCore
+        working-directory: ReframeCore
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,7 +30,7 @@ jobs:
       - name: Test on macOS
         env:
           # What this runner can do. If one of them stops working, that is a failure and not a skipped test.
-          SHOTWISE_NEEDS: h264,hevc8,hevc10,prores422,metal,vision
+          REFRAME_NEEDS: h264,hevc8,hevc10,prores422,metal,vision
         run: swift test
       - name: Build for iOS
-        run: xcodebuild build -quiet -scheme ShotwiseCore -destination generic/platform=iOS -derivedDataPath .build/ios
+        run: xcodebuild build -quiet -scheme ReframeCore -destination generic/platform=iOS -derivedDataPath .build/ios

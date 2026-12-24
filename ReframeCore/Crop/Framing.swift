@@ -1,6 +1,6 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
-/// Path and Zoom Factor of one Mode of a Shot, and what fingers and slider do to them. A gesture always starts from the
+/// Path and Zoom Factor of one Mode of a Shot, and what the fingers do to them. A gesture always starts from the
 /// value it began with, so rounding does not add up, and one that ends where it began gives exactly that value.
 public struct Framing: Codable, Hashable, Sendable {
     public var path: CropPath
@@ -13,10 +13,10 @@ public struct Framing: Codable, Hashable, Sendable {
 
     public enum End: Sendable { case start, end }
 
-    /// Closest zoom of the slider and of two fingers.
+    /// Closest zoom of two fingers.
     public static let highestZoom = 3.0
 
-    /// What the slider shows: the Zoom Factor or, with one end selected, how far that end is zoomed in.
+    /// The zoom on screen: the Zoom Factor or, with one end selected, how far that end is zoomed in.
     public func zoomValue(of selected: End? = nil) -> Double {
         guard let selected else { return zoom }
         return zoom / path[selected].s

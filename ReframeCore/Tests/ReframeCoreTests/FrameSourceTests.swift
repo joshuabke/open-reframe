@@ -1,9 +1,9 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
 import Testing
 import VideoToolbox
-@testable import ShotwiseCore
+@testable import ReframeCore
 
 extension FrameSource {
     /// The numbers in the pictures. Checks on the way that the frames are counted without a gap.

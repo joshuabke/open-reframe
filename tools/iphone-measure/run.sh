@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+# Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 #
 # Builds the measuring app, installs it on an iPhone, starts it, and fetches the report.
 #   tools/iphone-measure/run.sh [--no-long] [--no-videos] <device id>
@@ -27,7 +27,7 @@ case ${1:-} in '' | -*) usage ;; esac
 device=$1
 
 here=$(cd "$(dirname "$0")" && pwd)
-app=de.joshuaboeke.ShotwiseMeasure
+app=de.joshuaboeke.OpenReframeMeasure
 work=$here/.tmp
 # A new name for every run: the last report may be from a run of hours.
 report=$work/bericht-$(date +%Y-%m-%d-%H%M%S).txt
@@ -49,7 +49,7 @@ app_state() {
 	if ! xcrun devicectl device info processes --quiet --device "$device" --json-output "$work/processes.json" \
 		>/dev/null 2>&1; then
 		echo unreachable
-	elif grep -q 'ShotwiseMeasure\.app' "$work/processes.json"; then
+	elif grep -q 'OpenReframeMeasure\.app' "$work/processes.json"; then
 		echo running
 	else
 		echo ended
@@ -58,7 +58,7 @@ app_state() {
 
 locked xcodebuild -project "$here/Measure.xcodeproj" -scheme Measure -configuration Release \
 	-destination 'generic/platform=iOS' -derivedDataPath "$work/build" -allowProvisioningUpdates -quiet build
-xcrun devicectl device install app --device "$device" "$work/build/Build/Products/Release-iphoneos/ShotwiseMeasure.app"
+xcrun devicectl device install app --device "$device" "$work/build/Build/Products/Release-iphoneos/OpenReframeMeasure.app"
 
 if [ $videos = yes ]; then
 	kit=$here/MeasureKit
