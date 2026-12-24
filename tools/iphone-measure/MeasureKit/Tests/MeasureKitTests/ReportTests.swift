@@ -56,6 +56,36 @@ private struct Folder: ~Copyable {
         #expect(store.report?.steps.map(\.state) == [.failed, .done])
     }
 
+    @Test func nothingDelaysTheStepsTheUserWaitsForToLeaveTheApp() async throws {
+        let folder = try Folder()
+        let store = ReportStore(directory: folder.url), tapped = Stopwatch(), waited = Counter()
+        await runSteps([
+            MeasureStep(id: "a", title: "Gerät", needsForeground: false) { _ in },
+            MeasureStep(id: "b", title: "Hinten", needsForeground: false) { _ in
+                waited.add(tapped.seconds < 0.5 ? "gleich" : "zu spät")
+            },
+        ], store: store, phase: AppPhase()) { _ in }
+        #expect(waited.all == ["gleich"])
+    }
+
+    @Test @MainActor func timeInTheBackgroundIsOnlyAskedForWhileTheAppIsOnScreen() async {
+        let phase = AppPhase(), asked = Counter()
+        let refusedOnLeaving = Offer<Int>("mit GPU") { asked.add("mit"); phase.left(); throw MeasureError("nein") }
+        let granted = Offer("ohne GPU") { asked.add("ohne"); return 7 }
+
+        let left = await firstGrant(of: [refusedOnLeaving, granted], phase: phase)
+        #expect(asked.all == ["mit"])
+        #expect(left.time == nil && left.leftTooEarly)
+        #expect(await firstGrant(of: [granted], phase: phase).leftTooEarly)
+        #expect(asked.all == ["mit"])
+
+        phase.returned()
+        let grant = await firstGrant(of: [Offer("mit GPU") { throw MeasureError("nein") }, granted], phase: phase)
+        #expect(grant.time == 7 && !grant.leftTooEarly)
+        #expect(grant.failures == ["mit GPU: nein"])
+        #expect(grant.lines == ["ohne GPU: läuft"])
+    }
+
     @Test func exceptionsOfAVFoundationBecomeErrors() {
         #expect(throws: (any Error).self) {
             try catchingException { NSArray().object(at: 3) }

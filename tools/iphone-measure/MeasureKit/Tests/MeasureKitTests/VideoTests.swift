@@ -45,7 +45,13 @@ import Testing
         let store = ReportStore(directory: folder)
         await runSteps(foregroundSteps(options, specs: [spec]), store: store, phase: AppPhase()) { _ in }
         let report = try #require(store.report)
-        #expect(report.steps.map(\.state) == [.done, .done, .done, .failed, .done])
+        #expect(report.steps.map(\.state) == [.done, .done, .done, .done, .done, .failed, .failed, .done])
+        // A peak belongs to one measurement, and the formats the app does not want cannot spoil it.
+        let decoding = try #require(report.steps.first { $0.id == "decode-\(spec.id)" })
+        #expect(decoding.lines.count { $0.contains(" Bilder, ") && $0.contains("Speicher ") } == 2)
+        #expect(!decoding.lines.contains { $0.contains("y416") })
+        let formats = try #require(report.steps.first { $0.id == "formats-\(spec.id)" })
+        #expect(formats.lines.contains { $0.contains("y416") })
         #expect(report.text.contains("Datei hvc1 640x360, 10 Bit, 4:2:0"))
         #expect(report.text.contains("Verlangt x420: x420 640x360, 30 Bilder"))
         #expect(report.text.contains("Ausgeschaltet"))
@@ -62,7 +68,7 @@ import Testing
         var off = options
         off.includesLongRun = false
         await runSteps(foregroundSteps(off, specs: [spec]), store: store, phase: AppPhase()) { _ in }
-        #expect(store.report?.steps.map(\.state) == [.failed, .failed, .done])
+        #expect(store.report?.steps.map(\.state) == [.failed, .failed, .failed, .done])
         #expect(store.report?.text.contains("Kein Testvideo, weil das Kodieren nicht ging") == true)
     }
 
@@ -70,10 +76,26 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let clip = folder.appending(path: "clip.mov")
         try await makeClip(ClipSpec(1280, 720, .hevc, bits: 10, .c420, megabits: 8), frames: 50, at: clip)
-        let samples = try await proxyRun(
-            clip: clip, frames: 420, sampleEvery: 100, workDirectory: folder) { _ in }
+        let (samples, tooHot) = try await proxyRun(
+            clip: clip, frames: 420, sampleEvery: 100, workDirectory: folder, heat: { .serious }) { _ in }
+        #expect(!tooHot)
         #expect(samples.map(\.frame) == [100, 200, 300, 400, 420])
         #expect(samples.allSatisfy { $0.perSecond > 0 && $0.memory > 0 })
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["clip.mov"])
+    }
+
+    @Test func theLongRunEndsWhenTheIPhoneGetsTooHotAndSaysWhere() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clip = folder.appending(path: "clip.mov")
+        try await makeClip(ClipSpec(1280, 720, .hevc, bits: 10, .c420, megabits: 8), frames: 50, at: clip)
+        let start = ContinuousClock.now
+        let (samples, tooHot) = try await proxyRun(
+            clip: clip, frames: 60_000, sampleEvery: 100, workDirectory: folder,
+            heat: { ContinuousClock.now - start > .seconds(2) ? .critical : .fair }) { _ in }
+        #expect(tooHot)
+        #expect(samples.map(\.frame) == samples.map(\.frame).sorted())
+        let last = try #require(samples.last)
+        #expect(last.frame > 0 && last.frame < 60_000)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["clip.mov"])
     }
 

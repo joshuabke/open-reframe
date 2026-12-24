@@ -19,8 +19,10 @@ struct LongSample: Sendable {
 /// Decodes `clip` again and again until `frames` pictures are read, shrinks each on the GPU and writes the Proxy in
 /// pieces of 300, as the app will. Nothing is kept: a piece is deleted as soon as it is complete.
 func proxyRun(
-    clip: URL, frames: Int, sampleEvery: Int, workDirectory: URL, onSample: @Sendable (LongSample) -> Void
-) async throws -> [LongSample] {
+    clip: URL, frames: Int, sampleEvery: Int, workDirectory: URL,
+    heat: @Sendable () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState },
+    onSample: @Sendable (LongSample) -> Void
+) async throws -> (samples: [LongSample], tooHot: Bool) {
     let pieceLength = 300
     let piece = workDirectory.appending(path: "proxy-piece.mov")
     let drawing = try Drawing()
@@ -75,7 +77,7 @@ func proxyRun(
     } catch {
         throw StoppedError(frames: written, underlying: (error as? StoppedError)?.underlying ?? error)
     }
-    return samples
+    return (samples, false)
 }
 
 func measureLongRun(_ options: MeasureOptions, _ context: StepContext) async throws {
@@ -94,7 +96,7 @@ func measureLongRun(_ options: MeasureOptions, _ context: StepContext) async thr
     context.log("Quelle \(ClipSpec.long.title), \(options.longClipFrames) Bilder immer wieder, "
         + "Vorschau \(ClipSpec.proxy.title) in Stücken von 300. Ohne Suche nach Schnitten")
     context.log("Wärme beim Start: \(thermalWord())" + (waited > 0 ? ", nach \(waited) s Abkühlen" : ""))
-    let samples = try await proxyRun(
+    let (samples, _) = try await proxyRun(
         clip: clip, frames: options.longFrames, sampleEvery: options.longClipFrames,
         workDirectory: options.workDirectory
     ) { sample in
