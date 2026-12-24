@@ -171,7 +171,8 @@ extension Shot {
     /// What fingers do. A still Shot has no ends to select.
     fileprivate mutating func touch(_ end: Framing.End?, _ change: (Framing, Framing.End?) -> Framing) {
         let result = change(framing, mode == .movement ? end : nil)
-        guard result != framing else { return }
+        // A view without a size gives shifts that are no numbers.
+        guard result != framing, result.isValid else { return }
         set(result, in: mode == .autoframe ? .manual : mode, unknown: unknown(in: mode))
     }
 }

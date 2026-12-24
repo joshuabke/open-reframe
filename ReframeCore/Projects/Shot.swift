@@ -74,8 +74,11 @@ extension Framing {
     /// The largest Crop in the centre, whatever the target ratio is.
     public static let centred = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1)))
 
-    /// The formula divides by both.
-    var isValid: Bool { zoom > 0 && path.start.s > 0 && path.end.s > 0 }
+    /// The formula divides by zoom and size, and a file cannot hold what is not finite.
+    var isValid: Bool {
+        zoom > 0 && path.start.s > 0 && path.end.s > 0
+            && [zoom, path.start.cx, path.start.cy, path.start.s, path.end.cx, path.end.cy, path.end.s].allSatisfy(\.isFinite)
+    }
 }
 
 extension Shot: Codable {

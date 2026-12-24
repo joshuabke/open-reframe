@@ -5,22 +5,22 @@ import Foundation
 /// The app's own copy of a picked video.
 enum VideoCopy {
     /// A clone if the volume allows it: it is there at once and takes no space. Otherwise a real copy, if there is room.
-    /// - Parameter reserve: bytes that have to stay free after a real copy.
+    /// - Parameter reserve: bytes that have to be free afterwards.
     static func make(of video: URL, at target: URL, reserve: Int64, progress: (Double) -> Void) async throws {
         try Task.checkCancellation()
         let isCloned = video.withUnsafeFileSystemRepresentation { from in
             target.withUnsafeFileSystemRepresentation { to in clonefile(from!, to!, 0) == 0 }
         }
-        if isCloned { return progress(1) }
-
         let input = try FileHandle(forReadingFrom: video)
         defer { try? input.close() }
         let size = Int64(try input.seekToEnd())
         try input.seek(toOffset: 0)
-        // For a full disk iOS makes room and deletes what can be loaded again, so that counts as free.
-        guard let free = freeBytes(at: target.deletingLastPathComponent()), free >= size + reserve else {
-            throw LibraryError.diskFull(needed: size + reserve)
+        // iOS makes room by deleting what can be loaded again, so that counts as free.
+        let needed = reserve + (isCloned ? 0 : size)
+        guard let free = freeBytes(at: target.deletingLastPathComponent()), free >= needed else {
+            throw LibraryError.diskFull(needed: needed)
         }
+        if isCloned { return progress(1) }
 
         try Data().write(to: target, options: .withoutOverwriting)
         let output = try FileHandle(forWritingTo: target)

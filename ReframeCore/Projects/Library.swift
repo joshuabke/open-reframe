@@ -37,7 +37,8 @@ public actor Library {
     }
 
     private let url: URL
-    /// Has to stay free after a copy, for the Proxy and for the iPhone itself.
+    /// Has to be free after the copy: for the first pieces of the Proxy, and iOS needs some room as well. The pass over
+    /// the Source checks for itself what it needs beyond that.
     private let reserve: Int64
     private var isPrepared = false
     private var files: [UUID: ProjectFile] = [:]
@@ -109,14 +110,12 @@ public actor Library {
     /// Deletes the whole folder. Whoever still writes into it, as the pass over the Source, has to be stopped before.
     public func delete(_ id: UUID) throws {
         try prepare()
-        files[id] = nil
         // With another name it is gone at once, even if the app is closed before every file is deleted.
         let doomed = url.appending(path: Self.doomedPrefix + UUID().uuidString, directoryHint: .isDirectory)
         do {
             try FileManager.default.moveItem(at: folder(id).url, to: doomed)
-        } catch CocoaError.fileNoSuchFile {
-            return
-        }
+        } catch CocoaError.fileNoSuchFile {}
+        files[id] = nil
         try? FileManager.default.removeItem(at: doomed)
     }
 

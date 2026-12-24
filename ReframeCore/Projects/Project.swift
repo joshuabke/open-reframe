@@ -102,7 +102,7 @@ extension Project: Codable {
         searched = try values.decodeIfPresent(Range<Int>.self, forKey: .searched)
 
         let isSafe = !fileExtension.isEmpty && fileExtension.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        let hasPicture = min(source.width, source.height, source.pixelWidth, source.pixelHeight) > 0
+        let hasPicture = [source.width, source.height, source.pixelWidth, source.pixelHeight].allSatisfy((1 ... 1_000_000).contains)
         guard isSafe, hasPicture, highestSpeed > 0, shots.range.upperBound <= timeline.length,
               searched.map({ $0.clamped(to: shots.range) == $0 }) ?? true else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "values that do not fit together"))

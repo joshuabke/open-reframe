@@ -117,6 +117,8 @@ struct ShotListTests {
         #expect(list.dragged(2, x: 0, y: 0.3, with: formula) == list)
         #expect(list.pinched(2, by: 1) == list && list.zoomed(2, to: 1) == list)
         #expect(list.dragged(7, x: 0.1, y: 0, with: formula) == list)
+        #expect(list.dragged(2, x: .nan, y: 0, with: formula) == list && list.pinched(2, by: .nan) == list)
+        #expect(list.allDragged(x: 0, y: .nan, with: formula) == list)
     }
 
     @Test func fingersInAutoframeGoOnInManual() {
