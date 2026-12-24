@@ -482,10 +482,11 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
             let before = try Data(contentsOf: original)
             try files.createSymbolicLink(at: folder.appendingPathComponent("link.mp4"), withDestinationURL: original)
             try files.createSymbolicLink(at: folder.appendingPathComponent("folder"), withDestinationURL: folder)
+            try files.createDirectory(at: folder.appendingPathComponent("below"), withIntermediateDirectories: false)
             try files.linkItem(at: original, to: folder.appendingPathComponent("hard.mp4"))
             let names = try files.contentsOfDirectory(atPath: folder.path).sorted()
             let export = try Export(await Source(url: original), shots: [.init(frames: 0 ..< 10, framing: still)], targetRatio: 1, size: .maximum)
-            var paths = ["film.draft.mp4", "film.mp4", "link.mp4", "hard.mp4", "folder/film.draft.mp4", "folder/../folder/film.draft.mp4"]
+            var paths = ["film.draft.mp4", "film.mp4", "link.mp4", "hard.mp4", "folder/film.draft.mp4", "below/../film.draft.mp4"]
             // Only if the disk does not tell them apart.
             if files.fileExists(atPath: folder.appendingPathComponent("FILM.DRAFT.MP4").path) { paths.append("FILM.DRAFT.MP4") }
             for path in paths {
