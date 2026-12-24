@@ -222,7 +222,7 @@ func openGroups(_ source: Source) async throws -> Int {
         }
     }
 
-    /// Only HEVC: Apple's encoder for H.264 does not write such groups.
+    /// Only HEVC: asked for the same, the encoder for H.264 marks no keyframe but the first.
     @Test(.needs(.hevc8)) func groupsThatReachOverAKeyframe() async throws {
         var video = TestVideo.constant((25, 1), timescale: 600, count: 150)
         (video.codec, video.hasOpenGroups) = (.hevc, true)

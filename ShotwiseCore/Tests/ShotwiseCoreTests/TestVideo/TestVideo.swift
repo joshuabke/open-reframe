@@ -121,7 +121,7 @@ struct TestVideo: Sendable {
     }
 
     /// Writes the video to a folder that is deleted afterwards.
-    func use<Result>(_ body: (URL) async throws -> Result) async throws -> Result {
+    @discardableResult func use<Result>(_ body: (URL) async throws -> Result) async throws -> Result {
         try await withTemporaryFolder { folder in
             let url = folder.appendingPathComponent("test.mov")
             try await write(to: url)
