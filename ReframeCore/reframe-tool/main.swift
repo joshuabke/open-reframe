@@ -15,7 +15,6 @@ struct Info: Encodable {
     var timeline: Time
 }
 
-<<<<<<< HEAD
 /// What `export` reads: the Crops of a film, written by hand or by a script. This is not the file of a Project.
 struct Order: Decodable {
     struct Shot: Decodable {
@@ -42,14 +41,11 @@ struct Exported: Encodable {
     var sound: Export.SoundHandling
 }
 
-=======
->>>>>>> origin/main
 func fail(_ message: String, code: Int32) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(code)
 }
 
-<<<<<<< HEAD
 func printJSON(_ value: some Encodable) throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -96,21 +92,4 @@ do {
     }
 } catch {
     fail("failed: \(error)", code: 1)
-=======
-let arguments = CommandLine.arguments.dropFirst()
-guard arguments.count == 2, arguments.first == "info", let path = arguments.last else {
-    fail("usage: reframe-tool info <video>", code: 64)
-}
-do {
-    let source = try await Source(url: URL(fileURLWithPath: path))
-    let timeline = source.timeline
-    let info = Info(source: source.facts, timeline: .init(
-        rate: timeline.rate, isConstant: timeline.isConstant, frames: timeline.length, zero: MediaTime(timeline.zero)
-    ))
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    print(String(decoding: try encoder.encode(info), as: UTF8.self))
-} catch {
-    fail("cannot read the video: \(error)", code: 1)
->>>>>>> origin/main
 }
