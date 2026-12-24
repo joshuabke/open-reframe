@@ -4,7 +4,8 @@ import AVFoundation
 
 /// Which sound of the Source goes into the film and how. The rules are in "Drawing and export" in docs/architecture.md.
 struct SoundPlan: @unchecked Sendable {
-    let asset: AVURLAsset
+    /// The Source, or a composition of it in which every channel has a name.
+    let asset: AVAsset
     let tracks: [AVAssetTrack]
     /// The part of the Source that is exported, in the times of the asset.
     let times: CMTimeRange
@@ -12,8 +13,6 @@ struct SoundPlan: @unchecked Sendable {
     let copied: CMFormatDescription?
     let sampleRate: Double
     let channels: Int
-    /// The system mixes channels that have a name, left or centre, into two. From others it takes nothing.
-    let hasNamelessChannels: Bool
 
     var isCopied: Bool { copied != nil }
 
@@ -30,14 +29,35 @@ struct SoundPlan: @unchecked Sendable {
             track.parts.contains { !$0.target.intersection(times).isEmpty }
         }
         guard let first = heard.first, let format = first.formats.first, let stream = format.audioStreamBasicDescription else { return nil }
-        (self.asset, self.times, tracks) = (asset, times, heard.map(\.track))
+        self.times = times
+        if heard.contains(where: { $0.formats.contains(where: \.hasNamelessChannels) }) {
+            (self.asset, tracks) = try await Self.named(heard.map { ($0.track, $0.formats) })
+        } else {
+            (self.asset, tracks) = (asset, heard.map(\.track))
+        }
 
         let isAAC = [kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2].contains(stream.mFormatID)
         let isWhole = first.parts.count == 1 && abs((first.parts[0].source.duration - first.parts[0].target.duration).seconds) < 0.01
-        copied = heard.count == 1 && first.formats.count == 1 && isAAC && isWhole && stream.mChannelsPerFrame <= 2 ? format : nil
+        let isCopied = heard.count == 1 && first.formats.count == 1 && isAAC && isWhole && stream.mChannelsPerFrame <= 2 && !format.hasNamelessChannels
+        copied = isCopied ? format : nil
         sampleRate = [44100, 48000].contains(stream.mSampleRate) ? stream.mSampleRate : 48000
         channels = heard.count == 1 && stream.mChannelsPerFrame == 1 ? 1 : 2
-        hasNamelessChannels = heard.contains { $0.formats.contains(where: \.hasNamelessChannels) }
+    }
+
+    /// The system mixes channels by their names. It puts one without a name on the left side, or drops it.
+    private static func named(_ tracks: [(AVAssetTrack, [CMFormatDescription])]) async throws -> (AVAsset, [AVAssetTrack]) {
+        let composition = AVMutableComposition()
+        var result: [AVAssetTrack] = []
+        for (track, formats) in tracks {
+            guard let named = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+                throw ExportError.unreadableSound(nil)
+            }
+            let range = try await track.load(.timeRange)
+            try named.insertTimeRange(range, of: track, at: range.start)
+            for format in formats { if let new = try format.named { named.replaceFormatDescription(format, with: new) } }
+            result.append(named)
+        }
+        return (composition, result)
     }
 }
 
@@ -56,16 +76,10 @@ final class SoundTrack {
             output = AVAssetReaderTrackOutput(track: plan.tracks[0], outputSettings: nil)
             input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
         } else {
-            var read: [String: Any] = [
+            output = AVAssetReaderAudioMixOutput(audioTracks: plan.tracks, audioSettings: [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: plan.sampleRate, AVNumberOfChannelsKey: plan.channels,
                 AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
-            ]
-            if plan.hasNamelessChannels, plan.channels == 2 {
-                var layout = AudioChannelLayout()
-                layout.mChannelLayoutTag = kAudioChannelLayoutTag_DiscreteInOrder | 2
-                read[AVChannelLayoutKey] = Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)
-            }
-            output = AVAssetReaderAudioMixOutput(audioTracks: plan.tracks, audioSettings: read)
+            ])
             input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: plan.sampleRate, AVNumberOfChannelsKey: plan.channels,
                 AVEncoderBitRateKey: 96000 * plan.channels,
@@ -112,7 +126,29 @@ extension CMSampleBuffer {
 }
 
 extension CMFormatDescription {
-    /// Cameras and recorders often write channels without saying what they are.
+    /// The same sound with names for its channels. Nil if they have some.
+    ///
+    /// Cameras and recorders often write channels without saying what they are. One alone is heard on both sides, of
+    /// several the first two are left and right.
+    fileprivate var named: CMFormatDescription? {
+        get throws {
+            guard hasNamelessChannels, let stream = audioStreamBasicDescription else { return nil }
+            let layout = switch stream.mChannelsPerFrame {
+            case 1: ManagedAudioChannelLayout(tag: kAudioChannelLayoutTag_Mono)
+            case 2: ManagedAudioChannelLayout(tag: kAudioChannelLayoutTag_Stereo)
+            case let count: ManagedAudioChannelLayout(channelDescriptions: (0 ..< count).map { channel in
+                let name = [kAudioChannelLabel_Left, kAudioChannelLabel_Right].dropFirst(Int(channel)).first ?? kAudioChannelLabel_Unused
+                return AudioChannelDescription(mChannelLabel: name, mChannelFlags: [], mCoordinates: (0, 0, 0))
+            })
+            }
+            var size = 0
+            let cookie = CMAudioFormatDescriptionGetMagicCookie(self, sizeOut: &size).map { Data(bytes: $0, count: size) }
+            return try CMFormatDescription(
+                audioStreamBasicDescription: stream, layout: layout, magicCookie: cookie
+            )
+        }
+    }
+
     fileprivate var hasNamelessChannels: Bool {
         guard let layout = audioChannelLayout else { return false }
         let family = layout.tag & 0xFFFF_0000

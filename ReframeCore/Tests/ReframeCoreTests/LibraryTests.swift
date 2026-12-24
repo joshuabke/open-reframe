@@ -35,28 +35,6 @@ extension Library {
     }
 }
 
-/// A small volume of its own. Nothing can be cloned onto it, and it is soon full.
-private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void) async throws {
-    func hdiutil(_ arguments: String...) throws {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/hdiutil")
-        process.arguments = arguments + ["-quiet"]
-        try process.run()
-        process.waitUntilExit()
-        try #require(process.terminationStatus == 0, "hdiutil \(arguments[0])")
-    }
-    try await withTemporaryFolder { folder in
-        let (image, volume) = (folder.appending(path: "small.dmg"), folder.appending(path: "volume", directoryHint: .isDirectory))
-        try hdiutil("create", "-size", "\(megabytes)m", "-fs", "HFS+", "-volname", "small", image.path)
-        try hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        do { try await body(volume) } catch {
-            try? hdiutil("detach", volume.path, "-force")
-            throw error
-        }
-        try hdiutil("detach", volume.path, "-force")
-    }
-}
-
 @Suite(.serialized) struct LibraryTests {
     // MARK: Creating
 
@@ -119,7 +97,7 @@ private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void)
     /// A real copy, because a volume cannot clone from another one.
     @Test func copyingToAnotherVolume() async throws {
         try await withLibrary { _, _, video in
-            try await withSmallVolume(megabytes: 8) { volume in
+            try await withSmallDisk(megabytes: 8) { volume in
                 let folder = volume.appending(path: "Projects", directoryHint: .isDirectory)
                 let result = await Library(folder: folder, reserve: 0).createCancelled(from: video)
                 #expect(throws: CancellationError.self) { try result.get() }
@@ -147,7 +125,7 @@ private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void)
             // More than one part.
             let large = folder.appending(path: "large.mov")
             try Data(count: 6_000_000).write(to: large)
-            try await withSmallVolume(megabytes: 8) { volume in
+            try await withSmallDisk(megabytes: 8) { volume in
                 let target = volume.appending(path: "source.mov")
                 let result = await Task {
                     try await VideoCopy.make(of: large, at: target, reserve: 0) { _ in withUnsafeCurrentTask { $0?.cancel() } }
@@ -233,7 +211,7 @@ private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void)
 
     @Test func aFullDiskKeepsTheLastFileAndTheChange() async throws {
         try await withLibrary { _, _, video in
-            try await withSmallVolume(megabytes: 8) { volume in
+            try await withSmallDisk(megabytes: 8) { volume in
                 let library = Library(folder: volume.appending(path: "Projects", directoryHint: .isDirectory), reserve: 0)
                 let file = try await library.create(from: video, name: "Film.mov", targetRatio: .portrait)
                 let before = try Data(contentsOf: file.folder.project)

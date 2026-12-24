@@ -8,6 +8,8 @@ public enum ExportError: Error {
     case invalidShots
     /// This device has no encoder for a film of this kind and size.
     case notEncodable(Export.Codec, width: Int, height: Int)
+    /// The film would take the place of the Source.
+    case overwritesSource
     /// Known before anything is written. In bytes.
     case notEnoughSpace(needed: Int, available: Int)
     /// The disk became full on the way.
@@ -126,6 +128,7 @@ public struct Export: Sendable {
     public func run(to url: URL, progress: @Sendable (Int) -> Void = { _ in }) async throws -> Result {
         let folder = url.deletingLastPathComponent()
         let draft = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".draft.mp4")
+        guard ![url, draft].contains(where: { $0.isSameFile(as: source.asset.url) }) else { throw ExportError.overwritesSource }
         // Left behind if the system ended the app.
         try? FileManager.default.removeItem(at: draft)
         do {
@@ -162,5 +165,13 @@ public struct Export: Sendable {
         // The first one counts what the system can clear away, and is 0 where it does not know that.
         let available = max(Int(values.volumeAvailableCapacityForImportantUsage ?? 0), values.volumeAvailableCapacity ?? 0)
         if available < bytesNeeded { throw ExportError.notEnoughSpace(needed: bytesNeeded, available: available) }
+    }
+}
+
+extension URL {
+    /// The same file on the disk, whatever the path looks like: through a link, or in capitals.
+    fileprivate func isSameFile(as other: URL) -> Bool {
+        var (one, two) = (stat(), stat())
+        return stat(path, &one) == 0 && stat(other.path, &two) == 0 && one.st_dev == two.st_dev && one.st_ino == two.st_ino
     }
 }

@@ -171,11 +171,12 @@ FrameSource -> Metal (Crop and scale per frame) -> AVAssetWriter (H.264 or HEVC,
 - **Sizes:** "Social" has a short side of 1080 px, "Maximum" has the pixels of the largest Crop. All Shots have the same size, both sides are even. The formula gets the ratio of the finished film as `Z`, 1214 to 2160 and not 9 to 16, so even sides distort nothing and in "Maximum" a pixel stays a pixel.
 - **Files:** MP4 with H.264, 8 bit, by default; HEVC 10 bit as an option, and automatically when the film is beyond level 5.2 of H.264 or has a side of more than 4096 px.
 - **Before the first frame** the free space is compared with what the film will need, and one picture is encoded in the wanted size: whether an encoder exists is known only then.
-- The film is written next to its place and moved there when it is complete. A cancelled or failed export leaves nothing, and the film before it stays.
+- The film is written next to its place and moved there when it is complete. A cancelled or failed export leaves nothing, and the film before it stays. If its place is the Source, however the path is written, it is refused.
 - **Sound:** what a player plays, that is all tracks that are switched on.
   - One track in AAC with one or two channels and without cuts in its edit list is copied. Everything else is encoded to AAC, 96 kbit/s for each channel, 44.1 or 48 kHz.
   - Several tracks are mixed into one with two channels.
-  - More than two channels become two. The system mixes channels that have a name (5.1). Of channels without one, as cameras write them, the first two are taken as left and right.
+  - More than two channels become two. The system mixes channels that have a name (5.1).
+  - Channels without a name, as cameras and recorders write them, get one first, in each track by itself: the system would put them on the left side or drop them. One alone is mono and heard on both sides, of several the first two are left and right, and the others are left out. So two tracks with one channel each are both heard on both sides.
   - Without sound in the exported part the film has no sound track.
   - The film starts with the first frame of the Range, and the sound is moved by the same amount. The packets before it that the decoder needs are in the file, and its edit list hides them.
 - The app has to stay open during an export, and the screen stays on: without the GPU there is no drawing, and an iPhone does not promise the GPU in the background. If the export is interrupted, the Shots are safe and it starts again.

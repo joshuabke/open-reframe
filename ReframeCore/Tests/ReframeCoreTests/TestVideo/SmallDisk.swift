@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// A disk of its own, so that it can be full.
+/// A disk of its own. Nothing can be cloned onto it, and it is soon full.
 func withSmallDisk(megabytes: Int, _ body: (URL) async throws -> Void) async throws {
     try await withTemporaryFolder { folder in
         let (image, disk) = (folder.appendingPathComponent("disk.dmg"), folder.appendingPathComponent("disk"))

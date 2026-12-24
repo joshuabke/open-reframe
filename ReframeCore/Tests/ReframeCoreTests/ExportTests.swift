@@ -244,6 +244,7 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
         var video: TestVideo
         var isAAC = false
         var channels = 1
+        var layout: AudioChannelLayoutTag?
         var soundStart = 0.0
         var first = 0
         var handling: Export.SoundHandling { isAAC ? .copied : .encoded }
@@ -265,6 +266,8 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
         Sync(name: "late AAC", video: .constant((25, 1), timescale: 600, count: 200), isAAC: true, soundStart: 1.234),
         Sync(name: "starts inside a picture", video: cut(.constant((24000, 1001), timescale: 24000, count: 200), 10 * 1001 + 700 ..< 190 * 1001 + 300), first: 20),
         Sync(name: "AAC, starts inside a picture", video: cut(.constant((24000, 1001), timescale: 24000, count: 200), 10 * 1001 + 700 ..< 190 * 1001 + 300), isAAC: true, channels: 2, first: 20),
+        Sync(name: "late sound without a name, Range", video: .constant((25, 1), timescale: 600, count: 200), layout: kAudioChannelLayoutTag_DiscreteInOrder | 1, soundStart: 1.234, first: 11),
+        Sync(name: "sound without a name, starts inside a picture", video: cut(.constant((24000, 1001), timescale: 24000, count: 200), 10 * 1001 + 700 ..< 190 * 1001 + 300), channels: 4, layout: kAudioChannelLayoutTag_DiscreteInOrder | 4, first: 20),
         Sync(name: "variable", video: uneven(300), first: 9),
         Sync(name: "variable, AAC", video: uneven(300), isAAC: true, channels: 2, first: 9),
         Sync(name: "long, AAC", video: .constant((60000, 1001), timescale: 60000, count: 2400), isAAC: true, channels: 2, first: 601),
@@ -278,7 +281,7 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
             let clicks = marked.map(start).sorted()
             var recipe = TestFilm(video: video)
             (recipe.width, recipe.height) = (160, 90)
-            recipe.sounds = [.init(start: sync.soundStart, end: start(count), channels: sync.channels, isAAC: sync.isAAC) { time, _ in
+            recipe.sounds = [.init(start: sync.soundStart, end: start(count), channels: sync.channels, isAAC: sync.isAAC, layout: sync.layout) { time, _ in
                 guard let click = clicks.last(where: { $0 <= time + 1e-6 }), time - click < 0.01 else { return 0 }
                 return 0.9 * cos((time - click) * 1000 * 2 * .pi)
             }]
@@ -366,6 +369,46 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
         }
     }
 
+    /// What a track holds and where it is heard. The name is that of the film.
+    struct Nameless: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        /// Number of channels and what they are.
+        var tracks: [(channels: Int, layout: AudioChannelLayoutTag?)]
+        /// The channels of all tracks, one after the other, that are heard on each side.
+        var left: [Int], right: [Int]
+    }
+
+    /// Nothing falls silent or to one side because a recorder did not name a channel.
+    @Test(arguments: [
+        Nameless(testDescription: "one", tracks: [(1, kAudioChannelLayoutTag_DiscreteInOrder | 1)], left: [0], right: [0]),
+        Nameless(testDescription: "one of an unknown kind", tracks: [(1, kAudioChannelLayoutTag_Unknown | 1)], left: [0], right: [0]),
+        Nameless(testDescription: "one each in two tracks", tracks: [(1, kAudioChannelLayoutTag_DiscreteInOrder | 1), (1, kAudioChannelLayoutTag_DiscreteInOrder | 1)], left: [0, 1], right: [0, 1]),
+        Nameless(testDescription: "one next to stereo", tracks: [(2, nil), (1, kAudioChannelLayoutTag_DiscreteInOrder | 1)], left: [0, 2], right: [1, 2]),
+        Nameless(testDescription: "one next to mono", tracks: [(1, nil), (1, kAudioChannelLayoutTag_DiscreteInOrder | 1)], left: [0, 1], right: [0, 1]),
+        Nameless(testDescription: "two", tracks: [(2, kAudioChannelLayoutTag_DiscreteInOrder | 2)], left: [0], right: [1]),
+        Nameless(testDescription: "four next to stereo", tracks: [(2, nil), (4, kAudioChannelLayoutTag_DiscreteInOrder | 4)], left: [0, 2], right: [1, 3]),
+        Nameless(testDescription: "four next to one", tracks: [(1, kAudioChannelLayoutTag_DiscreteInOrder | 1), (4, kAudioChannelLayoutTag_DiscreteInOrder | 4)], left: [0, 1], right: [0, 2]),
+        Nameless(testDescription: "one next to 5.1", tracks: [(6, kAudioChannelLayoutTag_MPEG_5_1_A), (1, kAudioChannelLayoutTag_DiscreteInOrder | 1)], left: [0, 2, 4, 6], right: [1, 2, 5, 6]),
+    ]) func channelsWithoutANameAreHeard(_ film: Nameless) async throws {
+        let frequencies = [440.0, 1000, 2000, 3000, 4000, 5000, 6000]
+        var sounds: [TestFilm.Sound] = [], count = 0
+        for track in film.tracks {
+            let first = count
+            sounds.append(.init(end: 2.4, channels: track.channels, layout: track.layout) { time, channel in 0.12 * sin(time * frequencies[first + channel] * 2 * .pi) })
+            count += track.channels
+        }
+        try await export(sounds) { handling, url in
+            #expect(handling == .encoded)
+            let heard = try await Heard(url), found = heard.channels.indices.map { side in frequencies.map { heard.strength(of: $0, in: side) } }
+            print("\(film.testDescription): \(found.map { $0.map { ($0 * 100).rounded() / 100 } })")
+            // One channel is played on both sides.
+            try #require(found.count == (count == 1 ? 1 : 2))
+            for (side, expected) in zip([found.first!, found.last!], [film.left, film.right]) {
+                #expect(frequencies.indices.allSatisfy { expected.contains($0) ? (0.05 ... 0.15).contains(side[$0]) : side[$0] < 0.01 }, "\(found)")
+            }
+        }
+    }
+
     @Test func aCopyIsTheSameSound() async throws {
         try await export([.init(end: 2.4, isAAC: true, value: tone(440))]) { handling, film in
             #expect(handling == .copied)
@@ -430,6 +473,29 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
     }
 
     // MARK: Interruptions
+
+    /// However the path is written, the Source is not replaced, and it is not taken for a draft either.
+    @Test func theSourceIsNeverOverwritten() async throws {
+        try await withTemporaryFolder { folder in
+            let files = FileManager.default, original = folder.appendingPathComponent("film.draft.mp4")
+            try await TestFilm(video: .constant((25, 1), timescale: 600, count: 10)).write(to: original) { _, picture in picture.fill(100, 128, 128) }
+            let before = try Data(contentsOf: original)
+            try files.createSymbolicLink(at: folder.appendingPathComponent("link.mp4"), withDestinationURL: original)
+            try files.createSymbolicLink(at: folder.appendingPathComponent("folder"), withDestinationURL: folder)
+            try files.linkItem(at: original, to: folder.appendingPathComponent("hard.mp4"))
+            let names = try files.contentsOfDirectory(atPath: folder.path).sorted()
+            let export = try Export(await Source(url: original), shots: [.init(frames: 0 ..< 10, framing: still)], targetRatio: 1, size: .maximum)
+            var paths = ["film.draft.mp4", "film.mp4", "link.mp4", "hard.mp4", "folder/film.draft.mp4", "folder/../folder/film.draft.mp4"]
+            // Only if the disk does not tell them apart.
+            if files.fileExists(atPath: folder.appendingPathComponent("FILM.DRAFT.MP4").path) { paths.append("FILM.DRAFT.MP4") }
+            for path in paths {
+                await #expect("\(path)") { try await export.run(to: folder.appendingPathComponent(path)) } throws: {
+                    if case ExportError.overwritesSource = $0 { true } else { false }
+                }
+                #expect(try Data(contentsOf: original) == before && files.contentsOfDirectory(atPath: folder.path).sorted() == names, "\(path)")
+            }
+        }
+    }
 
     @Test(arguments: [1, 60, 100]) func cancellingLeavesNothing(_ frame: Int) async throws {
         var video = TestVideo.constant((25, 1), timescale: 600, count: 100)

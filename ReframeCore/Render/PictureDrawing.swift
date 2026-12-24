@@ -3,6 +3,7 @@
 import CoreVideo
 import Foundation
 import Metal
+import Synchronization
 
 enum DrawingError: Error {
     case noMetal
@@ -39,21 +40,29 @@ final class PictureDrawing {
         becomesRec709 = facts.colorTags.isHDR && target.depth == 8
         tags = becomesRec709 ? .rec709 : facts.colorTags
 
-        kernels = try Kernels.shared.get()
+        kernels = try Kernels.shared()
         var cache: CVMetalTextureCache?
         CVMetalTextureCacheCreate(nil, nil, kernels.device, nil, &cache)
         guard let queue = kernels.device.makeCommandQueue(), let cache else { throw DrawingError.noMetal }
         (self.queue, self.cache) = (queue, cache)
     }
 
-    /// Compiled once. Metal allows these to be used from everywhere.
+    /// Compiled once, but tried again if it fails. Metal allows these to be used from everywhere.
     private struct Kernels: @unchecked Sendable {
         let device: any MTLDevice
         let across: any MTLComputePipelineState
         let finishPlane: any MTLComputePipelineState
         let finishRec709: any MTLComputePipelineState
 
-        static let shared = Result { try Kernels() }
+        private static let compiled = Mutex<Kernels?>(nil)
+
+        static func shared() throws -> Kernels {
+            try compiled.withLock { kept in
+                let kernels = try kept ?? Kernels()
+                kept = kernels
+                return kernels
+            }
+        }
 
         private init() throws {
             guard let device = MTLCreateSystemDefaultDevice() else { throw DrawingError.noMetal }
