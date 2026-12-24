@@ -350,8 +350,8 @@ func openGroups(_ source: Source) async throws -> Int {
         }
     }
 
-    /// Nine pictures apart stand those that need only each other. The eight between them need these two, and the one in
-    /// the middle of the eight. No encoder of a Mac makes groups like that, so the file comes from ffmpeg:
+    /// Every ninth picture needs only the ones nine before it. It is stored before the eight between them, and those need
+    /// both and the one in their middle. No encoder of a Mac makes groups like that, so the file comes from ffmpeg:
     ///
     ///     ffmpeg -f lavfi -i "color=c=gray:s=320x180:r=25:d=6,format=yuv420p,geq=lum='if(gte(Y,150),if(eq(mod(floor(N/
     ///     pow(2,floor(X*18/320))),2),lt(Y,165)),235,16),60+mod(X+2*N,120))':cb=128:cr=128" -c:v libx264 -crf 26 -bf 8
@@ -368,12 +368,11 @@ func openGroups(_ source: Source) async throws -> Int {
                 let frames = try await framesOfDamaged(source)
                 #expect(frames.count == 150)
                 let replaced = frames.indices.filter { frames[$0].isReplaced }
-                print("long group, \(picture) damaged: \(replaced) replaced")
                 #expect(replaced.contains(picture))
-                // The next one that needs none of the eight is good again.
+                // The ninth sometimes comes although nothing after it does, so it does not count. At the keyframe all is well.
                 let group = picture / 9 * 9
-                #expect(replaced.allSatisfy { (group + 1 ..< group + 9).contains($0) })
-                for start in group ... group + 11 {
+                #expect(replaced.allSatisfy { (group + 1 ..< 75).contains($0) }, "\(replaced)")
+                for start in Array(group ... group + 11) + [73, 74, 75] {
                     #expect(try await framesOfDamaged(source, start ..< start + 2).map(\.shown) == frames[start ..< start + 2].map(\.shown), "\(picture) from \(start)")
                 }
             }

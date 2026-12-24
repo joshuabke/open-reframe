@@ -48,8 +48,10 @@ struct SmallPicture: Equatable, Sendable {
         return (Double(difference(brightness, other.brightness)) + Double(difference(color, other.color)) / 2) / Double(brightness.count)
     }
 
-    /// Video black is 16. Grain and the last trace of a fade are let through, writing is not.
-    var isBlack: Bool { brightness.allSatisfy { $0 <= 30 } }
+    /// Video black is 16, but films have a lighter one, and grain and the last trace of a fade are let through. Writing is
+    /// not.
+    private static let black: UInt8 = 40
+    var isBlack: Bool { brightness.allSatisfy { $0 <= Self.black } }
 
     /// Almost white: a quarter of the picture is as bright as it gets, and next to nothing is darker than in the other.
     func isWashedOut(from other: SmallPicture) -> Bool {
@@ -67,8 +69,7 @@ struct SmallPicture: Equatable, Sendable {
     /// The cells without the black bars that both pictures have. All of them if only a small part would be left: that is
     /// writing on black, not a picture with bars.
     func area(with other: SmallPicture) -> (rows: Range<Int>, columns: Range<Int>) {
-        // Bars are not always quite black.
-        let isDark = zip(brightness, other.brightness).map { max($0, $1) <= 40 }
+        let isDark = zip(brightness, other.brightness).map { max($0, $1) <= Self.black }
         let (rows, columns) = (0 ..< height, 0 ..< width)
         let isUsedRow = { (row: Int) in !columns.allSatisfy { isDark[row * width + $0] } }
         let isUsedColumn = { (column: Int) in !rows.allSatisfy { isDark[$0 * width + column] } }
