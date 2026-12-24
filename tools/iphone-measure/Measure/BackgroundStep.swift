@@ -1,4 +1,4 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import BackgroundTasks
 import MeasureKit
@@ -103,7 +103,7 @@ private final class ContinuedTask: BackgroundTime {
         }) else { throw MeasureError("Name der Aufgabe nicht erlaubt") }
 
         let request = BGContinuedProcessingTaskRequest(
-            identifier: name, title: "Shotwise misst", subtitle: "Nach drei Minuten wieder öffnen")
+            identifier: name, title: "Open Reframe misst", subtitle: "Nach drei Minuten wieder öffnen")
         request.strategy = .fail
         if gpu { request.requiredResources = .gpu }
         try BGTaskScheduler.shared.submit(request)

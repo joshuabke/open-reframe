@@ -1,0 +1,18 @@
+# Mockups: the iPhone app
+
+State of 2026-12-24, second round, copied from the design canvas. Open the HTML files in a browser at 390x844, `kleines-iphone` at 375x667; `prototyp.html` can be used. The texts are the ones for the app. Where a mockup and a decision in an issue differ, the decision counts.
+
+![Start, overview, editor, all Shots at once, Movement and the finished export](screenshots/overview.jpg)
+
+| Issue | Screens |
+| --- | --- |
+| [#3](https://github.com/joshuabke/open-reframe/issues/3) Library and import | `start`, `start-wieder`, `laden`, `fehler` (pick a part of a long video), `upload` (search for Cuts), `format-fehler` |
+| [#4](https://github.com/joshuabke/open-reframe/issues/4) Editor and export | `uebersicht`, `editor-b` (Finished View, the default), `editor-a` (Whole View), `alle-verschieben` (all Shots at once), `modus-manuell`, `zoom-finger`, `ansicht-fertig`, `quelle-hochkant`, `quelle-opengate`, `hinweis-pixel`, `kleines-iphone`, `blatt-mehr`, `blatt-teilen` (split and join, opened by the scissors), `export`, `export-laeuft`, `export-unterbrochen`, `fertig` |
+| [#5](https://github.com/joshuabke/open-reframe/issues/5) Autoframe | `uebersicht-autoframe`, `hinweis-unsicher`, `blatt-aehnliche` |
+| [#6](https://github.com/joshuabke/open-reframe/issues/6) Movement | `modus-schwenk` (both boxes can be dragged), `modus-schwenk-rand`, `modus-zoom` (one end selected) |
+
+Until #5 and #6 are built, their parts are left out: no "Autoframe" and "Bewegung" in the overview and in the row of Modes, no "?" marks, no entries for similar Shots or a new suggestion, and no mention of Autoframe on the start screen.
+
+The zoom slider is not part of the app. The variable `--zoom-display` still shows it for comparison.
+
+Pictures: *Tears of Steel*, (CC) Blender Foundation, [mango.blender.org](https://mango.blender.org), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), cropped. Font: Instrument Sans, [OFL 1.1](fonts/OFL.txt).

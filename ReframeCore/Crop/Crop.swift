@@ -1,4 +1,4 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 /// A stored Crop. The centre is a share of the displayed picture, 0 to 1. `s` is the share of the largest Crop that fits.
 /// In a Movement `s` may be above 1, at one end or both: an end that was sized by itself while the Zoom Factor is above 1.

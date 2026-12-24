@@ -1,9 +1,9 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
 import Testing
 import VideoToolbox
-@testable import ShotwiseCore
+@testable import ReframeCore
 
 extension FrameSourceTests {
     @Suite(.serialized) struct Facts {

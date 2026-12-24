@@ -1,8 +1,8 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import CoreVideo
 import Testing
-@testable import ShotwiseCore
+@testable import ReframeCore
 
 /// The later tests are only as good as the videos they read.
 struct TestVideoTests {

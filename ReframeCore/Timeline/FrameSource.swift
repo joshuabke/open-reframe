@@ -1,4 +1,4 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
 
@@ -92,7 +92,7 @@ actor PictureReader {
         let pixelBuffer: CVPixelBuffer
     }
 
-    private let queue = DispatchSerialQueue(label: "shotwise.decoder", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    private let queue = DispatchSerialQueue(label: "reframe.decoder", qos: .userInitiated, autoreleaseFrequency: .workItem)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     private let asset: AVURLAsset

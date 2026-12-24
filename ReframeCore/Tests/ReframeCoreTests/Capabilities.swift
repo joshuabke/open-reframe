@@ -1,11 +1,11 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
 import Metal
 import Testing
 import Vision
 import VideoToolbox
-@testable import ShotwiseCore
+@testable import ReframeCore
 
 /// What this machine can do. The Macs that run the CI are virtual, so tests ask first and are skipped by name.
 enum Capability: String, CaseIterable, Sendable {
@@ -65,11 +65,11 @@ extension Trait where Self == ConditionTrait {
     }
 }
 
-/// SHOTWISE_NEEDS names what has to work here, so that a broken build cannot hide behind skipped tests.
+/// REFRAME_NEEDS names what has to work here, so that a broken build cannot hide behind skipped tests.
 @Test func machineCanDoWhatIsExpected() async {
     var there: Set<String> = []
     for capability in Capability.allCases where await capability.isThere { there.insert(capability.rawValue) }
     print("works here: \(there.sorted()), does not: \(Capability.allCases.map(\.rawValue).filter { !there.contains($0) })")
-    let needed = (ProcessInfo.processInfo.environment["SHOTWISE_NEEDS"] ?? "h264").split(separator: ",").map(String.init)
+    let needed = (ProcessInfo.processInfo.environment["REFRAME_NEEDS"] ?? "h264").split(separator: ",").map(String.init)
     #expect(there.isSuperset(of: needed))
 }

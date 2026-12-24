@@ -1,8 +1,8 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import CoreMedia
 import Testing
-@testable import ShotwiseCore
+@testable import ReframeCore
 
 struct RateTests {
     static let rates: [(Int64, Int64)] = FrameRate.standard.map { (Int64($0.numerator), Int64($0.denominator)) } + [(15, 1), (12, 1), (2997, 100)]
@@ -106,6 +106,6 @@ func whole(_ end: Int64, _ timescale: Int32) -> CMTimeMapping {
 extension Timeline {
     /// - Parameter ticks: start of every picture and the end of the last one.
     init(ticks: [Int64], timescale: Int32) throws {
-        try self.init(index: FrameIndex(timescale: timescale, pictures: ShotwiseCoreTests.pictures(ticks), segments: [whole(ticks.last!, timescale)]))
+        try self.init(index: FrameIndex(timescale: timescale, pictures: ReframeCoreTests.pictures(ticks), segments: [whole(ticks.last!, timescale)]))
     }
 }

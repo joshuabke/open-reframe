@@ -1,4 +1,4 @@
-# Shotwise: agent handover
+# Open Reframe: agent handover
 
 Native iPhone app (SwiftUI, App Store) that reframes a finished video shot by shot. Everything happens on the phone.
 
@@ -13,7 +13,7 @@ Native iPhone app (SwiftUI, App Store) that reframes a finished video shot by sh
 - Frames are the anchor. Code that stores or compares Cuts in seconds is wrong.
 - One `FrameSource` turns the Source into Timeline frames, for Proxy, analysis and export. Never write a second one.
 - One Crop function and one drawing routine serve preview and export. Never write a second one.
-- No SwiftUI in `ShotwiseCore`, no pixel work in the app target, nothing heavy on the main actor.
+- No SwiftUI in `ReframeCore`, no pixel work in the app target, nothing heavy on the main actor.
 - No arrays of pictures. Frames go through a queue of a few pixel buffers.
 - Automation never overwrites what the user changed by hand.
 - A Project that cannot be read is never overwritten.
@@ -25,14 +25,14 @@ Native iPhone app (SwiftUI, App Store) that reframes a finished video shot by sh
 
 - Swift builds only on a Mac. Who edits on another machine copies the worktree to a build folder on the Mac, builds there and never edits there.
 - The Mac is somebody's work machine: one build at a time under the lock your brief names, only the tests of what you changed, own `-derivedDataPath`, deleted at the end. Reuse an existing simulator that nobody else is using; never create, erase or delete one for a run, each new one downloads gigabytes.
-- Tests of `ShotwiseCore` run on macOS, without a simulator. The whole suite runs in CI on GitHub's Mac runners.
+- Tests of `ReframeCore` run on macOS, without a simulator. The whole suite runs in CI on GitHub's Mac runners.
 - Decoding, encoding, speed and memory count only when measured on a real iPhone. The simulator says nothing about them.
 
 ## Working agreements
 
 - Code, comments, issues and commits in English. The interface is German.
 - One short branch off `main` per change, in a worktree. PRs are squash-merged: the title becomes the commit on `main` (Conventional Commits, checked by `.github/workflows/pr-title.yml`).
-- Every Swift and Metal file starts with `// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md`. `LICENSE` stays word for word.
+- Every Swift and Metal file starts with `// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md`. `LICENSE` stays word for word.
 - No attribution lines of any kind in commits, PRs, issues or files.
 
 ## Maintaining this file

@@ -1,12 +1,12 @@
-# Shotwise
+# Open Reframe
 
 Reframe a finished video for another aspect ratio, shot by shot, on your iPhone.
 
-Shotwise is a native iPhone app. It finds every camera cut and starts with the crop in the centre of each shot. You move it with one finger where it does not fit, or let Autoframe set it. Between two shots the crop always jumps, it never slides. Movement inside a shot happens only if you switch it on.
+Open Reframe is a native iPhone app. It finds every camera cut and starts with the crop in the centre of each shot. You move it with one finger where it does not fit, or let Autoframe set it. Between two shots the crop always jumps, it never slides. Movement inside a shot happens only if you switch it on.
 
 Everything runs on the phone. There is no account, no server and no upload.
 
-> **Status:** early development, nothing to install yet. The plan is in [docs/architecture.md](docs/architecture.md), the work in the [issues](https://github.com/joshuabke/shotwise/issues).
+> **Status:** early development, nothing to install yet. The plan is in [docs/architecture.md](docs/architecture.md), the work in the [issues](https://github.com/joshuabke/open-reframe/issues).
 
 ## What it will do
 
@@ -18,22 +18,22 @@ Everything runs on the phone. There is no account, no server and no upload.
 - Remember your videos and crops, so you can go on later
 - Ask which part you need before it starts on a long video
 
-The screens are drawn in [docs/mockups](docs/mockups/shotwise-app/notes.md).
+The screens are drawn in [docs/mockups](docs/mockups/iphone-app/notes.md).
 
 It needs iOS 18 or later. The interface is in German for now.
 
 ## Development
 
-The logic is in the Swift package `ShotwiseCore`, which also builds for macOS 15 or later:
+The logic is in the Swift package `ReframeCore`, which also builds for macOS 15 or later:
 
 ```sh
-cd ShotwiseCore
+cd ReframeCore
 swift test                                  # generates its own test videos
-swift run shotwise-tool info <video>        # facts, frame rate and number of frames as JSON
+swift run reframe-tool info <video>        # facts, frame rate and number of frames as JSON
 ```
 
 ## License
 
-[AGPL-3.0](LICENSE), with an [additional permission for app stores](APP-STORE-PERMISSION.md): you may change and pass on Shotwise, in app stores too, as long as you publish the source code of your version under the same terms. [Contributions](CONTRIBUTING.md) are accepted under the same terms.
+[AGPL-3.0](LICENSE), with an [additional permission for app stores](APP-STORE-PERMISSION.md): you may change and pass on Open Reframe, in app stores too, as long as you publish the source code of your version under the same terms. [Contributions](CONTRIBUTING.md) are accepted under the same terms.
 
 Copyright © 2026 Joshua Böke and contributors

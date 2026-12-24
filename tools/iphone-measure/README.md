@@ -1,7 +1,7 @@
 # What can an iPhone do?
 
 A small app that answers the questions in [To be measured first](../../docs/architecture.md). It is a tool, not part of
-Shotwise, and has its own bundle ID.
+Open Reframe, and has its own bundle ID.
 
 ## On an iPhone
 

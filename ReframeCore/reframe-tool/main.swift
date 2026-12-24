@@ -1,7 +1,7 @@
-// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import Foundation
-import ShotwiseCore
+import ReframeCore
 
 struct Info: Encodable {
     struct Time: Encodable {
@@ -22,7 +22,7 @@ func fail(_ message: String, code: Int32) -> Never {
 
 let arguments = CommandLine.arguments.dropFirst()
 guard arguments.count == 2, arguments.first == "info", let path = arguments.last else {
-    fail("usage: shotwise-tool info <video>", code: 64)
+    fail("usage: reframe-tool info <video>", code: 64)
 }
 do {
     let source = try await Source(url: URL(fileURLWithPath: path))
