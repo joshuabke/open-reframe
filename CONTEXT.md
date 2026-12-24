@@ -16,9 +16,9 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Key Crop | Start, Ende | A stored Crop: centre `cx`, `cy`, 0 to 1, and size `s`. `s` is the share of the largest Crop that fits. In a Movement it can be above 1 at each end, see the formula. |
 | Path | | Start and end Key Crop plus the easing curve. A still Shot has equal ends. `CropPath` in code, because SwiftUI has a `Path`. |
 | Zoom Factor | Zoom | One number per Mode of a Shot that scales the Path without changing what is stored. |
-| Framing | | Path and Zoom Factor of one Mode of a Shot. What fingers and slider change. |
-| Mode | Bildmodus | Autoframe, Manual (Manuell) or Movement (Bewegung). Each Mode keeps its own Path. |
+| Framing | | Path and Zoom Factor of one Mode of a Shot. What the fingers change. |
+| Mode | Bildmodus | Manual (Manuell), Autoframe or Movement (Bewegung). Each Mode keeps its own Path. A new Shot starts in Manual. |
 | Movement | Bewegung | The Mode with two different Key Crops. Moving and zooming are one thing, not two Modes. |
-| Confidence | bitte prüfen | How sure a suggestion is, 0 to 1. Low means a still Crop and a mark. |
+| Confidence | ? | How sure a suggestion is, 0 to 1. Low means a still Crop and a mark. |
 | Finished View | Fertiges Bild | The editor's default: only the Crop, as large as possible, on black. |
 | Whole View | Ganzes Bild | The whole Source picture with the frame on it, dimmed outside. |
