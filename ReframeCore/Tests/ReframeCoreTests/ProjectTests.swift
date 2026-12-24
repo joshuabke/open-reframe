@@ -142,7 +142,8 @@ struct ProjectTests {
         project.targetRatio = TargetRatio(4, 5)!
         project.shots = project.shots.split(at: 150).split(at: 10).dragged(4, x: 0.1, y: 0, with: formula).likePrevious(4)
         let again = try object(project.json())
-        #expect(again["version"] as? Int == 7 && again["look"] as? NSDictionary == (try object(newer))["look"] as? NSDictionary)
+        let before = try object(newer)
+        #expect(again["version"] as? Int == 7 && again["look"] as? NSDictionary == before["look"] as? NSDictionary)
         let shots = try #require(again["shots"] as? [NSDictionary])
         #expect(shots.map { $0["title"] as? String } == [nil, nil, "Chorus", "Chorus", nil])
         #expect(shots.map { $0.value(forKeyPath: "framings.movement.path.easing") as? String } == [nil, nil, "bounce", "bounce", "bounce"])

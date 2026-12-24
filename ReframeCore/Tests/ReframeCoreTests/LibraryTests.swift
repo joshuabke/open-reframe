@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import ReframeCore
 
-private let files = FileManager.default
+private var files: FileManager { .default }
 
 extension URL {
     fileprivate var items: [String] { get throws { try files.contentsOfDirectory(atPath: path(percentEncoded: false)).sorted() } }
