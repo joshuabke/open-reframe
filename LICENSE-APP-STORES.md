@@ -1,6 +1,6 @@
 # Additional permission for app stores
 
-Shotwise is licensed under the [GNU Affero General Public License, version 3](LICENSE). The copyright holders add the following permission under section 7 of that license.
+Shotwise is licensed under the [GNU Affero General Public License, version 3](LICENSE). The copyright holders add the following permission under section 7 of that license. It applies to every file in this repository that does not name another license.
 
 > You may convey the Program, or a work based on it, in object code form through an app store or a similar distribution service, such as Apple's App Store or TestFlight, even if the terms or the technical measures of that service put restrictions on the recipients that sections 6 and 10 of the license would not allow.
 >
