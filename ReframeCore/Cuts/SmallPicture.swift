@@ -48,15 +48,42 @@ struct SmallPicture: Equatable, Sendable {
         return (Double(difference(brightness, other.brightness)) + Double(difference(color, other.color)) / 2) / Double(brightness.count)
     }
 
-    var meanBrightness: Double { Double(brightness.reduce(0) { $0 + Int($1) }) / Double(brightness.count) }
-
     /// Video black is 16. Grain and the last trace of a fade are let through, writing is not.
     var isBlack: Bool { brightness.allSatisfy { $0 <= 30 } }
+
+    /// Almost white: a quarter of the picture is as bright as it gets, and next to nothing is darker than in the other.
+    func isWashedOut(from other: SmallPicture) -> Bool {
+        let (rows, columns) = area(with: other)
+        var (white, darker) = (0, 0)
+        for row in rows {
+            for cell in row * width + columns.lowerBound ..< row * width + columns.upperBound {
+                if brightness[cell] >= 200 { white += 1 } else if Int(brightness[cell]) < Int(other.brightness[cell]) - 10 { darker += 1 }
+            }
+        }
+        let cells = rows.count * columns.count
+        return 4 * white >= cells && 10 * darker <= cells
+    }
+
+    /// The cells without the black bars that both pictures have. All of them if only a small part would be left: that is
+    /// writing on black, not a picture with bars.
+    func area(with other: SmallPicture) -> (rows: Range<Int>, columns: Range<Int>) {
+        // Bars are not always quite black.
+        let isDark = zip(brightness, other.brightness).map { max($0, $1) <= 40 }
+        let (rows, columns) = (0 ..< height, 0 ..< width)
+        let isUsedRow = { (row: Int) in !columns.allSatisfy { isDark[row * width + $0] } }
+        let isUsedColumn = { (column: Int) in !rows.allSatisfy { isDark[$0 * width + column] } }
+        guard let top = rows.first(where: isUsedRow), let bottom = rows.last(where: isUsedRow),
+              let left = columns.first(where: isUsedColumn), let right = columns.last(where: isUsedColumn),
+              5 * (bottom - top + 1) >= height, 5 * (right - left + 1) >= width else { return (rows, columns) }
+        return (top ..< bottom + 1, left ..< right + 1)
+    }
 
     /// How much of the edges of two pictures lies in the same place, 1 for all of it and 0 for none. Neither light nor
     /// a movement of a few cells changes it much, a Cut always does.
     func likeness(to other: SmallPicture) -> Double {
-        let (a, b) = (edges, other.edges)
+        // The edges of black bars lie in the same place in every Shot.
+        let area = area(with: other)
+        let (a, b) = (edges(in: area), other.edges(in: area))
         let reach = width > height ? (x: 4, y: 2) : (x: 2, y: 4)
         var best = -1.0
         for dy in -reach.y ... reach.y {
@@ -85,22 +112,25 @@ struct SmallPicture: Equatable, Sendable {
         return best
     }
 
-    /// Strength of all edges together.
-    var detail: Double {
-        let edges = edges
-        return Double(vDSP.sumOfSquares(edges.across)) + Double(vDSP.sumOfSquares(edges.down))
-    }
-
-    /// Difference in brightness between the two neighbours of each cell. The rim stays 0.
-    private var edges: (across: [Float], down: [Float]) {
+    /// Difference in brightness between the two neighbours of each cell. The rim stays 0, and where the area ends inside
+    /// the picture two cells more: the first may be half a bar, and the second has it as its neighbour.
+    private func edges(in area: (rows: Range<Int>, columns: Range<Int>)) -> (across: [Float], down: [Float]) {
+        let inner = { (used: Range<Int>, all: Int) in (used.lowerBound == 0 ? 0 : used.lowerBound + 2) ..< (used.upperBound == all ? all : used.upperBound - 2) }
+        let (rows, columns) = (inner(area.rows, height), inner(area.columns, width))
         let values = vDSP.integerToFloatingPoint(brightness, floatingPointType: Float.self)
         var (across, down) = ([Float](repeating: 0, count: values.count), [Float](repeating: 0, count: values.count))
         values.withUnsafeBufferPointer { values in
-            for row in 0 ..< height {
-                let cell = values.baseAddress! + row * width
-                across.withUnsafeMutableBufferPointer { vDSP_vsub(cell, 1, cell + 2, 1, $0.baseAddress! + row * width + 1, 1, vDSP_Length(width - 2)) }
+            let between = columns.clamped(to: 1 ..< width - 1)
+            for row in rows {
+                let start = row * width
+                let cell = values.baseAddress! + start
+                across.withUnsafeMutableBufferPointer {
+                    vDSP_vsub(cell + between.lowerBound - 1, 1, cell + between.lowerBound + 1, 1, $0.baseAddress! + start + between.lowerBound, 1, vDSP_Length(between.count))
+                }
                 guard row > 0, row < height - 1 else { continue }
-                down.withUnsafeMutableBufferPointer { vDSP_vsub(cell - width, 1, cell + width, 1, $0.baseAddress! + row * width, 1, vDSP_Length(width)) }
+                down.withUnsafeMutableBufferPointer {
+                    vDSP_vsub(cell + columns.lowerBound - width, 1, cell + columns.lowerBound + width, 1, $0.baseAddress! + start + columns.lowerBound, 1, vDSP_Length(columns.count))
+                }
             }
         }
         return (across, down)

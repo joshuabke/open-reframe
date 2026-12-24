@@ -1,11 +1,12 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import Foundation
+import Synchronization
 
 /// What a pass was asked for. Pieces made for something else are not continued.
 struct ProxyPlan: Codable, Equatable, Sendable {
     /// Version of the method. It goes up with every change that gives other pictures or other Cuts.
-    static let version = 1
+    static let version = 2
 
     var version = Self.version
     var sourceBytes: Int
@@ -30,15 +31,19 @@ struct PieceState: Codable, Equatable, Sendable {
     var next: Int { search.next }
 }
 
-/// The films and states of a Proxy in one folder: `0000.mov`, `0000.json` and so on.
+/// The films and states of a Proxy in one folder, as one pass sees them: `0000.mov`, `0000.json` and so on.
 struct ProxyFolder: Sendable {
     static let pieceLength = 300
 
     let url: URL
+    /// In the name of the drafts, so that nobody takes the draft of another pass for his own.
+    private let pass = UUID().uuidString
+
+    init(url: URL) { self.url = url }
 
     func film(_ index: Int) -> URL { url.appendingPathComponent(name(index) + ".mov") }
     /// A film that is still being written.
-    func draft(_ index: Int) -> URL { url.appendingPathComponent(name(index) + ".draft.mov") }
+    func draft(_ index: Int) -> URL { url.appendingPathComponent(name(index) + ".draft-\(pass).mov") }
     private func state(_ index: Int) -> URL { url.appendingPathComponent(name(index) + ".json") }
     private func name(_ index: Int) -> String { String(format: "%04d", index) }
 
@@ -55,13 +60,24 @@ struct ProxyFolder: Sendable {
         return (count, last)
     }
 
+    private static let busy = Mutex<Set<String>>([])
+
+    /// Creates the folder and runs a pass in it when no other pass of this app is at work there. One that was cancelled
+    /// still needs a moment to stop.
+    func alone<Result>(_ body: () async throws -> Result) async throws -> Result {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let path = try url.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath ?? url.path
+        while !Self.busy.withLock({ $0.insert(path).inserted }) { try await Task.sleep(for: .milliseconds(10)) }
+        defer { Self.busy.withLock { _ = $0.remove(path) } }
+        return try await body()
+    }
+
     /// Deletes what is left of an interrupted or older pass, from this piece on.
     func clear(from index: Int) throws {
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         for file in try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) {
             let parts = file.lastPathComponent.split(separator: ".", omittingEmptySubsequences: false)
             guard let number = Int(parts[0]), name(number) == parts[0], number >= index,
-                  [["mov"], ["json"], ["draft", "mov"]].contains(parts.dropFirst().map(String.init)) else { continue }
+                  parts.count == 2 && ["mov", "json"].contains(parts[1]) || parts.count == 3 && parts[1].hasPrefix("draft") && parts[2] == "mov" else { continue }
             try FileManager.default.removeItem(at: file)
         }
     }

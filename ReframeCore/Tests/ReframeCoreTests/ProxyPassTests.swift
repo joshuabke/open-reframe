@@ -206,6 +206,46 @@ extension FrameSourceTests {
             }
         }
 
+        @Test func aDamagedEndIsReplaced() async throws {
+            let video = TestVideo.constant((25, 1), timescale: 600, count: 310)
+            try await video.use { url in
+                try await damage(url, 304 ..< 310)
+                let source = try await Source(url: url)
+                let folder = url.deletingLastPathComponent()
+                let whole = try await ProxyPass(source, folder: folder.appendingPathComponent("whole")).run()
+                #expect(whole.replacedFrames >= 6)
+                let parts = folder.appendingPathComponent("parts")
+                let pass = try ProxyPass(source, folder: parts)
+                try await breakOff(pass, parts, after: 306)
+                let (result, start) = try await pass.runNoting()
+                #expect(start == 300)
+                #expect(try result.states() == whole.states())
+            }
+        }
+
+        /// The app starts a pass again while the cancelled one is still stopping, or twice by mistake.
+        @Test(arguments: [1, 150, 299, 300, 301, nil]) func twoPassesInOneFolder(_ cancelledAt: Int?) async throws {
+            try await video([200, 250, 200]).use { url in
+                let source = try await Source(url: url)
+                let folder = url.deletingLastPathComponent()
+                let whole = try await ProxyPass(source, folder: folder.appendingPathComponent("whole")).run()
+                let shared = folder.appendingPathComponent("shared")
+                let pass = try ProxyPass(source, folder: shared)
+
+                let (isThere, continuation) = AsyncStream<Void>.makeStream()
+                let first = Task { try await pass.run { if $0 == cancelledAt ?? 1 { continuation.finish() } } }
+                for await _ in isThere {}
+                if cancelledAt != nil { first.cancel() }
+                let second = try await pass.run()
+                #expect(second.cuts == whole.cuts)
+                #expect(try second.states() == whole.states())
+                if cancelledAt == nil { #expect(try await first.value == second) } else { _ = await first.result }
+                let names = (0 ..< 3).flatMap { ["000\($0).json", "000\($0).mov"] }
+                #expect(try FileManager.default.contentsOfDirectory(atPath: shared.path).sorted() == names)
+                #expect(try await second.numbers(FrameRate(25)).count == 650)
+            }
+        }
+
         @Test func aFullDiskKeepsWhatIsFinished() async throws {
             var video = video([200, 400, 300])
             for index in video.scenes.indices { video.scenes[index].disturbances = [.noise] }

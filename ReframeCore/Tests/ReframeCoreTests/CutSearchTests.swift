@@ -69,6 +69,36 @@ struct CutSearchTests {
         }
     }
 
+    /// The picture from before is back as well, but in between there was no flash.
+    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)]) func aShortShotIsNoFlash(_ rate: FrameRate) {
+        for look in 1 ..< 30 {
+            let around = pictures([Scene(length: 40, look: 100 * look)])
+            for length in 3 ... 6 {
+                let between = pictures([Scene(length: length, look: 100 * look + length)])
+                #expect(cuts(Array(around[..<20]) + between + around[20...], rate) == [20, 20 + length], "look \(look), \(length) frames")
+            }
+        }
+    }
+
+    /// Something passes close to the camera: half black, black, half black.
+    @Test func aBlackoutThatBeginsAtTheEdge() {
+        var pictures = pictures([Scene(length: 40, look: 1)])
+        for number in [20, 22] { pictures[number] = pictures[number].barred(rows: 18, columns: 0, onlyFirst: true) }
+        pictures[21] = pictures[21].barred(rows: 18, columns: 0)
+        #expect(cuts(pictures) == [])
+    }
+
+    /// Above and below as in a film, or at the sides, and not always quite black.
+    @Test(arguments: [(rows: 5, columns: 0), (rows: 8, columns: 0), (rows: 0, columns: 8), (rows: 0, columns: 18)], [UInt8(16), 34])
+    func blackBars(_ bars: (rows: Int, columns: Int), _ black: UInt8) {
+        for look in 1 ..< 30 {
+            let pictures = pictures((0 ..< 6).map { Scene(length: 12, look: 100 * look + $0) }).map { $0.barred(rows: bars.rows, columns: bars.columns, black) }
+            #expect(cuts(pictures) == [12, 24, 36, 48, 60], "look \(look)")
+        }
+        let flash = pictures([Scene(length: 60, look: 1, objects: .none, disturbances: [.flash(at: 20, lasting: 3)])])
+        #expect(cuts(flash.map { $0.barred(rows: bars.rows, columns: bars.columns, black) }) == [])
+    }
+
     @Test(arguments: rates) func softTransitionsAreNoHardCut(_ rate: FrameRate) {
         for over in [8, 12, 25] {
             #expect(cuts(pictures([Scene(length: 40, look: 1), Scene(length: 60, look: 2, disturbances: [.dissolve(over: over)])]), rate) == [])
@@ -158,6 +188,24 @@ extension SmallPicture {
     func pale(_ share: Double) -> SmallPicture {
         let less = { (cells: [UInt8]) in cells.map { UInt8((128 + (Double($0) - 128) * share).rounded()) } }
         return SmallPicture(width: width, height: height, brightness: less(brightness), color: less(color))
+    }
+
+    /// The same picture with black bars of so many cells. The next cell is half covered.
+    func barred(rows: Int, columns: Int, _ black: UInt8 = 16, onlyFirst: Bool = false) -> SmallPicture {
+        // Twice the covered part of a cell in one direction.
+        let covered = { (place: Int, bar: Int, all: Int) in
+            let place = onlyFirst ? place : min(place, all - 1 - place)
+            return bar == 0 || place > bar ? 0 : place == bar ? 1 : 2
+        }
+        var (brightness, color) = (brightness, color)
+        for cell in brightness.indices {
+            switch max(covered(cell / width, rows, height), covered(cell % width, columns, width)) {
+            case 1: brightness[cell] = brightness[cell] / 2 + black / 2
+            case 2: (brightness[cell], color[2 * cell], color[2 * cell + 1]) = (black, 128, 128)
+            default: break
+            }
+        }
+        return SmallPicture(width: width, height: height, brightness: brightness, color: color)
     }
 
     /// Rows become columns.
