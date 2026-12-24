@@ -118,7 +118,8 @@ A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, C
 - A video from Photos waits in a temporary folder until it is copied. Every start of the app deletes what an earlier one left there.
 - The video is copied into the Project. A reference would break as soon as the user deletes or moves the original. On the same volume the copy is a clone, which takes no extra space until the original is gone. So the copy is tried first; the free space is checked for what is written afterwards, at least 500 MB.
 - What iOS cannot decode is refused right after picking, with a message that says what helps. So is everything but H.264, HEVC and ProRes, even if iOS decodes it, as AV1 on newer iPhones: only for these three the depth of the pictures is known from the file. An alpha channel is ignored.
-- Up to 5 minutes the work starts by itself. For a longer Source the user picks the Range first and starts it. The first minute is selected to begin with. The Project is in the Library by then, so the app can be closed while a part is picked.
+- Only damage or an unknown format counts as undecodable. If iOS takes the decoder away while a video is opened, as in the background, that says nothing about the video: it is tried again when the app is back on screen, and what Photos has loaded is kept for that.
+- Up to 5 minutes the work starts by itself, but never in the background. For a longer Source the user picks the Range first and starts it. The first minute is selected to begin with. The Project is in the Library by then, so the app can be closed while a part is picked.
 - Cancelling before the video is in the Library leaves nothing behind. Cancelling the search for Cuts keeps the Project and its finished pieces: opened again, it goes on there.
 
 ## One pass over the Source: Proxy and Cuts
