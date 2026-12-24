@@ -22,6 +22,8 @@ public struct Source: Sendable {
     public let trackID: CMPersistentTrackID
     public let facts: SourceFacts
     public let timeline: Timeline
+    /// The picture that proved that this device can decode the video.
+    private(set) var goodPicture: Int?
 
     /// - Parameter rate: the rate stored with the Project. Without it the rate is chosen.
     public init(url: URL, rate: FrameRate? = nil) async throws {
@@ -31,6 +33,14 @@ public struct Source: Sendable {
         facts = try await SourceFacts(asset: asset, track: track)
         guard facts.isDecodable else { throw SourceError.notDecodable }
         timeline = try Timeline(index: try await FrameIndex(track: track), rate: rate)
+        // What the system says about the format is a guess. A picture is a proof.
+        var first = frames(0 ..< 1).makeAsyncIterator()
+        do {
+            _ = try await first.next()
+            goodPicture = first.picture
+        } catch let error where !(error is CancellationError) {
+            throw SourceError.notDecodable
+        }
     }
 
     /// The pictures of the Timeline from `range`, decoded one after the other.
