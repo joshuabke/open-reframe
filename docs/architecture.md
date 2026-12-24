@@ -39,7 +39,7 @@ docs/
 4. Every other frame *n* shows the last picture that starts before *n* + ½, counted in frames. The half absorbs the rounding. With a variable rate a picture may be shown twice or skipped. In a gap the picture before it stays, also where the edit list has a pause and the decoder hands out black.
 5. The Timeline ends where the last picture ends: its length is that time times the rate, rounded, and at least 1.
 6. Sound keeps its distance to the picture. It is moved by the same amount as time zero.
-7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it. 
+7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it.
    - A damaged picture does not stop it. The picture before stays, the count goes on, and the frame says that its picture was replaced. If the first pictures are damaged, the first good one stands in for them.
    - The decoder gives up at a damaged picture and has to be started again behind it. It takes the pictures in the order they are stored and gives up at a damaged one even if no other needs it. Some that are stored before it are shown after it: the next 16 are tried, more cannot be out of order, then the keyframes. All others up to the next keyframe are lost.
    - Which pictures come out of a damaged group is partly chance. A picture behind a gap therefore counts only if it is a keyframe or the next one comes too. So the same frames are replaced, whether the pass was interrupted or not.
