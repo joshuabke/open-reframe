@@ -86,7 +86,7 @@ public final class BackgroundLoad: Sendable {
         }
     }
 
-    /// Adds the time since the last tick to where the app is now. A long gap means it was suspended.
+    /// Adds the time since the last tick to where the app is now. A long gap means that it was suspended, or that nothing got a turn.
     private func tick(inBackground: Bool) -> Double {
         state.withLock {
             let now = ContinuousClock.now
@@ -170,7 +170,8 @@ public final class BackgroundLoad: Sendable {
                     + "\(number(state.backgroundSeconds, 0)) s im Hintergrund",
             ]
             if state.longestGap > 5 {
-                lines.append("Das System hat die App angehalten, längste Pause \(number(state.longestGap, 0)) s")
+                lines.append("Längste Pause ohne Lebenszeichen \(number(state.longestGap, 0)) s: "
+                    + "Die App war angehalten oder überlastet")
             }
             for part in Part.allCases {
                 let tally = state.tallies[part] ?? Tally()

@@ -1,0 +1,40 @@
+name: Measuring app
+
+# Only when the tool changes. No simulator: it says nothing about decoding and encoding.
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+    paths: ["tools/iphone-measure/**", ".github/workflows/measure.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: MeasureKit and app
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tools/iphone-measure
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test on macOS
+        run: swift test --package-path MeasureKit
+      - name: Build for iOS
+        run: >
+          xcodebuild build -quiet -project Measure.xcodeproj -scheme Measure -configuration Release
+          -destination generic/platform=iOS -derivedDataPath .build/ios CODE_SIGNING_ALLOWED=NO
+      - name: Entitlement can be left out
+        run: |
+          settings() { xcodebuild -project Measure.xcodeproj -target Measure -showBuildSettings | grep ' CODE_SIGN_ENTITLEMENTS = '; }
+          settings | grep -q 'Measure.entitlements'
+          echo 'CODE_SIGN_ENTITLEMENTS =' > Local.xcconfig
+          ! settings | grep 'Measure.entitlements'

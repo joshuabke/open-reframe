@@ -6,7 +6,8 @@ Shotwise, and has its own bundle ID.
 ## On an iPhone
 
 1. Put the signing team into `Local.xcconfig` next to `Config.xcconfig`: `DEVELOPMENT_TEAM = …`. The file is not checked in.
-   The app ID needs the capability "Background GPU Access"; automatic signing adds it if the team may use it.
+   The app ID needs the capability "Background GPU Access"; automatic signing should add it. If signing refuses it, add an
+   empty `CODE_SIGN_ENTITLEMENTS =` to `Local.xcconfig`. The app then measures without the GPU in the background.
 2. `tools/iphone-measure/run.sh <device id>` builds, installs, starts, waits and prints the report. Or build with Xcode and
    tap "Messen".
 3. When the app says so, go to the home screen, and come back after three minutes. After that it stays open and does the

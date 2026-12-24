@@ -164,7 +164,6 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = B10000000000000000000003 /* Config.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Measure.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -187,7 +186,6 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = B10000000000000000000003 /* Config.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Measure.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
