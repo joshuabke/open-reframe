@@ -57,7 +57,8 @@ public struct SourceFacts: Codable, Equatable, Sendable {
         return rotation % 180 == 0 ? stored : 1 / stored
     }
 
-    /// Planes with the depth, chroma and range of the file, so that decoding converts nothing.
+    /// Planes with the chroma and range of the file and its depth, 4:4:4 with 12 bit in planes of 16. This is how H.264
+    /// and HEVC are decoded anyway. ProRes the decoder rearranges; whether every value survives that is not measured.
     public var pixelFormat: OSType {
         switch (bitDepth, chroma, isFullRange) {
         case (...8, .half, false): kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
@@ -98,7 +99,8 @@ public struct SourceFacts: Codable, Equatable, Sendable {
         rotation = (quarter + 4) % 4 * 90
 
         codec = CMFormatDescriptionGetMediaSubType(format).fourCharacters
-        (bitDepth, chroma) = format.depthAndChroma
+        guard let found = format.depthAndChroma else { throw SourceError.unknownFormat(codec: codec) }
+        (bitDepth, chroma) = found
         isFullRange = format.fact(kCMFormatDescriptionExtension_FullRangeVideo) as? Bool ?? false
         colorPrimaries = format.fact(kCMFormatDescriptionExtension_ColorPrimaries) as? String
         transferFunction = format.fact(kCMFormatDescriptionExtension_TransferFunction) as? String
@@ -145,8 +147,8 @@ extension SourceFacts.Sound {
 extension CMFormatDescription {
     fileprivate func fact(_ key: CFString) -> Any? { CMFormatDescriptionGetExtension(self, extensionKey: key) }
 
-    /// Read from the decoder's configuration in the file.
-    fileprivate var depthAndChroma: (Int, SourceFacts.Chroma) {
+    /// Read from the decoder's configuration in the file. Nil for codecs that have none we know.
+    fileprivate var depthAndChroma: (Int, SourceFacts.Chroma)? {
         let codec = CMFormatDescriptionGetMediaSubType(self)
         let atoms = fact(kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Any]
         let chromas: [SourceFacts.Chroma] = [.half, .half, .wide, .full]
@@ -160,7 +162,7 @@ extension CMFormatDescription {
         case kCMVideoCodecType_AppleProRes4444, kCMVideoCodecType_AppleProRes4444XQ: return (12, .full)
         case kCMVideoCodecType_AppleProRes422, kCMVideoCodecType_AppleProRes422HQ,
              kCMVideoCodecType_AppleProRes422LT, kCMVideoCodecType_AppleProRes422Proxy: return (10, .wide)
-        default: return (fact(kCMFormatDescriptionExtension_BitsPerComponent) as? Int ?? 8, .half)
+        default: return nil
         }
     }
 

@@ -8,6 +8,8 @@ public enum SourceError: Error {
     case noPictures
     /// This device cannot decode the video.
     case notDecodable
+    /// Neither H.264, HEVC nor ProRes: the file does not say how deep its pictures are, and guessing would cost quality.
+    case unknownFormat(codec: String)
     /// The edit list plays a part faster or slower.
     case changedSpeed
     /// The file broke off or the system stopped the decoder. `frame` is the first one that is missing.

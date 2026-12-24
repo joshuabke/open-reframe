@@ -54,15 +54,17 @@ struct RateChoice: Equatable {
         if starts.count > 1 { (run, frames) = Self.line(starts) }
         let line = Double(timescale) * Double(frames) / Double(run)
 
-        let closest = FrameRate.standard.min { abs($0.framesPerSecond / line - 1) < abs($1.framesPerSecond / line - 1) }!
+        let distance = { (rate: FrameRate) in abs(rate.framesPerSecond / line - 1) }
+        let closest = FrameRate.standard.sorted { distance($0) < distance($1) }
         let fits = { (rate: FrameRate) in Self.fits(rate, starts, timescale) }
-        // 2 %: half of 23.976 would fit into it as well, with every other frame a repeated one.
-        if abs(closest.framesPerSecond / line - 1) < 0.02, fits(closest) {
-            self.init(rate: closest, isConstant: true)
+        // 2 %: half of 23.976 would fit into it as well, with every other frame a repeated one. Within them the
+        // neighbour gets its turn too, because a frame miscounted in a long gap bends the line a little.
+        if let rate = closest.first(where: { distance($0) < 0.02 && fits($0) }) {
+            self.init(rate: rate, isConstant: true)
         } else if let own = Self.simplest(Int128(timescale) * frames, run, where: fits) {
             self.init(rate: own, isConstant: true)
         } else {
-            self.init(rate: closest, isConstant: false)
+            self.init(rate: closest[0], isConstant: false)
         }
     }
 
@@ -74,12 +76,16 @@ struct RateChoice: Equatable {
     /// Slope of the line through all time stamps (least squares). A gap counts as the pictures missing in it.
     private static func line(_ starts: [Int64]) -> (run: Int128, frames: Int128) {
         let steps = zip(starts.dropFirst(), starts).map { $0 - $1 }
-        let usual = max(1, steps.sorted()[steps.count / 2])
-        var number: Int64 = 0
+        let median = max(1, steps.sorted()[steps.count / 2])
+        // The mean of the steps without a gap. The median is a whole tick, and in a gap of 60 pictures its rounding
+        // adds up to a picture too many or too few.
+        let simple = steps.filter { 2 * $0 >= median && 2 * $0 <= 3 * median }
+        let (length, simpleCount) = (Int128(max(1, simple.reduce(0, +))), Int128(max(1, simple.count)))
+        var n: Int128 = 0
         var (sumN, sumT, sumNN, sumNT) = (Int128(0), Int128(0), Int128(0), Int128(0))
         for index in 1 ..< starts.count {
-            number += max(1, (2 * steps[index - 1] + usual) / (2 * usual))
-            let (n, t) = (Int128(number), Int128(starts[index] - starts[0]))
+            n += max(1, (2 * Int128(steps[index - 1]) * simpleCount + length) / (2 * length))
+            let t = Int128(starts[index] - starts[0])
             sumN += n
             sumT += t
             sumNN += n * n

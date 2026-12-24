@@ -19,6 +19,8 @@ public struct Timeline: Sendable {
     /// nothing is rounded: a part may end a fraction of a tick inside the next picture.
     let pictures: [PictureSpan]
     let timescale: Int32
+    /// One tick of the media, counted in `timescale`.
+    let mediaTick: Int64
 
     /// - Parameter rate: the rate stored with the Project. Without it the rate is chosen.
     init(index: FrameIndex, rate: FrameRate? = nil) throws {
@@ -69,6 +71,7 @@ public struct Timeline: Sendable {
         self.begin = begin
         self.pictures = shown
         self.timescale = scale
+        mediaTick = Int64(scale / media)
         let (perTick, perFrame) = (Int128(self.rate.numerator), Int128(scale) * Int128(self.rate.denominator))
         length = max(1, Int(floorDivide(2 * Int128(last.end) * perTick + perFrame, 2 * perFrame)))
     }

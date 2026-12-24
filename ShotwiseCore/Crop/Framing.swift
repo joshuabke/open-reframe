@@ -1,7 +1,7 @@
 // Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 /// Path and Zoom Factor of one Mode of a Shot, and what fingers and slider do to them. A gesture always starts from the
-/// value it began with, so rounding does not add up and a gesture that returns leaves nothing behind.
+/// value it began with, so rounding does not add up, and one that ends where it began gives exactly that value.
 public struct Framing: Codable, Hashable, Sendable {
     public var path: CropPath
     public var zoom: Double
@@ -29,6 +29,7 @@ public struct Framing: Codable, Hashable, Sendable {
 
     /// Without a selected end only the Zoom Factor changes, the Path stays as it is.
     public func zoomed(to value: Double, of selected: End? = nil) -> Framing {
+        if value == zoomValue(of: selected) { return self }
         let range = zoomRange(of: selected)
         var value = min(max(value, range.lowerBound), range.upperBound)
         if abs(value - 1) < 0.035 { value = 1 }
@@ -43,7 +44,8 @@ public struct Framing: Codable, Hashable, Sendable {
     }
 
     /// Moves both ends or the selected one by a share of the displayed picture. The Path keeps its shape: it stops as
-    /// soon as one of the moved ends reaches the edge.
+    /// soon as one of the moved ends reaches the edge. A direction without movement keeps its stored centre, even one
+    /// beyond the edge.
     public func dragged(x: Double, y: Double, of selected: End? = nil, with formula: CropFormula) -> Framing {
         let moved: [End] = selected.map { [$0] } ?? [.start, .end]
         var (x, y) = (x, y)
@@ -56,8 +58,8 @@ public struct Framing: Codable, Hashable, Sendable {
         for end in moved {
             // From where the Crop is seen, not from a stored centre beyond the edge: the finger moves it at once.
             let crop = formula.effective(path[end], zoom: zoom)
-            result.path[end].cx = crop.cx + x
-            result.path[end].cy = crop.cy + y
+            if x != 0 { result.path[end].cx = crop.cx + x }
+            if y != 0 { result.path[end].cy = crop.cy + y }
         }
         return result
     }

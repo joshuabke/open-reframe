@@ -28,18 +28,18 @@ docs/
 
 1. The frame index holds start time and duration of every picture in the Source, 16 bytes each. `AVSampleCursor` reads them without decoding. Its times are those of the media, so they are converted through the track's segments (the edit list). Times of media and edit list are counted in a time base in which both are whole numbers, so that a rounded tick cannot swap two pictures where segments meet. Several segments follow each other as they do in the player; an edit list that changes the speed is refused.
 2. One constant rate is chosen once and stored with the Project:
-   - Files round their time stamps, so equal durations are no test. A line is fitted through the time stamps of all pictures that are shown, with gaps counted as missing pictures. They are the times of the media: cuts in the edit list do not change the rate.
-   - The standard rate closest to that line is taken if it is within 2 % and every time stamp then lies within one tick of the file's time base. (Without the 2 %, half of 23.976 would fit into it as well, with every other frame a repeated one.) If it does not fit but the line itself does, the Source keeps its own rate, as the simplest fraction that fits.
+   - Files round their time stamps, so equal durations are no test. A line is fitted through the time stamps of all pictures that are shown, with gaps counted as missing pictures. How many are missing in a gap follows from the mean distance of the pictures without one, as a fraction: a whole number of ticks would miscount long gaps. The times are those of the media: cuts in the edit list do not change the rate.
+   - Of the standard rates within 2 % of that line, the closest one is taken with which every time stamp lies within one tick of the file's time base. (Without the 2 %, half of 23.976 would fit into it as well, with every other frame a repeated one.) If none fits but the line itself does, the Source keeps its own rate, as the simplest fraction that fits.
    - Otherwise the Source is variable and gets the standard rate closest to the line. Because gaps count as missing pictures, dropped frames do not pull the line down.
    - Standard rates: 24000/1001, 24, 25, 30000/1001, 30, 48, 50, 60000/1001, 60, 100, 120000/1001, 120.
 3. Time zero is the start of the first picture that is shown, even if the edit list cuts into it. Frame 0 is always this picture.
 4. Every other frame *n* shows the last picture that starts before *n* + ½, counted in frames. The half absorbs the rounding. With a variable rate a picture may be shown twice or skipped. In a gap the picture before it stays, also where the edit list has a pause and the decoder hands out black.
 5. The Timeline ends where the last picture ends: its length is that time times the rate, rounded, and at least 1.
 6. Sound keeps its distance to the picture. It is moved by the same amount as time zero.
-7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it.
+7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it. If the decoder leaves out a picture that a frame needs, it stops with an error that names the frame.
 8. Cuts, Shots and the Range are frame numbers on the Timeline of the whole Source, so they stay valid when the Range changes.
 
-The tests try the rule on 450 constant combinations of rate, time base (600 to 90000) and length, rounded and cut off: no double or missing frame. A clip of a few frames may get the neighbouring rate, 30 instead of 29.97, which makes no difference at that length. It also holds when time stamps are off by one tick at random, except at 119.88 in a time base of 600.
+The tests try the rule on 450 constant combinations of rate, time base (600 to 90000) and length, rounded and cut off: no double or missing frame. They also try 600 pictures with a gap of 1 to 20000 missing ones in the middle, for every standard rate in the same time bases: all get their exact rate. Below 300 pictures the neighbouring rate may fit as well and be taken, 30 instead of 29.97, mostly in a time base of 600 or 1000. Without a gap that makes no difference at that length. With a very long gap in so short a clip the Timeline gets a thousandth longer or shorter. It also holds when time stamps are off by one tick at random, except at 119.88 in a time base of 600.
 
 ## One formula for the Crop
 
@@ -73,7 +73,7 @@ crop(k, n):                                         frame k of n in the Shot
 - Only the two ends are limited. The set of allowed Crops is convex, so every Crop in between is inside the picture too, and the movement gets no kink at the edge.
 - `vmax` is in widths of the Crop per second, 0.5 to begin with, and stored with the Project. 1.875 is the steepest point of the curve. A movement that is too fast for its Shot becomes shorter from both ends; the editor shows the two ends as they will be.
 - Autoframe and Manual are the same case with equal ends.
-- A stored `s` is above 1 only where one end of a Movement was set wider than the Zoom Factor makes the other: its `s` is the Zoom Factor divided by what the slider shows for this end. The formula caps the result, not the stored value.
+- A stored `s` can be above 1 in a Movement, at one end or at both. Sizing a selected end stores the Zoom Factor divided by what the slider shows for this end, so with a Zoom Factor of 2 the largest Crop is `s` = 2. The formula caps the result, not the stored value.
 - In Movement each end has its own position and size. With one end selected, the slider changes the size of that end; otherwise it scales both.
 
 ## Project files
@@ -99,7 +99,7 @@ A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, C
 
 - From Photos with the system picker, which needs no permission, asked for the file as it is stored (`current`); from Files with the document picker. iOS still renders slow motion clips before handing them over. A video that is only in iCloud is loaded by the system first, so this step has its own progress and can be cancelled.
 - The video is copied into the Project. A reference would break as soon as the user deletes or moves the original. On the same volume the copy is a clone, which takes no extra space until the original is gone. So the copy is tried first; the free space is checked for what is written afterwards.
-- What iOS cannot decode is refused right after picking, with a message that says what helps. An alpha channel is ignored.
+- What iOS cannot decode is refused right after picking, with a message that says what helps. So is everything but H.264, HEVC and ProRes, even if iOS decodes it, as AV1 on newer iPhones: only for these three the depth of the pictures is known from the file. An alpha channel is ignored.
 - Up to 5 minutes the work starts by itself. For a longer Source the user picks the Range first and starts it.
 
 ## One pass over the Source: Proxy and Cuts
@@ -138,7 +138,7 @@ They read the Proxy, a few frames per second. Until they exist, Autoframe is the
 FrameSource -> Metal (Crop and scale per frame) -> AVAssetWriter (H.264 or HEVC, sound) -> MP4
 ```
 
-- One Metal routine for preview and export. It takes the Crop in fractions of a pixel and works directly on the brightness and colour planes, each with its own sample position. Where the decoder gives only packed pixels, as for ProRes, they are first rearranged into planes of the same depth. The filter gets wider when the picture shrinks, otherwise fine detail flickers.
+- One Metal routine for preview and export. It takes the Crop in fractions of a pixel and works directly on the brightness and colour planes, each with its own sample position. ProRes is asked for in planes too, which the decoder fills itself: 4:2:2 with 10 bit, 4:4:4 with 12 bit in planes of 16 bit. Whether every value survives that is not measured yet. The filter gets wider when the picture shrinks, otherwise fine detail flickers.
 - Because nothing is converted to RGB, Rec.709 and log pass through unchanged and keep their tags. HDR (HLG, PQ) becomes Rec.709 for the Proxy and for 8 bit exports, after scaling. A 10 bit HEVC export stays HDR.
 - One encode. At most a few pixel buffers are in flight; a 5952x3968 frame in 10 bit takes 71 MB (4:2:0) or 94 MB (4:2:2).
 - **Sizes:** "Social" has a short side of 1080 px, "Maximum" has the pixels of the largest Crop. All Shots have the same size, both sides are even.

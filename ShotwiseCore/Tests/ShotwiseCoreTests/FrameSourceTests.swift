@@ -41,18 +41,14 @@ func openGroups(_ source: Source) async throws -> Int {
     let track = try #require(try await source.asset.loadTrack(withTrackID: source.trackID))
     let cursor = try #require(track.makeSampleCursorAtFirstSampleInDecodeOrder())
     var (keyframe, found, isCounted) = (CMTime.negativeInfinity, 0, false)
-    var log: [String] = []
     repeat {
         let info = cursor.currentSampleSyncInfo
         if info.sampleIsFullSync.boolValue || info.sampleIsPartialSync.boolValue {
-            log.append("\(cursor.presentationTimeStamp.value) full \(info.sampleIsFullSync) partial \(info.sampleIsPartialSync)")
             (keyframe, isCounted) = (cursor.presentationTimeStamp, false)
         } else if cursor.presentationTimeStamp < keyframe, !isCounted {
             (found, isCounted) = (found + 1, true)
-            log.append("open")
         }
     } while cursor.stepInDecodeOrder(byCount: 1) == 1
-    print("groups in \(source.facts.codec):", log)
     return found
 }
 
@@ -226,9 +222,10 @@ func openGroups(_ source: Source) async throws -> Int {
         }
     }
 
-    @Test(arguments: [AVVideoCodecType.h264, .hevc]) func groupsThatReachOverAKeyframe(_ codec: AVVideoCodecType) async throws {
+    /// Only HEVC: Apple's encoder for H.264 does not write such groups.
+    @Test(.needs(.hevc8)) func groupsThatReachOverAKeyframe() async throws {
         var video = TestVideo.constant((25, 1), timescale: 600, count: 150)
-        (video.codec, video.hasOpenGroups) = (codec, true)
+        (video.codec, video.hasOpenGroups) = (.hevc, true)
         try await video.use { url in
             let source = try await Source(url: url)
             try #require(try await openGroups(source) > 0, "the encoder closed every group")
@@ -290,7 +287,7 @@ func openGroups(_ source: Source) async throws -> Int {
         var video = TestVideo.constant((25, 1), timescale: 600, count: 5)
         video.codec = .jpeg
         try await video.use { url in
-            await #expect { try await Source(url: url) } throws: { "\($0)".contains("unknownFormat") }
+            await #expect { try await Source(url: url) } throws: { if case SourceError.unknownFormat(codec: "jpeg") = $0 { true } else { false } }
         }
     }
 

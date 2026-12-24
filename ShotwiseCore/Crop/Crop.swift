@@ -1,7 +1,7 @@
 // Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
-/// A stored Crop: centre and size, as shares of the displayed picture. `s` is the share of the largest Crop that fits.
-/// It is above 1 only where one end of a Movement was set wider than the Zoom Factor makes the other.
+/// A stored Crop. The centre is a share of the displayed picture, 0 to 1. `s` is the share of the largest Crop that fits.
+/// In a Movement `s` may be above 1, at one end or both: an end that was sized by itself while the Zoom Factor is above 1.
 public struct KeyCrop: Codable, Hashable, Sendable {
     public var cx: Double
     public var cy: Double

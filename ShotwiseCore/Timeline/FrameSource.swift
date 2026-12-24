@@ -69,12 +69,19 @@ extension Timeline {
     /// picture, rounded a tick differently at worst.
     func picture(shownAt time: CMTime, after previous: Int?) -> Int? {
         let ticks = (time - zero).ticks(timescale, .nearest)
-        let next = pictures.partitioningIndex { $0.start > ticks }
-        guard let previous else { return next > 0 && ticks < pictures[next - 1].end ? next - 1 : nil }
-        if next < pictures.count, next == 0 || pictures[next].start - ticks < ticks - pictures[next - 1].start {
-            return next > previous ? next : nil
+        guard let previous else {
+            let index = pictures.partitioningIndex { $0.start > ticks } - 1
+            return index >= 0 && ticks < pictures[index].end ? index : nil
         }
-        return next - 1 > previous && ticks < pictures[next - 1].end ? next - 1 : nil
+        var (found, distance) = (Int?.none, mediaTick + 1)
+        var index = Swift.max(previous + 1, pictures.partitioningIndex { $0.start >= ticks - mediaTick })
+        while index < pictures.count, pictures[index].start <= ticks + mediaTick {
+            if abs(pictures[index].start - ticks) < distance { (found, distance) = (index, abs(pictures[index].start - ticks)) }
+            index += 1
+        }
+        // A pause may be as short as a tick. It begins where the picture before it ends.
+        if let found, pictures[found - 1].end < pictures[found].start, abs(pictures[found - 1].end - ticks) < distance { return nil }
+        return found
     }
 }
 
