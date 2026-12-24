@@ -88,14 +88,17 @@ final class OpenProject {
         return isPickingAgain
     }
 
-    /// iOS takes the decoder away in the background. So the search stops by itself and has time to tidy up.
+    /// iOS takes the decoder away in the background. So the search stops by itself. There is time to tidy up, and until
+    /// the last change is on the disk.
     func pause() {
-        guard case .search = step, let searching else { return }
-        isPaused = true
-        searching.cancel()
+        if case .search = step {
+            isPaused = true
+            searching?.cancel()
+        }
         let time = UIApplication.shared.beginBackgroundTask()
         Task {
-            await searching.value
+            if isPaused { await searching?.value }
+            do { try await file.saved() } catch { Logger.app.error("save: \(error.logText, privacy: .public)") }
             UIApplication.shared.endBackgroundTask(time)
         }
     }

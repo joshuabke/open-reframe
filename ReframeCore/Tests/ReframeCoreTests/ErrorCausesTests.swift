@@ -16,7 +16,7 @@ struct ErrorCausesTests {
     }
 
     @Test func anInterruptionIsNoDamage() {
-        let interrupted = error(AVFoundationErrorDomain, AVError.operationInterrupted.rawValue)
+        let interrupted = error(AVFoundationErrorDomain, -11847)
         #expect(SourceError.readFailed(frame: 7, underlying: interrupted).isInterruption)
         #expect(!SourceError.readFailed(frame: 7, underlying: error(AVFoundationErrorDomain, AVError.decodeFailed.rawValue)).isInterruption)
         #expect(!SourceError.readFailed(frame: 7, underlying: nil).isInterruption)

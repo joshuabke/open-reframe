@@ -52,7 +52,11 @@ jobs:
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id"
           # For the test that picks a video in Photos.
-          xcrun simctl addmedia "$id" docs/mockups/iphone-app/img/demo.mp4
+          # Photos may need a moment after the start.
+          for _ in 1 2 3 4 5 6; do
+            xcrun simctl addmedia "$id" docs/mockups/iphone-app/img/demo.mp4 && break
+            sleep 10
+          done
       - name: Build
         run: >
           xcodebuild build-for-testing -quiet -project OpenReframe.xcodeproj -scheme OpenReframe

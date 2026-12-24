@@ -24,9 +24,9 @@ extension Error {
         if case .readFailed(_, let inner?)? = self as? SourceError { return inner.isInterruption }
         return hasCause {
             switch ($0.domain, $0.code) {
-            case (AVFoundationErrorDomain, AVError.operationInterrupted.rawValue),
-                 (AVFoundationErrorDomain, AVError.mediaServicesWereReset.rawValue),
-                 (AVFoundationErrorDomain, AVError.sessionWasInterrupted.rawValue): true
+            // operationInterrupted, which macOS does not have.
+            case (AVFoundationErrorDomain, -11847),
+                 (AVFoundationErrorDomain, AVError.mediaServicesWereReset.rawValue): true
             // kVTInvalidSessionErr, kVTVideoDecoderNotAvailableNowErr and kVTVideoEncoderNotAvailableNowErr.
             case (NSOSStatusErrorDomain, -12903), (NSOSStatusErrorDomain, -12913), (NSOSStatusErrorDomain, -12915): true
             default: false
