@@ -32,18 +32,32 @@ final class MovieWriter {
         writer.startSession(atSourceTime: .zero)
     }
 
-    func newBuffer() throws -> CVPixelBuffer { try makeBuffer(pool) }
+    /// An empty picture. Waits while the encoder still holds the last eight: left alone, AVAssetWriter collects
+    /// more than 2 GB of 8K pictures, and the system would end the app for our mistake, not for the format.
+    func newBuffer() async throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        try await wait {
+            buffer = try autoreleasepool { try makeBuffer(pool, atMost: 8) }
+            return buffer != nil
+        }
+        return buffer!
+    }
 
-    /// Waits until the encoder takes the picture. Counted in waits, not in time: the app may be suspended meanwhile.
-    func append(_ buffer: CVPixelBuffer, frame: Int) async throws {
-        var waits = 0
-        while !input.isReadyForMoreMediaData {
+    /// Asks every millisecond. Counted in tries, not in time: the app may be suspended meanwhile.
+    private func wait(until isReady: () throws -> Bool) async throws {
+        var tries = 0
+        while try !isReady() {
             guard writer.status == .writing else { throw writer.error ?? MeasureError("Schreiben abgebrochen") }
-            waits += 1
-            if waits > 60_000 { throw MeasureError("Der Encoder nimmt seit einer Minute kein Bild mehr an") }
+            tries += 1
+            if tries > 60_000 { throw MeasureError("Der Encoder nimmt seit einer Minute kein Bild mehr an") }
             try await Task.sleep(for: .milliseconds(1))
         }
-        guard adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: ClipSpec.rate)) else {
+    }
+
+    func append(_ buffer: CVPixelBuffer, frame: Int) async throws {
+        try await wait { input.isReadyForMoreMediaData }
+        let time = CMTime(value: Int64(frame), timescale: ClipSpec.rate)
+        guard autoreleasepool(invoking: { adaptor.append(buffer, withPresentationTime: time) }) else {
             throw writer.error ?? MeasureError("Bild abgelehnt")
         }
     }
@@ -80,8 +94,17 @@ func makePool(_ spec: ClipSpec) throws -> CVPixelBufferPool {
 }
 
 func makeBuffer(_ pool: CVPixelBufferPool) throws -> CVPixelBuffer {
+    guard let buffer = try makeBuffer(pool, atMost: .max) else { throw MeasureError("Bildspeicher ist voll") }
+    return buffer
+}
+
+/// Nil if `limit` buffers of the pool are in use.
+private func makeBuffer(_ pool: CVPixelBufferPool, atMost limit: Int) throws -> CVPixelBuffer? {
     var buffer: CVPixelBuffer?
-    try check(CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer), "Bildspeicher")
+    let threshold = limit == .max ? nil : [kCVPixelBufferPoolAllocationThresholdKey: limit] as CFDictionary
+    let status = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, pool, threshold, &buffer)
+    if status == kCVReturnWouldExceedAllocationThreshold { return nil }
+    try check(status, "Bildspeicher")
     for (key, value) in [
         (kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2),
         (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2),
@@ -113,13 +136,10 @@ func encodeClip(
     for frame in 0..<frames {
         do {
             try Task.checkCancellation()
-            let buffer = try autoreleasepool {
-                let buffer = try writer.newBuffer()
-                let watch = Stopwatch()
-                try drawing.drawTestPicture(frame, into: buffer)
-                drawingTime += watch.seconds
-                return buffer
-            }
+            let buffer = try await writer.newBuffer()
+            let watch = Stopwatch()
+            try autoreleasepool { try drawing.drawTestPicture(frame, into: buffer) }
+            drawingTime += watch.seconds
             try await writer.append(buffer, frame: frame)
         } catch {
             writer.cancel()

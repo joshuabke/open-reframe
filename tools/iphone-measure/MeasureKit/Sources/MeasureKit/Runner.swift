@@ -75,13 +75,15 @@ public func runSteps(
             status("Schritt \(index + 1) von \(steps.count): \($0)")
         }
         context.progress(step.title)
+        // The coders of the step before give their memory back with a delay.
+        try? await Task.sleep(for: .seconds(1))
         let timesLeft = phase.timesLeft
         store.change(step.id) { $0.state = .running }
 
         let meter = MemoryMeter()
         let sampling = Task.detached(priority: .high) { await meter.run() }
         let heat = thermalWord()
-        let watch = Stopwatch()
+        let watch = Stopwatch(), before = meter.result.peak
         var failure: String?
         do { try await step.run(context) } catch { failure = describe(error) }
         sampling.cancel()
@@ -89,7 +91,7 @@ public func runSteps(
 
         let memory = meter.result
         var conditions = "Dauer \(minutes(watch.seconds)), Wärme \(heat) bis \(thermalWord()), "
-            + "Speicher der App höchstens \(megabytes(memory.peak))"
+            + "Speicher der App \(megabytes(before)) bis \(megabytes(memory.peak))"
         if memory.lowestAvailable > 0 { conditions += ", mindestens \(megabytes(memory.lowestAvailable)) frei" }
         store.change(step.id) {
             if let failure { $0.failures.append(failure) }

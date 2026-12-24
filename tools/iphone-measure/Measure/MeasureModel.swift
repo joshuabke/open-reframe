@@ -49,7 +49,7 @@ final class MeasureModel {
         }
     }
 
-    var canContinue: Bool { stage != .running && report.map { $0.finished == nil } ?? false }
+    var canContinue: Bool { stage != .running && report.map { $0.finished == nil && !$0.steps.isEmpty } ?? false }
 
     func prepare() async {
         guard stage == .preparing, load == nil else { return }
@@ -95,7 +95,8 @@ final class MeasureModel {
 
     private func prepareBackgroundLoad() async {
         try? FileManager.default.removeItem(at: backgroundDirectory)
-        do { load = .success(try await BackgroundLoad(workDirectory: backgroundDirectory, phase: phase)) } catch {
+        do { load = .success(try await BackgroundLoad(
+                workDirectory: backgroundDirectory, phase: phase, frames: options.frames)) } catch {
             load = .failure(error)
         }
     }

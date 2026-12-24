@@ -28,7 +28,6 @@ func backgroundStep(_ load: Result<BackgroundLoad, any Error>, phase: AppPhase) 
             }
             if isDue { context.replaceLines(fixed + load.lines()) }
         }
-        await time.finish()
         let end = switch ending {
         case .completed: "Ende: nach \(Int(seconds)) s im Hintergrund wie geplant"
         case .returned: "Ende: Die App wurde wieder geöffnet"
@@ -36,6 +35,8 @@ func backgroundStep(_ load: Result<BackgroundLoad, any Error>, phase: AppPhase) 
         case .neverLeft: "Ende: Die App wurde nicht verlassen"
         }
         context.replaceLines(fixed + load.lines() + [end])
+        // Last, because the app may be suspended at once.
+        await time.finish()
         if ending == .neverLeft { throw MeasureError("Im Hintergrund nicht gemessen") }
     }
 }

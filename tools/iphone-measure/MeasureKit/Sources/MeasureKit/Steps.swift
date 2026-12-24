@@ -7,7 +7,7 @@ public struct MeasureOptions: Sendable {
     /// Pictures per test video.
     public var frames = 300
     /// The long run reads a video of this length again and again until it has read `longFrames`.
-    public var longClipFrames = 1500
+    var longClipFrames: Int { min(1500, longFrames) }
     /// 40 minutes at 25 pictures per second.
     public var longFrames = 60_000
     public var includesLongRun = true

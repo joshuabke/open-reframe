@@ -4,7 +4,7 @@
 # Builds the measuring app, installs it on an iPhone, starts it, and fetches the report.
 #   tools/iphone-measure/run.sh [--no-long] [--no-videos] <device id>
 # --no-long    leaves out the 40 minutes of 4K
-# --no-videos  does not make and copy the test videos that an iPhone may not be able to encode itself (1.5 GB)
+# --no-videos  does not make and copy the test videos that an iPhone may not be able to encode itself (1.2 GB)
 #
 # The device id is in `xcrun devicectl list devices`. The iPhone has to be unlocked, and somebody has to go to its home
 # screen when the app asks for it. Run this in a terminal on the Mac itself: signing needs the unlocked login keychain.

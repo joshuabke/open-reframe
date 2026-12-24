@@ -50,14 +50,12 @@ struct MeasureView: View {
             }
         }
         .padding()
-        .tint(.primary)
     }
 
     @ViewBuilder
     private func button(_ title: String, prominent: Bool, _ action: @escaping () -> Void) -> some View {
         let button = Button(action: action) {
             Text(title).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                .foregroundStyle(prominent ? Color(.systemBackground) : .primary)
         }
         .disabled(model.stage != .ready)
         if prominent { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }

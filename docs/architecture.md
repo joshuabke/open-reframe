@@ -147,7 +147,7 @@ FrameSource -> Metal (Crop and scale per frame) -> AVAssetWriter (H.264 or HEVC,
 
 ## To be measured first, on an iPhone 15 Pro
 
-A small app without a real interface answers these before the parts that depend on them are built. It makes its own test videos.
+A small app without a real interface ([tools/iphone-measure](../tools/iphone-measure)) answers these before the parts that depend on them are built. It makes its own test videos.
 
 | Question | Matters for |
 | --- | --- |
