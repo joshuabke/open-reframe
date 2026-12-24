@@ -25,6 +25,16 @@ private func withLibrary(_ body: (Library, _ folder: URL, _ video: URL) async th
     }
 }
 
+extension Library {
+    /// Cancels the copy as soon as it reports progress. It has a task of its own: otherwise the test itself would be
+    /// cancelled, and one that stops half way does not count as failed.
+    fileprivate func createCancelled(from video: URL) async -> Result<ProjectFile, any Error> {
+        await Task {
+            try await create(from: video, name: "Film.mov", targetRatio: .portrait) { _ in withUnsafeCurrentTask { $0?.cancel() } }
+        }.result
+    }
+}
+
 /// A small volume of its own. Nothing can be cloned onto it, and it is soon full.
 private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void) async throws {
     func hdiutil(_ arguments: String...) throws {
@@ -98,11 +108,9 @@ private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void)
 
     @Test func cancellingLeavesNothing() async throws {
         try await withLibrary { library, folder, video in
-            await #expect(throws: CancellationError.self) {
-                try await library.create(from: video, name: "Film.mov", targetRatio: .portrait) { _ in
-                    withUnsafeCurrentTask { $0?.cancel() }
-                }
-            }
+            let result = await library.createCancelled(from: video)
+            #expect(throws: CancellationError.self) { try result.get() }
+            #expect(!Task.isCancelled)
             let left = try folder.items
             #expect(left == [])
         }
@@ -113,23 +121,40 @@ private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void)
         try await withLibrary { _, _, video in
             try await withSmallVolume(megabytes: 8) { volume in
                 let folder = volume.appending(path: "Projects", directoryHint: .isDirectory)
-                await #expect(throws: CancellationError.self) {
-                    try await Library(folder: folder, reserve: 0).create(from: video, name: "Film.mov", targetRatio: .portrait) { _ in
-                        withUnsafeCurrentTask { $0?.cancel() }
-                    }
-                }
+                let result = await Library(folder: folder, reserve: 0).createCancelled(from: video)
+                #expect(throws: CancellationError.self) { try result.get() }
                 #expect(try folder.items == [])
 
+                // With all the free space as reserve there is no room for the video itself.
+                let free = Int64(try #require(try volume.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity))
+                let size = Int64(try #require(try video.resourceValues(forKeys: [.fileSizeKey]).fileSize))
                 do {
-                    _ = try await Library(folder: folder, reserve: 8_000_000).create(from: video, name: "Film.mov", targetRatio: .portrait)
-                    Issue.record("it does not fit")
+                    _ = try await Library(folder: folder, reserve: free).create(from: video, name: "Film.mov", targetRatio: .portrait)
+                    Issue.record("it does not fit: \(size) bytes, \(free) free")
                 } catch LibraryError.diskFull(let needed) {
-                    #expect(needed ?? 0 > 8_000_000)
+                    #expect(needed == free + size)
                 }
                 #expect(try folder.items == [])
 
                 let file = try await Library(folder: folder, reserve: 0).create(from: video, name: "Film.mov", targetRatio: .portrait)
                 #expect(files.contentsEqual(atPath: file.video.path, andPath: video.path))
+            }
+        }
+    }
+
+    @Test func aCopyStopsAtOnceWhenCancelled() async throws {
+        try await withTemporaryFolder { folder in
+            // More than one part.
+            let large = folder.appending(path: "large.mov")
+            try Data(count: 6_000_000).write(to: large)
+            try await withSmallVolume(megabytes: 8) { volume in
+                let target = volume.appending(path: "source.mov")
+                let result = await Task {
+                    try await VideoCopy.make(of: large, at: target, reserve: 0) { _ in withUnsafeCurrentTask { $0?.cancel() } }
+                }.result
+                #expect(throws: CancellationError.self) { try result.get() }
+                let copied = try #require(try target.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+                #expect(copied > 0 && copied < 6_000_000)
             }
         }
     }
@@ -143,6 +168,18 @@ private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void)
                 #expect(needed ?? 0 >= .max / 2)
             }
             #expect(try folder.items == [])
+        }
+    }
+
+    @Test func aFolderThatCannotBeMarkedForTheBackupIsStillListed() async throws {
+        try await withLibrary { library, folder, video in
+            let file = try await library.create(from: video, name: "Film.mov", targetRatio: .portrait)
+            let locked = folder.deletingLastPathComponent().appending(path: "Locked", directoryHint: .isDirectory)
+            try files.createDirectory(at: locked, withIntermediateDirectories: false)
+            try files.copyItem(at: file.folder.url, to: locked.appending(path: file.id.uuidString))
+            try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+            defer { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+            #expect(try await Library(folder: locked).entries().map(\.id) == [file.id])
         }
     }
 

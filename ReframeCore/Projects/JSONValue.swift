@@ -7,8 +7,8 @@ enum JSONValue: Hashable, Sendable {
     case null
     case bool(Bool)
     case number(Double)
-    /// Too large for a `Double` to hold every digit.
-    case large(Int64)
+    /// A whole number from 2^53 on, where a `Double` skips some.
+    case large(Decimal)
     case string(String)
     case array([JSONValue])
     case object([String: JSONValue])
@@ -43,23 +43,33 @@ enum JSONValue: Hashable, Sendable {
     }
 }
 
-extension JSONValue: Codable {
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if container.decodeNil() {
-            self = .null
-        } else if let value = try? container.decode(Double.self) {
-            // Above 2^53 a Double skips whole numbers.
-            if abs(value) >= 0x1p53, let whole = try? container.decode(Int64.self) { self = .large(whole) } else { self = .number(value) }
-        } else if let value = try? container.decode(String.self) {
-            self = .string(value)
-        } else if let value = try? container.decode(Bool.self) {
-            self = .bool(value)
-        } else if let value = try? container.decode([String: JSONValue].self) {
-            self = .object(value)
-        } else {
-            self = .array(try container.decode([JSONValue].self))
+extension JSONValue: Encodable {
+    /// With `JSONSerialization`: a `JSONDecoder` has to try one type after the other for every value, which takes
+    /// twenty times as long.
+    init(json data: Data) throws { self.init(try JSONSerialization.jsonObject(with: data)) }
+
+    private init(_ value: Any) {
+        switch value {
+        case let value as [String: Any]: self = .object(value.mapValues(JSONValue.init))
+        case let value as [Any]: self = .array(value.map(JSONValue.init))
+        case let value as String: self = .string(value)
+        case let value as NSNumber: self.init(value)
+        default: self = .null
         }
+    }
+
+    private init(_ value: NSNumber) {
+        // Only `true` and `false` are stored as a C char.
+        if value.objCType.pointee == CChar(UInt8(ascii: "c")) {
+            self = .bool(value.boolValue)
+            return
+        }
+        // Numbers with many digits arrive as decimals, whose own way to a Double may be off by its last digit.
+        let isDecimal = value is NSDecimalNumber
+        let double = isDecimal ? Double(value.stringValue) ?? value.doubleValue : value.doubleValue
+        let isWhole = isDecimal ? double.rounded() == double : value.objCType.pointee != CChar(UInt8(ascii: "d"))
+        // By its text: `decimalValue` may go through a Double as well.
+        self = isWhole && abs(double) >= 0x1p53 ? .large(Decimal(string: value.stringValue) ?? value.decimalValue) : .number(double)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -79,20 +89,22 @@ extension JSONValue: Codable {
 extension Project {
     /// Reads `project.json`. Whatever a rewritten file would not contain is kept as unknown, at any depth.
     init(json data: Data) throws {
-        let decoder = JSONDecoder()
-        self = try decoder.decode(Project.self, from: data)
-        let known = try decoder.decode(JSONValue.self, from: JSONEncoder().encode(self))
-        unknown = try decoder.decode(JSONValue.self, from: data).without(known)?.members ?? [:]
+        self = try JSONDecoder().decode(Project.self, from: data)
+        let known = try JSONValue(json: JSONEncoder().encode(self))
+        unknown = try JSONValue(json: data).without(known)?.members ?? [:]
         // The rest of a Shot belongs to the Shot, which may be split, joined and brought back by undo.
         if case .array(let rest)? = unknown.removeValue(forKey: CodingKeys.shots.rawValue) { shots.unknown = rest }
     }
 
     func json() throws -> Data {
-        var rest = unknown
-        rest[CodingKeys.shots.rawValue] = .array(shots.unknown)
-        let known = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(self))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let data = try encoder.encode(self)
+        // Almost always there is nothing to put back, and saving has to keep up with the fingers.
+        if unknown.isEmpty, shots.allSatisfy(\.unknown.isEmpty) { return data }
+        let known = try JSONValue(json: data)
+        var rest = unknown
+        rest[CodingKeys.shots.rawValue] = .array(shots.unknown)
         return try encoder.encode(known.with(.object(rest)))
     }
 }
