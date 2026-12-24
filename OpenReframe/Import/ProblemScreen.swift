@@ -13,7 +13,7 @@ struct ProblemScreen<Buttons: View>: View {
                 Text(verbatim: problem.reason).lettering(.body)
                 Text(verbatim: problem.help).lettering(.body).foregroundStyle(.muted)
             }
-            .padding(.top, 60 - 18)
+            .padding(.top, 60)
         } bottom: {
             buttons
         }
