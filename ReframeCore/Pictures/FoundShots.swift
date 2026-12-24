@@ -9,6 +9,8 @@ public struct FoundShots: Equatable, Sendable {
     /// Frames of the Range that are finished.
     public var done: Int
 
+    init(shots: [Range<Int>], done: Int) { (self.shots, self.done) = (shots, done) }
+
     /// Nil if no piece is finished yet, or only those of another Range.
     public static func read(proxy: URL, range: Range<Int>) async -> FoundShots? { FoundShots(proxy: proxy, range: range) }
 

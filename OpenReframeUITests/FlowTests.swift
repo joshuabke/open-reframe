@@ -1,0 +1,164 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import XCTest
+
+/// From picking a video to its Shots, with everything that can come in between.
+final class FlowTests: AppCase {
+    /// The state of a Project as it is on the disk.
+    private func project() throws -> [String: Any] {
+        let folder = try XCTUnwrap(folders.first { UUID(uuidString: $0.lastPathComponent) != nil })
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "project.json"))) as? [String: Any])
+    }
+
+    private var starts: [Int] {
+        get throws { try XCTUnwrap(project()["shots"] as? [[String: Any]]).compactMap { $0["start"] as? Int } }
+    }
+
+    private var progress: String { app.descendants(matching: .any)["progress"].firstMatch.label }
+
+    /// On the disk a slash in a name is a colon.
+    func testFromAFileToItsShotsAndBack() async throws {
+        let name = "Hochzeit \"A:B\" 🎬.mov"
+        let file = try await video(name, TestVideo(scenes: [90, 70, 110, 60, 80]))
+        launch(file: file)
+        tap("Aus Dateien wählen")
+        text("5 Shots")
+        XCTAssertEqual(try starts, [0, 90, 160, 270, 330])
+        sleep(2)
+        picture("uebersicht-dark")
+
+        // Nothing is asked for twice.
+        app.terminate()
+        launch(file: file)
+        text("Deine Videos")
+        picture("start-wieder-eins")
+        app.cells.buttons.firstMatch.tap()
+        text("5 Shots")
+        tap("Zurück")
+
+        for look in Look.allCases {
+            launch(file: file, look: look)
+            text("Deine Videos")
+            // Two videos, as in the mockup.
+            if look == .dark {
+                tap("4:5")
+                tap("Aus Dateien wählen")
+                text("5 Shots")
+                tap("Zurück")
+                text("Deine Videos")
+            }
+            sleep(1)
+            picture("start-wieder-\(look)")
+            app.cells.buttons.firstMatch.tap()
+            text("5 Shots")
+            sleep(1)
+            picture("uebersicht-\(look)")
+        }
+
+        launch(file: file)
+        for left in [1, 0] {
+            app.cells.buttons.firstMatch.swipeLeft()
+            tap("Löschen")
+            wait("deleting") { folders.count == left }
+        }
+        text("Dein Video in einem anderen Format")
+        XCTAssert(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+    }
+
+    /// Long enough to be interrupted: twelve pieces of the Proxy.
+    private static let scenes = Array(repeating: 200, count: 18)
+
+    func testClosedDuringTheSearch() async throws {
+        let file = try await video("Grachtenfilm_final.mov", TestVideo(scenes: Self.scenes))
+        launch(file: file)
+        tap("Aus Dateien wählen")
+        text("Schnitte werden gesucht")
+        wait("the first pieces") { progress.contains("Shots gefunden") && !progress.hasPrefix("0") }
+        picture("suche-dark")
+        app.terminate()
+
+        let proxy = try XCTUnwrap(folders.first).appending(path: "proxy")
+        let first = proxy.appending(path: "0000.mov").path(percentEncoded: false)
+        let written = try FileManager.default.attributesOfItem(atPath: first)[.modificationDate] as? Date
+        XCTAssertNotNil(written)
+        for look in [Look.light, .small, .large] {
+            launch(look: look)
+            text("Deine Videos")
+            app.cells.buttons.firstMatch.tap()
+            if app.staticTexts["Schnitte werden gesucht"].waitForExistence(timeout: 5) { picture("suche-\(look)") }
+        }
+        launch()
+        app.cells.buttons.firstMatch.tap()
+        text("18 Shots", timeout: 180)
+        XCTAssertEqual(try starts, (0 ..< 18).map { $0 * 200 })
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: first)[.modificationDate] as? Date, written)
+    }
+
+    func testInTheBackgroundDuringTheSearch() async throws {
+        let file = try await video(TestVideo(scenes: Self.scenes))
+        launch(file: file)
+        tap("Aus Dateien wählen")
+        wait("the first pieces") { progress.contains("Shots gefunden") }
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.activate()
+        text("18 Shots", timeout: 180)
+        XCTAssertEqual(try starts, (0 ..< 18).map { $0 * 200 })
+        XCTAssertEqual(try project()["state"] as? String, "ready")
+    }
+
+    func testCancelledSearchGoesOnLater() async throws {
+        let file = try await video(TestVideo(scenes: Self.scenes))
+        launch(file: file)
+        tap("Aus Dateien wählen")
+        wait("the first pieces") { progress.contains("Shots gefunden") }
+        tap("Abbrechen")
+        text("Deine Videos")
+        app.cells.buttons.firstMatch.tap()
+        text("18 Shots", timeout: 180)
+    }
+
+    func testPartOfALongVideo() async throws {
+        let file = try await video(TestVideo(rate: 5, scenes: Array(repeating: 100, count: 30), size: CGSize(width: 320, height: 180)))
+        launch(file: file)
+        tap("Aus Dateien wählen")
+        text("Welchen Teil brauchst du?")
+        text("Ausgewählt: 1:00 Minuten")
+        XCTAssertEqual(try project()["state"] as? String, "waitingForRange")
+
+        tap("Ende eine Sekunde später")
+        text("Ausgewählt: 1:01 Minuten")
+        tap("Anfang eine Sekunde später")
+        text("Ausgewählt: 1:00 Minuten")
+        let end = app.descendants(matching: .any)["endHandle"].firstMatch
+        end.press(forDuration: 0.1, thenDragTo: app.buttons["Ende eine Sekunde später"])
+        XCTAssertFalse(app.staticTexts["Ausgewählt: 1:00 Minuten"].exists)
+        tap("Teil abspielen")
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 10))
+        tap("Pause")
+
+        tap("Ganzes Video")
+        text("Ausgewählt: 10:00 Minuten")
+        for _ in 0 ..< 3 { tap("Ende eine Sekunde früher") }
+        tap("Verarbeitung starten")
+        text("30 Shots", timeout: 180)
+        let shots = try XCTUnwrap(project()["shots"] as? [[String: Any]])
+        XCTAssertEqual(shots.last?["end"] as? Int, 2985)
+    }
+
+    /// With the picker of the system. The video was put into Photos before the tests.
+    func testFromPhotos() throws {
+        launch()
+        tap("Aus Fotos wählen")
+        let videos = app.scrollViews.images.matching(NSPredicate(format: "label CONTAINS[c] 'Video'"))
+        guard videos.firstMatch.waitForExistence(timeout: 60) else {
+            picture("fotos")
+            print(app.debugDescription)
+            return XCTFail("no video in Photos")
+        }
+        videos.firstMatch.tap()
+        wait("import", timeout: 60) { !folders.isEmpty }
+        wait("search", timeout: 120) { (try? project()["state"] as? String) == "ready" }
+        picture("fotos-uebersicht")
+    }
+}

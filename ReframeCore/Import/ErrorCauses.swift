@@ -21,7 +21,7 @@ extension Error {
 
     /// iOS took the decoder or the writer away, as it does in the background. The video is fine.
     public var isInterruption: Bool {
-        if case SourceError.readFailed(_, let inner?) = self { return inner.isInterruption }
+        if case .readFailed(_, let inner?)? = self as? SourceError { return inner.isInterruption }
         return hasCause {
             switch ($0.domain, $0.code) {
             case (AVFoundationErrorDomain, AVError.operationInterrupted.rawValue),

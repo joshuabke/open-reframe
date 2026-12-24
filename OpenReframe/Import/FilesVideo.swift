@@ -15,9 +15,9 @@ struct FilesVideo {
     /// Returns when the file is on the iPhone, and where. The provider of the file loads it; how far it is iOS tells
     /// only apps with a folder of their own in iCloud.
     func fetch() async throws -> URL {
-        // Both may be used from any thread, the system just does not say so to the compiler.
+        // `cancel` may be called from any thread, the system just does not say so to the compiler.
         nonisolated(unsafe) let coordinator = NSFileCoordinator()
-        nonisolated(unsafe) let intent = NSFileAccessIntent.readingIntent(with: url, options: .withoutChanges)
+        let intent = NSFileAccessIntent.readingIntent(with: url, options: .withoutChanges)
         do {
             try await withTaskCancellationHandler {
                 try Task.checkCancellation()

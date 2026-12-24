@@ -47,8 +47,8 @@ struct Lettering {
         let digits: [[String: Any]] = [[kCTFontOpenTypeFeatureTag as String: "tnum", kCTFontOpenTypeFeatureValue as String: 1]]
         return Font(UIFont(descriptor: UIFontDescriptor(fontAttributes: [
             .name: "InstrumentSans-Regular",
-            UIFontDescriptor.AttributeName(kCTFontVariationAttribute as String): axes,
-            UIFontDescriptor.AttributeName(kCTFontFeatureSettingsAttribute as String): digits,
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): axes,
+            UIFontDescriptor.AttributeName(rawValue: kCTFontFeatureSettingsAttribute as String): digits,
         ]), size: size))
     }
 

@@ -15,7 +15,7 @@ extension Error {
             case .readFailed(let frame, let inner): return "read failed at frame \(frame)" + (inner.map { " < " + $0.logText } ?? "")
             }
         }
-        if case LibraryError.failed(let inner) = self { return "library < " + inner.logText }
+        if case .failed(let inner)? = self as? LibraryError { return "library < " + inner.logText }
         let error = self as NSError
         return (["\(error.domain) \(error.code)"] + error.underlyingErrors.map(\.logText)).joined(separator: " < ")
     }
