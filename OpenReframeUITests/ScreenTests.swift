@@ -60,7 +60,9 @@ final class ScreenTests: AppCase {
 
     func testLongVideo() async throws {
         // Ten minutes in few pictures.
-        let file = try await video("Grachtenfilm_final.mov", TestVideo(rate: 5, scenes: Array(repeating: 100, count: 30), size: CGSize(width: 320, height: 180)))
+        let file = try await video(
+            TestVideo(rate: 5, scenes: Array(repeating: 100, count: 30), size: CGSize(width: 320, height: 180)), named: "Grachtenfilm_final.mov"
+        )
         for look in Look.allCases {
             launch(file: file, look: look)
             if folders.isEmpty { tap("Aus Dateien wählen") } else { app.cells.buttons.firstMatch.tap() }

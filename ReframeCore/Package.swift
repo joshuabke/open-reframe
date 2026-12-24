@@ -12,6 +12,6 @@ let package = Package(
     targets: [
         .target(name: "ReframeCore", path: ".", exclude: ["reframe-tool", "Tests"], sources: ["Timeline", "Crop", "Cuts", "Proxy", "Projects", "Pictures", "Import"]),
         .executableTarget(name: "reframe-tool", dependencies: ["ReframeCore"], path: "reframe-tool"),
-        .testTarget(name: "ReframeCoreTests", dependencies: ["ReframeCore"], path: "Tests/ReframeCoreTests"),
+        .testTarget(name: "ReframeCoreTests", dependencies: ["ReframeCore"], path: "Tests/ReframeCoreTests", resources: [.copy("TestVideo/long-b-groups.mov")]),
     ]
 )

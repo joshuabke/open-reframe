@@ -35,7 +35,7 @@ class AppCase: XCTestCase {
         app.launch()
     }
 
-    func video(_ name: String = "Test.mov", _ video: TestVideo) async throws -> URL {
+    func video(_ video: TestVideo, named name: String = "Test.mov") async throws -> URL {
         let url = folder.appending(path: name)
         try await video.write(to: url)
         return url

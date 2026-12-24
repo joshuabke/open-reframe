@@ -19,7 +19,7 @@ final class FlowTests: AppCase {
     /// On the disk a slash in a name is a colon.
     func testFromAFileToItsShotsAndBack() async throws {
         let name = "Hochzeit \"A:B\" 🎬.mov"
-        let file = try await video(name, TestVideo(scenes: [90, 70, 110, 60, 80]))
+        let file = try await video(TestVideo(scenes: [90, 70, 110, 60, 80]), named: name)
         launch(file: file)
         tap("Aus Dateien wählen")
         text("5 Shots")
@@ -69,7 +69,7 @@ final class FlowTests: AppCase {
     private static let scenes = Array(repeating: 200, count: 18)
 
     func testClosedDuringTheSearch() async throws {
-        let file = try await video("Grachtenfilm_final.mov", TestVideo(scenes: Self.scenes))
+        let file = try await video(TestVideo(scenes: Self.scenes), named: "Grachtenfilm_final.mov")
         launch(file: file)
         tap("Aus Dateien wählen")
         text("Schnitte werden gesucht")
