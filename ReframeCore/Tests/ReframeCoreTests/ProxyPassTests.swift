@@ -41,7 +41,7 @@ extension ProxyPass {
 }
 
 extension FrameSourceTests {
-    @Suite(.serialized) struct Pass {
+    @Suite(.serialized, .needs(.metal)) struct Pass {
         /// Cancels a pass after so many frames, counted from the start of the Range.
         func breakOff(_ pass: ProxyPass, _ folder: URL, after frames: Int) async throws {
             let task = Task { try await pass.run { if $0 >= frames { withUnsafeCurrentTask { $0?.cancel() } } } }
@@ -335,7 +335,8 @@ extension FrameSourceTests {
             return try await withTemporaryFolder { folder in
                 var facts = try await TestVideo.constant((25, 1), timescale: 600, count: 2).use { try await Source(url: $0).facts }
                 (facts.width, facts.height) = (640, 360)
-                let writer = try PieceWriter(url: folder.appendingPathComponent("film.mov"), shape: ProxyShape(facts), rate: FrameRate(25), first: 0)
+                (facts.colorPrimaries, facts.transferFunction, facts.yCbCrMatrix) = (primaries as String, transfer as String, matrix as String)
+                let writer = try PieceWriter(url: folder.appendingPathComponent("film.mov"), facts: facts, rate: FrameRate(25), first: 0)
                 let small = try await writer.append(Frame(number: 0, pixelBuffer: picture, isReplaced: false))
                 try await writer.finish()
                 return small
@@ -370,7 +371,7 @@ extension FrameSourceTests {
                         }
                         CVPixelBufferUnlockBaseAddress(picture, [])
                         let small = try await withTemporaryFolder { folder in
-                            let writer = try PieceWriter(url: folder.appendingPathComponent("film.mov"), shape: ProxyShape(facts), rate: FrameRate(25), first: 0)
+                            let writer = try PieceWriter(url: folder.appendingPathComponent("film.mov"), facts: facts, rate: FrameRate(25), first: 0)
                             let small = try await writer.append(Frame(number: 0, pixelBuffer: picture, isReplaced: false))
                             try await writer.finish()
                             return small
@@ -381,8 +382,7 @@ extension FrameSourceTests {
             }
         }
 
-        /// White at 203 nits is 75 % of the signal in HLG and 58 % in PQ. Taken as Rec.709 without a conversion, HLG
-        /// would be pale and PQ grey.
+        /// White on paper is 75 % of the signal in HLG and 58 % in PQ. Both look the same in the Proxy, and as in the film.
         @Test(arguments: [(kCVImageBufferTransferFunction_ITU_R_2100_HLG as String, 721), (kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String, 573)])
         func hdrBecomesRec709(_ transfer: String, _ white: Int) async throws {
             let (primaries, matrix) = (kCVImageBufferColorPrimaries_ITU_R_2020, kCVImageBufferYCbCrMatrix_ITU_R_2020)
@@ -390,39 +390,51 @@ extension FrameSourceTests {
             for y in [64, 200, 350, 500, white] {
                 let picture = try await inTheProxy(y, primaries: primaries, transfer: transfer as CFString, matrix: matrix)
                 let brightness = Int(picture.brightness[picture.brightness.count / 2])
-                print("\(transfer): \(y) becomes \(brightness)")
                 #expect(brightness > last && brightness <= 235)
                 #expect(picture.color.allSatisfy { abs(Int($0) - 128) <= 1 })
                 last = brightness
             }
-            #expect(last != white / 4 && (130 ... 225).contains(last))
+            #expect(abs(last - 211) <= 1, "\(last)")
             // A red of Rec.2020 needs a larger number in the smaller Rec.709.
             let red = try await inTheProxy(400, 400, 700, primaries: primaries, transfer: transfer as CFString, matrix: matrix)
             #expect(red.color[red.brightness.count + 1] > 180)
         }
-    }
-}
 
-/// A disk of its own, so that it can be full.
-private func withSmallDisk(megabytes: Int, _ body: (URL) async throws -> Void) async throws {
-    try await withTemporaryFolder { folder in
-        let (image, disk) = (folder.appendingPathComponent("disk.dmg"), folder.appendingPathComponent("disk"))
-        let hdiutil = { (arguments: [String]) in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-            process.arguments = arguments + ["-quiet"]
-            try process.run()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { throw TestVideo.Failure(description: "hdiutil \(arguments[0]): \(process.terminationStatus)") }
+        /// The editor shows the Proxy, so its colours are those of the finished film, and they mean the same.
+        @Test(.needs(.metal), .needs(.hevc10), arguments: [
+            PictureDrawingTests.hlg, PictureDrawingTests.pq, .rec709,
+            ColorTags(primaries: AVVideoColorPrimaries_SMPTE_C, transfer: AVVideoTransferFunction_ITU_R_709_2, matrix: AVVideoYCbCrMatrix_ITU_R_601_4),
+        ])
+        func looksLikeTheExport(_ tags: ColorTags) async throws {
+            try await withTemporaryFolder { folder in
+                let (original, exported) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+                let recipe = TestFilm(pixelFormat: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, tags: tags, video: .constant((25, 1), timescale: 600, count: 5))
+                // Eight greys above eight colours.
+                try await recipe.write(to: original) { _, picture in
+                    picture.paint(0) { x, y in (Double(y < 90 ? 100 + 100 * (x / 40) : 420), 0) }
+                    picture.paint(1) { x, y in y < 45 ? (512, 512) : (Double(400 + 32 * (x / 20)), Double(620 - 32 * (x / 20))) }
+                }
+                let source = try await Source(url: original)
+                let proxy = try await Source(url: ProxyPass(source, folder: folder.appendingPathComponent("proxy")).run().films[0])
+                let whole = Export.Shot(frames: 0 ..< 5, framing: Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1))))
+                _ = try await Export(source, shots: [whole], targetRatio: 16.0 / 9, size: .maximum).run(to: exported)
+                let film = try await Source(url: exported)
+                #expect((film.facts.width, film.facts.height, film.facts.bitDepth) == (320, 180, 8))
+                #expect(proxy.facts.colorTags == film.facts.colorTags && proxy.facts.colorTags == (tags.isHDR ? .rec709 : tags))
+                var pictures: [[Int]] = []
+                for each in [proxy, film] {
+                    for try await frame in each.frames(2 ..< 3) {
+                        let planes = (0 ..< 3).map { frame.pixelBuffer.values($0) }
+                        pictures.append((0 ..< 16).flatMap { field in
+                            let (x, y) = (20 + 40 * (field % 8), 45 + 90 * (field / 8))
+                            return [Int(planes[0][x, y]), Int(planes[1][x / 2, y / 2]), Int(planes[2][x / 2, y / 2])]
+                        })
+                    }
+                }
+                let off = zip(pictures[0], pictures[1]).map { abs($0 - $1) }.max()!
+                print("Proxy and film, \(tags.transfer ?? "no transfer"): \(off) of 255 apart")
+                #expect(off <= 2, "\(pictures)")
+            }
         }
-        try hdiutil(["create", "-size", "\(megabytes)m", "-fs", "HFS+", "-volname", "small", image.path])
-        try hdiutil(["attach", image.path, "-nobrowse", "-mountpoint", disk.path])
-        do {
-            try await body(disk)
-        } catch {
-            try? hdiutil(["detach", disk.path, "-force"])
-            throw error
-        }
-        try hdiutil(["detach", disk.path, "-force"])
     }
 }

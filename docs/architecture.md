@@ -120,7 +120,7 @@ A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, C
 
 The Range is decoded once at full rate, with the screen kept on. Each frame goes to two places:
 
-- **Proxy:** H.264, 8 bit, Rec.709, long side 1920 px at most, never larger than the Source, square pixels, a keyframe twice a second. It is turned for display like the Source. HDR is converted by VideoToolbox. The sound is not copied; the player takes it from the Source.
+- **Proxy:** H.264, 8 bit, long side 1920 px at most, never larger than the Source, square pixels, a keyframe twice a second. It is turned for display like the Source. It is drawn by the same routine as the export, so its colours are those of a film in H.264: HDR becomes Rec.709, everything else keeps its tags. The sound is not copied; the player takes it from the Source.
 - **Cuts:** every frame, as 64 by 36 cells of the finished Proxy picture. Anything less than the full rate is not frame-exact. The method is our own code; [PySceneDetect](https://www.scenedetect.com) (BSD-3) is the reference it is compared with.
 
 A Cut is found like this:
@@ -162,12 +162,23 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 FrameSource -> Metal (Crop and scale per frame) -> AVAssetWriter (H.264 or HEVC, sound) -> MP4
 ```
 
-- One Metal routine for preview and export. It takes the Crop in fractions of a pixel and works directly on the brightness and colour planes, each with its own sample position. ProRes is asked for in planes too, which the decoder fills itself: 4:2:2 with 10 bit, 4:4:4 with 12 bit in planes of 16 bit. Whether every value survives that is not measured yet. The filter gets wider when the picture shrinks, otherwise fine detail flickers.
-- Because nothing is converted to RGB, Rec.709 and log pass through unchanged and keep their tags. HDR (HLG, PQ) becomes Rec.709 for the Proxy and for 8 bit exports, after scaling. A 10 bit HEVC export stays HDR.
-- One encode. At most a few pixel buffers are in flight; a 5952x3968 frame in 10 bit takes 71 MB (4:2:0) or 94 MB (4:2:2).
-- **Sizes:** "Social" has a short side of 1080 px, "Maximum" has the pixels of the largest Crop. All Shots have the same size, both sides are even.
-- **Files:** H.264, 8 bit, AAC by default; HEVC 10 bit as an option, and automatically when the size is beyond what H.264 allows.
-- AAC sound is copied, everything else is encoded to AAC.
+- One Metal routine for Proxy, preview and export, `PictureDrawing`. It takes the Crop in fractions of a pixel and works directly on the brightness and colour planes, each with its own sample position, which the file names (left if it does not). ProRes is asked for in planes too, which the decoder fills itself: 4:2:2 with 10 bit, 4:4:4 with 12 bit in planes of 16 bit. Whether every value survives that is not measured yet.
+- It works in two steps, rows and then columns. The weights of the filter (spline over three samples to each side) are worked out on the CPU in double precision for every column and row of the result, so the GPU only multiplies and adds. The filter gets wider when the picture shrinks, otherwise fine detail flickers. Rotation, mirroring and pixels that are not square are only another place to read from.
+- The second step is a function in the shader. What comes after it is the only part that differs: storing the values, turning HDR into Rec.709, and later the picture for the screen.
+- Because nothing is converted to RGB, Rec.709 and log pass through unchanged and keep primaries, transfer, matrix and range, also where the file leaves one out. MP4 has no place for the name of a log curve (Apple Log), so that one is lost. From 10 to 8 bit the values are rounded, without dithering.
+- **HDR** (HLG, PQ) becomes Rec.709 for the Proxy and 8 bit exports, after scaling. Both are turned into the light of a display, HLG as on one with 1000 cd/m², then into the primaries of Rec.709 and a gamma of 2.4. Light up to half of white on paper (203 cd/m²) stays what it is; above, a curve bends it so that 1000 cd/m² just reaches the end of the range. White on paper becomes 211 of 235 in both. The strongest of red, green and blue decides for all three, so highlights keep their hue. A 10 bit HEVC export stays HDR; the data of Dolby Vision are not copied.
+- One encode. At most 8 drawn pictures wait for the encoder; a 5952x3968 frame in 10 bit takes 71 MB (4:2:0) or 94 MB (4:2:2).
+- **Sizes:** "Social" has a short side of 1080 px, "Maximum" has the pixels of the largest Crop. All Shots have the same size, both sides are even. The formula gets the ratio of the finished film as `Z`, 1214 to 2160 and not 9 to 16, so even sides distort nothing and in "Maximum" a pixel stays a pixel.
+- **Files:** MP4 with H.264, 8 bit, by default; HEVC 10 bit as an option, and automatically when the film is beyond level 5.2 of H.264 or has a side of more than 4096 px.
+- **Before the first frame** the free space is compared with what the film will need, and one picture is encoded in the wanted size: whether an encoder exists is known only then.
+- The film is written next to its place and moved there when it is complete. A cancelled or failed export leaves nothing, and the film before it stays. If its place is the Source, however the path is written, it is refused.
+- **Sound:** what a player plays, that is all tracks that are switched on.
+  - One track in AAC with one or two channels and without cuts in its edit list is copied. Everything else is encoded to AAC, 96 kbit/s for each channel, 44.1 or 48 kHz.
+  - Several tracks are mixed into one with two channels.
+  - More than two channels become two. The system mixes channels that have a name (5.1).
+  - Channels without a name, as cameras and recorders write them, get one first, in each track by itself: the system would put them on the left side or drop them. One alone is mono and heard on both sides, of several the first two are left and right, and the others are left out. So two tracks with one channel each are both heard on both sides.
+  - Without sound in the exported part the film has no sound track.
+  - The film starts with the first frame of the Range, and the sound is moved by the same amount. The packets before it that the decoder needs are in the file, and its edit list hides them.
 - The app has to stay open during an export, and the screen stays on: without the GPU there is no drawing, and an iPhone does not promise the GPU in the background. If the export is interrupted, the Shots are safe and it starts again.
 
 ## To be measured first, on an iPhone 15 Pro
@@ -181,7 +192,7 @@ A small app without a real interface ([tools/iphone-measure](../tools/iphone-mea
 | Speed, memory and heat of a decode with a Proxy over 40 minutes in 4K | the pass over the Source, a warning before a long run |
 | Does iOS 26 offer the GPU to a continued processing task (`supportedResources`), and does decoding and encoding go on in the background? | whether the app has to stay open |
 
-How far the drawing routine deviates on a slow pan is measured in its tests. A prototype with another scaler reached 0.003 px.
+On a slow pan a soft spot is off by 0.005 px at most, measured in the tests. That is the rounding to 10 bit; without it the same sum is off by 0.0001 px.
 
 ## Privacy and licences
 

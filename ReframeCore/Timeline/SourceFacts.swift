@@ -23,6 +23,8 @@ public struct SourceFacts: Codable, Equatable, Sendable {
     public var colorPrimaries: String?
     public var transferFunction: String?
     public var yCbCrMatrix: String?
+    /// Where the colour samples of 4:2:0 and 4:2:2 lie. "Left" if the file does not say.
+    public var chromaLocation: String?
     /// This device can decode the format. `Source` tries it with a picture as well.
     public var isDecodable: Bool
 
@@ -105,6 +107,7 @@ public struct SourceFacts: Codable, Equatable, Sendable {
         colorPrimaries = format.fact(kCMFormatDescriptionExtension_ColorPrimaries) as? String
         transferFunction = format.fact(kCMFormatDescriptionExtension_TransferFunction) as? String
         yCbCrMatrix = format.fact(kCMFormatDescriptionExtension_YCbCrMatrix) as? String
+        chromaLocation = format.fact(kCMFormatDescriptionExtension_ChromaLocationTopField) as? String
 
         duration = MediaTime(try await asset.load(.duration))
         self.nominalRate = Double(nominalRate)
