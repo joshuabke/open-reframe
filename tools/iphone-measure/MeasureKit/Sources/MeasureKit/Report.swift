@@ -76,9 +76,7 @@ public final class ReportStore: Sendable {
 
     public var report: Report? { current.withLock { $0 } }
 
-    public func startOver() {
-        current.withLock { $0 = Report() }
-    }
+    public func startOver() { change { $0 = Report() } }
 
     /// Adds the steps the report does not know yet.
     func plan(_ steps: [MeasureStep]) {

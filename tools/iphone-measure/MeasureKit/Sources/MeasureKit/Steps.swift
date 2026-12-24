@@ -68,15 +68,13 @@ public func makeVideosForIPhone(
     for spec in ClipSpec.madeElsewhere {
         let url = directory.appending(path: "\(spec.id).mov")
         if fileSize(url) > 0 { continue }
-        // Under another name until it is complete, so that a broken one is never copied.
-        let partial = directory.appending(path: "unfertig.tmp")
-        try await makeClip(spec, frames: frames, at: partial)
-        try FileManager.default.moveItem(at: partial, to: url)
+        try await makeClip(spec, frames: frames, at: url)
         status("\(url.lastPathComponent): \(try await clipFacts(url).text)")
     }
 }
 
-/// Encodes a test video and makes sure that it is what was asked for.
+/// Encodes a test video and makes sure that it is what was asked for. It gets its name only when it is complete, so
+/// that a later step or copy never takes one the app was ended in.
 @discardableResult
 func makeClip(
     _ spec: ClipSpec, frames: Int, at url: URL, progress: @Sendable (Int) -> Void = { _ in }
@@ -87,12 +85,13 @@ func makeClip(
     if let free = freeSpace(at: directory), free < expected * 3 / 2 + 1_000_000_000 {
         throw MeasureError("Zu wenig Speicherplatz: \(free / 1_000_000) MB frei, das Video braucht \(expected / 1_000_000) MB")
     }
-    let result = try await encodeClip(spec, frames: frames, to: url, progress: progress)
-    let facts = try await clipFacts(url)
-    guard facts.matches(spec) else {
-        try? FileManager.default.removeItem(at: url)
-        throw MeasureError("Die Datei ist \(facts.text) statt \(spec.title)")
-    }
+    let partial = url.appendingPathExtension("partial.mov")
+    defer { try? FileManager.default.removeItem(at: partial) }
+    let result = try await encodeClip(spec, frames: frames, to: partial, progress: progress)
+    let facts = try await clipFacts(partial)
+    guard facts.matches(spec) else { throw MeasureError("Die Datei ist \(facts.text) statt \(spec.title)") }
+    try? FileManager.default.removeItem(at: url)
+    try FileManager.default.moveItem(at: partial, to: url)
     return (result, facts)
 }
 
