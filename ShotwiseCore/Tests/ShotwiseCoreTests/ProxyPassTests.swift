@@ -100,7 +100,7 @@ extension FrameSourceTests {
             }
         }
 
-        @Test(arguments: [(FrameRate(60000, 1001), Int32(600)), (FrameRate(120), 90000), (FrameRate(24000, 1001), 24000)])
+        @Test(arguments: [(FrameRate(60000, 1001), 600), (FrameRate(120), 90000), (FrameRate(24000, 1001), 24000)] as [(FrameRate, Int32)])
         func otherRates(_ rate: FrameRate, _ timescale: Int32) async throws {
             var video = TestVideo.constant((Int64(rate.numerator), Int64(rate.denominator)), timescale: timescale, count: 320)
             video.scenes = [150, 149, 21].enumerated().map { Scene(length: $0.element, look: $0.offset + 1, objects: .fast) }
