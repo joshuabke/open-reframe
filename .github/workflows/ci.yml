@@ -31,6 +31,14 @@ jobs:
         env:
           # What this runner can do. If one of them stops working, that is a failure and not a skipped test.
           REFRAME_NEEDS: h264,hevc8,hevc10,prores422,metal,vision
-        run: swift test
+        # A test that is cancelled stops half way, but Swift does not count it as failed.
+        shell: bash
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee "$RUNNER_TEMP/test.log"
+          if grep -E 'Test .+ was cancelled after' "$RUNNER_TEMP/test.log"; then
+            echo "::error::A test was cancelled before its end."
+            exit 1
+          fi
       - name: Build for iOS
         run: xcodebuild build -quiet -scheme ReframeCore -destination generic/platform=iOS -derivedDataPath .build/ios
