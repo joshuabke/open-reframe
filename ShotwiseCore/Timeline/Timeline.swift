@@ -12,6 +12,8 @@ public struct Timeline: Sendable {
     public let length: Int
     /// Where frame 0 lies in the times of the asset. Negative if the edit list cuts into the first picture.
     public let zero: CMTime
+    /// Where the first picture comes into view. After `zero` if the edit list cuts into it.
+    let begin: CMTime
 
     /// The pictures as they are shown, in ticks from `zero`.
     let pictures: [PictureSpan]
@@ -22,7 +24,7 @@ public struct Timeline: Sendable {
         let scale = index.timescale
         var shown: [PictureSpan] = []
         var used: [Int64] = []
-        var zero = CMTime.zero
+        var (zero, begin) = (CMTime.zero, CMTime.zero)
 
         for segment in index.segments {
             let (source, target) = (segment.source, segment.target)
@@ -39,6 +41,7 @@ public struct Timeline: Sendable {
                 if shown.isEmpty {
                     // The first picture counts from its own start, even if only its end is shown.
                     zero = target.start - source.start + CMTime(value: picture.start, timescale: scale)
+                    begin = CMTimeMaximum(zero, target.start)
                     let end = min(picture.duration, (target.end - zero).ticks(scale, .nearest))
                     shown.append(PictureSpan(start: 0, duration: max(1, end)))
                     continue
@@ -61,6 +64,7 @@ public struct Timeline: Sendable {
         self.rate = rate ?? choice.rate
         self.isConstant = choice.isConstant
         self.zero = zero
+        self.begin = begin
         self.pictures = shown
         self.timescale = scale
         let (perTick, perFrame) = (Int128(self.rate.numerator), Int128(scale) * Int128(self.rate.denominator))

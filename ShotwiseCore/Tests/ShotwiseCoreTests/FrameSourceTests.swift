@@ -46,7 +46,7 @@ extension TestVideo {
 
     @Test func missingPictures() async throws {
         var video = TestVideo.constant((30000, 1001), timescale: 600, count: 400)
-        video.ticks = video.ticks.enumerated().filter { $0.offset % 9 != 3 && !(100 ..< 112).contains($0.offset) }.map(\.element)
+        video.ticks = video.ticks.enumerated().filter { $0.offset % 9 != 1 && !(100 ..< 112).contains($0.offset) }.map(\.element)
         try await video.use { url in
             let source = try await Source(url: url)
             #expect(source.timeline.rate == FrameRate(30000, 1001))
@@ -137,6 +137,19 @@ extension TestVideo {
             #expect(source.timeline.rate == FrameRate(25))
             // Pictures 5 to 29, then six ticks of 30. Picture 2 follows at 25.25 frames, picture 3 at 26.04.
             let expected = Array(5 ..< 30) + Array(2 ..< 20)
+            #expect(try await source.frames().numbers() == expected)
+            for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
+        }
+    }
+
+    @Test func aPauseBetweenPicturesIsNotAPicture() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 60).use { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("pause.mov")
+            let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from * 24, timescale: 600), end: CMTime(value: to * 24, timescale: 600)) }
+            try await splice(url, [part(0, 20), part(30, 40)], pause: CMTime(value: 5 * 24, timescale: 600), at: CMTime(value: 20 * 24, timescale: 600), to: target)
+            let source = try await Source(url: target)
+            // The decoder shows black there. The Timeline holds the last picture.
+            let expected = Array(0 ..< 20) + Array(repeating: 19, count: 5) + Array(30 ..< 40)
             #expect(try await source.frames().numbers() == expected)
             for start in expected.indices { #expect(try await source.frames(start ..< start + 1).numbers() == [expected[start]]) }
         }

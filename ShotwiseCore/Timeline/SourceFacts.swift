@@ -116,16 +116,12 @@ public struct SourceFacts: Codable, Equatable, Sendable {
         }
         sound = try await Sound(asset: asset)
         isDecodable = false
-        if try await track.load(.isDecodable) {
-            isDecodable = try await Self.decodesFirstPicture(asset: asset, track: track.trackID, pixelFormat: pixelFormat)
-        }
-    }
-
-    private static func decodesFirstPicture(asset: AVURLAsset, track: CMPersistentTrackID, pixelFormat: OSType) async throws -> Bool {
-        do {
-            return try await PictureReader(asset: asset, track: track, start: nil, pixelFormat: pixelFormat).next() != nil
-        } catch let error where !(error is CancellationError) {
-            return false
+        // Not at zero: a pause at the beginning would be filled with black, which proves nothing.
+        if let first = segments.first(where: { !$0.isEmpty }), try await track.load(.isDecodable) {
+            let reader = PictureReader(asset: asset, track: track.trackID, start: first.timeMapping.target.start, pixelFormat: pixelFormat)
+            do {
+                isDecodable = try await reader.next() != nil
+            } catch let error where !(error is CancellationError) {}
         }
     }
 }

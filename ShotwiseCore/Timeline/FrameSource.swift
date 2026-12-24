@@ -47,7 +47,7 @@ public struct FrameSource: AsyncSequence, Sendable {
                     throw SourceError.readFailed(frame: frame, underlying: error)
                 }
                 guard let decoded else { throw SourceError.readFailed(frame: frame, underlying: nil) }
-                current = (timeline.picture(shownAt: decoded.time, after: current?.index), decoded)
+                if let index = timeline.picture(shownAt: decoded.time, after: current?.index) { current = (index, decoded) }
             }
             // A picture the decoder left out must not shift the ones after it.
             guard let current, current.index == wanted else { throw SourceError.readFailed(frame: frame, underlying: nil) }
@@ -59,20 +59,22 @@ public struct FrameSource: AsyncSequence, Sendable {
 
 extension Timeline {
     /// Where the decoder has to start for this picture: in its middle, so that no rounding leads to the one before.
-    /// Nil is the beginning, where the first picture may be shown only from its middle on or later than zero.
-    func entry(to index: Int) -> CMTime? {
-        guard index > 0 else { return nil }
+    func entry(to index: Int) -> CMTime {
+        guard index > 0 else { return begin }
         return zero + CMTime(value: pictures[index].start + pictures[index].duration / 2, timescale: timescale)
     }
 
-    /// The picture a decoded buffer belongs to. The first buffer after a jump has the time of the jump, all others
-    /// have their own start, rounded a tick differently at worst.
-    func picture(shownAt time: CMTime, after previous: Int?) -> Int {
+    /// The picture a decoded buffer belongs to, nil if it belongs to none: the decoder fills gaps in the edit list with
+    /// black. The first buffer has the time at which the decoder was started, all others have the start of their
+    /// picture, rounded a tick differently at worst.
+    func picture(shownAt time: CMTime, after previous: Int?) -> Int? {
         let ticks = (time - zero).ticks(timescale, .nearest)
-        let last = max(0, pictures.partitioningIndex { $0.start > ticks } - 1)
-        guard let previous, last + 1 < pictures.count else { return last }
-        let nearest = pictures[last + 1].start - ticks < ticks - pictures[last].start ? last + 1 : last
-        return Swift.max(nearest, previous)
+        let next = pictures.partitioningIndex { $0.start > ticks }
+        guard let previous else { return next > 0 && ticks < pictures[next - 1].end ? next - 1 : nil }
+        if next < pictures.count, next == 0 || pictures[next].start - ticks < ticks - pictures[next - 1].start {
+            return next > previous ? next : nil
+        }
+        return next - 1 > previous && ticks < pictures[next - 1].end ? next - 1 : nil
     }
 }
 
@@ -88,11 +90,11 @@ actor PictureReader {
 
     private let asset: AVURLAsset
     private let track: CMPersistentTrackID
-    private let start: CMTime?
+    private let start: CMTime
     private let pixelFormat: OSType
     private var decoder: Decoder?
 
-    init(asset: AVURLAsset, track: CMPersistentTrackID, start: CMTime?, pixelFormat: OSType) {
+    init(asset: AVURLAsset, track: CMPersistentTrackID, start: CMTime, pixelFormat: OSType) {
         self.asset = asset
         self.track = track
         self.start = start
@@ -113,7 +115,6 @@ actor PictureReader {
                     if decoder.reader.status == .failed { throw decoder.reader.error ?? CocoaError(.fileReadUnknown) }
                     return nil
                 }
-                // Gaps in the edit list come as buffers without a picture.
                 if let buffer = sample.imageBuffer {
                     return Decoded(time: sample.presentationTimeStamp, pixelBuffer: buffer)
                 }
@@ -128,7 +129,7 @@ actor PictureReader {
         let reader: AVAssetReader
         let output: AVAssetReaderTrackOutput
 
-        init(_ asset: AVAsset, _ track: AVAssetTrack, _ start: CMTime?, _ pixelFormat: OSType) throws {
+        init(_ asset: AVAsset, _ track: AVAssetTrack, _ start: CMTime, _ pixelFormat: OSType) throws {
             reader = try AVAssetReader(asset: asset)
             output = AVAssetReaderTrackOutput(track: track, outputSettings: [
                 kCVPixelBufferPixelFormatTypeKey as String: pixelFormat,
@@ -138,7 +139,7 @@ actor PictureReader {
             output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { throw CocoaError(.fileReadCorruptFile) }
             reader.add(output)
-            if let start { reader.timeRange = CMTimeRange(start: start, end: .positiveInfinity) }
+            reader.timeRange = CMTimeRange(start: start, end: .positiveInfinity)
             guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
         }
 

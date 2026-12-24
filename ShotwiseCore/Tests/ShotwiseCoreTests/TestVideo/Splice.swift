@@ -2,9 +2,9 @@
 
 import AVFoundation
 
-/// Puts parts of a video one behind the other in the edit list, without touching the pictures, and can play the first
-/// part at another speed.
-func splice(_ url: URL, _ parts: [CMTimeRange], pause: CMTime? = nil, firstPartLasts: CMTime? = nil, to target: URL) async throws {
+/// Puts parts of a video one behind the other in the edit list, without touching the pictures. It can leave a pause and
+/// play the first part at another speed.
+func splice(_ url: URL, _ parts: [CMTimeRange], pause: CMTime? = nil, at: CMTime = .zero, firstPartLasts: CMTime? = nil, to target: URL) async throws {
     let source = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     let track = try await source.loadTracks(withMediaType: .video)[0]
     let movie = try AVMutableMovie(settingsFrom: nil, options: nil)
@@ -17,6 +17,6 @@ func splice(_ url: URL, _ parts: [CMTimeRange], pause: CMTime? = nil, firstPartL
         try copy.insertTimeRange(part, of: track, at: copy.timeRange.end.isNumeric ? copy.timeRange.end : .zero, copySampleData: true)
     }
     if let firstPartLasts { copy.scaleTimeRange(CMTimeRange(start: .zero, duration: parts[0].duration), toDuration: firstPartLasts) }
-    if let pause { copy.insertEmptyTimeRange(CMTimeRange(start: .zero, duration: pause)) }
+    if let pause { copy.insertEmptyTimeRange(CMTimeRange(start: at, duration: pause)) }
     try movie.writeHeader(to: target, fileType: .mov, options: .addMovieHeaderToDestination)
 }
