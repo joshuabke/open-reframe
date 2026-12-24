@@ -160,8 +160,8 @@ final class FlowTests: AppCase {
         XCTAssert(videos.firstMatch.waitForExistence(timeout: 60), "no video in Photos")
         // The picker is another app, which does not say whether its pictures can be tapped.
         videos.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        wait("import", timeout: 60) { !folders.isEmpty }
-        wait("search", timeout: 120) { (try? project()["state"] as? String) == "ready" }
+        text("Der Ausschnitt sitzt überall in der Mitte.", timeout: 180)
+        XCTAssertEqual(try project()["state"] as? String, "ready")
         picture("fotos-uebersicht")
     }
 }
