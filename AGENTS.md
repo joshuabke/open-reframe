@@ -32,7 +32,7 @@ Native iPhone app (SwiftUI, App Store) that reframes a finished video shot by sh
 
 - Code, comments, issues and commits in English. The interface is German.
 - One short branch off `main` per change, in a worktree. PRs are squash-merged: the title becomes the commit on `main` (Conventional Commits, checked by `.github/workflows/pr-title.yml`).
-- Every source file starts with `// Shotwise. AGPL-3.0 with the additional permission in LICENSE-APP-STORES.md`. `LICENSE` stays word for word.
+- Every Swift and Metal file starts with `// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md`. `LICENSE` stays word for word.
 - No attribution lines of any kind in commits, PRs, issues or files.
 
 ## Maintaining this file
