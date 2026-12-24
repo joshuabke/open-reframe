@@ -1,0 +1,216 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import CoreGraphics
+import CoreVideo
+import Foundation
+import Synchronization
+import ImageIO
+import Testing
+@testable import ReframeCore
+
+// MARK: What moves
+
+/// A picture as the decoder hands it out, painted with brightness only.
+private func picture(_ brightness: (_ x: Double, _ y: Double) -> Double) -> CVPixelBuffer {
+    let (width, height) = (640, 360)
+    var made: CVPixelBuffer?
+    CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, &made)
+    CVPixelBufferLockBaseAddress(made!, [])
+    let (base, stride) = (CVPixelBufferGetBaseAddressOfPlane(made!, 0)!.assumingMemoryBound(to: UInt8.self), CVPixelBufferGetBytesPerRowOfPlane(made!, 0))
+    for y in 0 ..< height {
+        for x in 0 ..< width { base[y * stride + x] = UInt8(min(max(brightness(Double(x) / Double(width), Double(y) / Double(height)), 0), 1) * 219 + 16) }
+    }
+    CVPixelBufferUnlockBaseAddress(made!, [])
+    return made!
+}
+
+/// A picture from the mockups, larger than what is seen of it at first, so that a camera can move over it.
+private let scenery: @Sendable (_ x: Double, _ y: Double) -> Double = {
+    let (width, height) = (960, 540)
+    var pixels = [UInt8](repeating: 0, count: width * height)
+    let source = CGImageSourceCreateWithURL(Scene.Still.file("k09") as CFURL, nil)!
+    CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+        .draw(CGImageSourceCreateImageAtIndex(source, 0, nil)!, in: CGRect(x: 0, y: 0, width: width, height: height))
+    let values = pixels.map { 0.1 + Double($0) / 255 * 0.7 }
+    return { x, y in
+        let (x, y) = ((0.2 + 0.6 * x) * Double(width), (0.2 + 0.6 * y) * Double(height))
+        let (column, row) = (min(max(Int(x), 0), width - 2), min(max(Int(y), 0), height - 2))
+        let (dx, dy) = (x - Double(column), y - Double(row))
+        let above = values[row * width + column] * (1 - dx) + values[row * width + column + 1] * dx
+        let below = values[(row + 1) * width + column] * (1 - dx) + values[(row + 1) * width + column + 1] * dx
+        return above * (1 - dy) + below * dy
+    }
+}()
+
+private func disc(_ x: Double, _ y: Double, at centre: Double, radius: Double = 0.07) -> Bool {
+    hypot(x - centre, (y - 0.5) * 9 / 16) < radius
+}
+
+private let upright = try! PictureTurn(JSONDecoder().decode(SourceFacts.self, from: JSONEncoder().encode(Project.sample().source)))
+
+private func change(_ before: CVPixelBuffer, _ now: CVPixelBuffer) throws -> PictureChange {
+    try CameraMovement(before: GrayPicture(before, turn: upright), now: GrayPicture(now, turn: upright)).change()
+}
+
+@Suite(.needs(.vision)) struct CameraMovementTests {
+    @Test(arguments: [(0.0, 0.0), (0.03, 0.0), (-0.08, 0.02), (0.15, -0.05)]) func theCameraAlone(_ way: (x: Double, y: Double)) throws {
+        let result = try change(picture(scenery), picture { scenery($0 + way.x, $1 + way.y) })
+        #expect(result.moved.isEmpty && !result.isLost)
+        #expect(abs(result.shift.x - way.x) < 0.01 && abs(result.shift.y - way.y * 9 / 16) < 0.01, "\("\(result.shift)")")
+        #expect(abs(result.travel - hypot(way.x, way.y * 9 / 16)) < 0.01)
+    }
+
+    @Test func zooming() throws {
+        let result = try change(picture(scenery), picture { scenery(0.5 + ($0 - 0.5) / 1.05, 0.5 + ($1 - 0.5) / 1.05) })
+        #expect(result.moved.isEmpty && !result.isLost && abs(result.shift.x) < 0.01 && abs(result.travel - 0.022) < 0.004)
+    }
+
+    @Test(arguments: [0.0, 0.05]) func somethingInFrontOfIt(_ shift: Double) throws {
+        let result = try change(picture { disc($0, $1, at: 0.2) ? 0.95 : scenery($0, $1) }, picture { disc($0, $1, at: 0.27) ? 0.95 : scenery($0 + shift, $1) })
+        #expect(!result.isLost && !result.moved.isEmpty && abs(result.shift.x - shift) < 0.01)
+        for cell in result.moved { #expect(result.span(of: cell, .x).lowerBound > 0.05 - shift && result.span(of: cell, .x).upperBound < 0.42) }
+    }
+
+    @Test func lightAndNoiseDoNotCount() throws {
+        var random = SeededNumbers(state: 5)
+        let still = picture(scenery)
+        let others: [(String, CVPixelBuffer)] = [
+            ("brighter", picture { 1.2 * scenery($0, $1) }),
+            ("darker", picture { 0.5 * scenery($0, $1) }),
+            ("a lamp on one side", picture { scenery($0, $1) * (0.6 + 0.6 * $0) }),
+            ("noise", picture { scenery($0, $1) + Double.random(in: -0.12 ... 0.12, using: &random) }),
+        ]
+        for (name, other) in others {
+            for result in [try change(still, other), try change(other, still)] {
+                #expect(result.moved.isEmpty && !result.isLost && result.travel < 0.01, "\(name)")
+            }
+        }
+    }
+
+    @Test func nothingToSee() throws {
+        for picture in [picture { _, _ in 0 }, picture { _, y in 0.5 + 0.3 * y }] {
+            let result = try change(picture, picture)
+            #expect(result.moved.isEmpty && !result.isLost && result.travel < 0.01)
+        }
+    }
+
+    @Test func anotherPictureIsNoMovement() throws {
+        #expect(try change(picture(scenery), picture { scenery($1 + 3, 5 - $0) }).isLost)
+    }
+}
+
+/// The same way as the transform with which the Proxy is stored.
+@Test(arguments: [0, 90, 180, 270], [false, true]) func turningMatchesTheProxy(_ rotation: Int, _ isMirrored: Bool) {
+    var facts = Project.sample().source
+    (facts.width, facts.height, facts.rotation, facts.isMirrored) = (64, 48, rotation, isMirrored)
+    let transform = ProxyShape(facts).transform
+    let whole = CGRect(x: 0, y: 0, width: 64, height: 48).applying(transform)
+    for (x, y) in [(0, 0), (5, 0), (0, 7), (31, 20)] {
+        let stored = PictureTurn(facts).stored(x, y, width: 64, height: 48)
+        let shown = CGPoint(x: Double(stored.x) + 0.5, y: Double(stored.y) + 0.5).applying(transform)
+        #expect(abs(shown.x - whole.minX - Double(x) - 0.5) < 1e-6 && abs(shown.y - whole.minY - Double(y) - 0.5) < 1e-6)
+    }
+}
+
+// MARK: The whole way
+
+extension TestVideo {
+    /// Shots with pictures from the mockups, or with generated scenery where there is no name.
+    static func stills(_ scenes: [Scene], width: Int = 1280, height: Int = 720, rotation: Int = 0) -> TestVideo {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: scenes.reduce(0) { $0 + $1.length })
+        (video.width, video.height, video.rotation, video.scenes, video.isNumbered) = (width, height, rotation, scenes, false)
+        return video
+    }
+
+    /// With the Proxy and its Cuts.
+    func suggest<Result>(_ target: TargetRatio = .portrait, _ body: (Autoframe, ShotList) async throws -> Result) async throws -> Result {
+        try await use { url in
+            let source = try await Source(url: url)
+            let folder = url.deletingLastPathComponent().appendingPathComponent("proxy")
+            let result = try await ProxyPass(source, folder: folder).run()
+            let formula = CropFormula(sourceRatio: source.facts.aspectRatio, targetRatio: target.value, rate: source.timeline.rate)
+            let autoframe = Autoframe(proxy: folder, range: 0 ..< source.timeline.length, formula: formula, sourceRatio: source.facts.aspectRatio)
+            return try await body(autoframe, ShotList(range: 0 ..< source.timeline.length, cuts: result.cuts))
+        }
+    }
+}
+
+@Suite(.needs(.vision), .serialized) struct AutoframeTests {
+    @Test func pictures() {
+        let rate = FrameRate(24)
+        #expect(Autoframe.samples(of: 7 ..< 8, rate) == [7])
+        #expect(Autoframe.samples(of: 7 ..< 9, rate) == [7, 8])
+        #expect(Autoframe.samples(of: 10 ..< 20, rate) == [10, 14, 19])
+        let long = Autoframe.samples(of: 100 ..< 1000, rate)
+        #expect(long.first == 100 && long.last == 999 && long.count == 114)
+        #expect(zip(long, long.dropFirst()).allSatisfy { (7 ... 8).contains($1 - $0) })
+        #expect(Autoframe.samples(of: 0 ..< 1200, FrameRate(120)).count == 31)
+    }
+
+    /// Eyes and mouth of schnitt-a are around 0.55, those of schnitt-b around 0.5. The Shots reach over the border of two
+    /// pieces.
+    @Test(arguments: [0, 90, 180, 270]) func facesInAnyDirection(_ rotation: Int) async throws {
+        let scenes = [Scene(length: 280, still: .init(name: "schnitt-a")), Scene(length: 60, still: .init(name: "schnitt-b")), Scene(length: 1, still: .init(name: "schnitt-a"))]
+        let (width, height) = rotation % 180 == 0 ? (1280, 720) : (720, 1280)
+        try await TestVideo.stills(Array(scenes[0 ... 1]), width: width, height: height, rotation: rotation).suggest { autoframe, _ in
+            let found = try await autoframe.run([0 ..< 280, 280 ..< 340, 339 ..< 340])
+            #expect((0.48 ... 0.62).contains(found[0].crop.cx) && (0.43 ... 0.57).contains(found[1].crop.cx) && (0.43 ... 0.57).contains(found[2].crop.cx))
+            #expect(found.allSatisfy { $0.confidence > 0.8 && $0.movement == nil && $0.crop.cy == 0.5 && $0.crop.s == 1 })
+        }
+    }
+
+    @Test func twoPeopleAreUnsure() async throws {
+        try await TestVideo.stills([Scene(length: 30, still: .init(name: "k01"))]).suggest { autoframe, _ in
+            let found = try await autoframe.run([0 ..< 30])
+            #expect(found[0].confidence < 0.6 && found[0].doubts.contains(.onlyOneFits))
+        }
+    }
+
+    @Test func nothingButTheCamera() async throws {
+        // A slow pan, a still picture and black.
+        let scenes = [Scene(length: 50, look: 5, objects: .none, pan: 0.004), Scene(length: 50, look: 3, objects: .none), Scene(length: 50, look: 3, objects: .none, disturbances: [.blackout(at: 0, lasting: 50)])]
+        try await TestVideo.stills(scenes).suggest { autoframe, _ in
+            let found = try await autoframe.run([0 ..< 50, 50 ..< 100, 100 ..< 150])
+            #expect(found.allSatisfy { $0.crop == KeyCrop(cx: 0.5, cy: 0.5, s: 1) && $0.confidence < Suggestion.unsureBelow && $0.doubts.contains(.nothingFound) })
+        }
+    }
+
+    @Test func theSameCameraAgain() async throws {
+        // Every camera pans a little, and never the same way twice.
+        let names = ["schnitt-a", "k09", "schnitt-a", "k16", "k09", "schnitt-b", "schnitt-a"]
+        let scenes = names.enumerated().map { Scene(length: 20, still: .init(name: $0.element), pan: 0.001 * Double($0.offset + 1)) }
+        try await TestVideo.stills(scenes).suggest { autoframe, _ in
+            let shots = ShotList(range: 0 ..< 140, cuts: Array(stride(from: 20, to: 140, by: 20)))
+            let looks = try await autoframe.looks(of: shots.map(\.frames))
+            let edited = shots.zoomed(2, to: 2)
+            for index in shots.indices {
+                let expected = shots.indices.filter { $0 != index && names[$0] == names[index] }
+                let similar = edited.similar(to: index, looks)
+                #expect(similar.map { $0.shot.lowerBound / 20 }.sorted() == expected)
+                #expect(similar.allSatisfy { $0.isSelected == ($0.shot != 40 ..< 60) })
+                #expect(similar.map(\.distance) == similar.map(\.distance).sorted())
+            }
+            // After an edit the look of the old Shot no longer counts.
+            #expect(edited.split(at: 45).similar(to: 0, looks).map(\.shot.lowerBound) == [120])
+        }
+    }
+
+    @Test func cancelledAndIncomplete() async throws {
+        try await TestVideo.stills([Scene(length: 100, look: 1), Scene(length: 100, look: 2), Scene(length: 100, look: 3), Scene(length: 100, look: 4)], width: 320, height: 180).suggest { autoframe, shots in
+            let done = Mutex<[Int]>([])
+            let task = Task { try await autoframe.run(shots.map(\.frames)) { number in
+                done.withLock { $0.append(number) }
+                if number == 2 { withUnsafeCurrentTask { $0?.cancel() } }
+            } }
+            await #expect(throws: CancellationError.self) { try await task.value }
+            #expect(done.withLock { $0 } == [1, 2])
+            let whole = try await autoframe.run(shots.map(\.frames))
+            #expect(whole.map(\.shot) == shots.map(\.frames))
+
+            // The Proxy of another Range, or one that is still being made.
+            let other = Autoframe(proxy: autoframe.proxy, range: 0 ..< 700, formula: autoframe.formula, sourceRatio: autoframe.sourceRatio)
+            await #expect(throws: SuggestionError.self) { try await other.run([310 ..< 330]) }
+            await #expect(throws: SuggestionError.self) { try await other.run([620 ..< 630]) }
+        }
+    }
+}

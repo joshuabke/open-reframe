@@ -43,7 +43,8 @@ struct GrayPicture: @unchecked Sendable {
     /// Long side of `buffer`. `values` are half as large.
     static let longSide = 320
 
-    /// For Vision. Nobody writes to it any more.
+    /// For Vision: only the contrast to the surroundings, limited, so that neither light nor something bright in front of
+    /// the camera decides how two pictures lie on each other. Nobody writes to it any more.
     let buffer: CVPixelBuffer
     let width: Int
     let height: Int
@@ -70,11 +71,7 @@ struct GrayPicture: @unchecked Sendable {
         guard error == kvImageNoError else { throw CocoaError(.featureUnsupported) }
 
         let (shownWidth, shownHeight) = turn.rotation % 180 == 0 ? (storedWidth, storedHeight) : (storedHeight, storedWidth)
-        var made: CVPixelBuffer?
-        CVPixelBufferCreate(nil, shownWidth, shownHeight, kCVPixelFormatType_OneComponent8, [
-            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
-        ] as CFDictionary, &made)
-        guard let made else { throw CocoaError(.featureUnsupported) }
+        let made = try Self.empty(shownWidth, shownHeight)
         CVPixelBufferLockBaseAddress(made, [])
         defer { CVPixelBufferUnlockBaseAddress(made, []) }
         let (width, height) = (shownWidth / 2, shownHeight / 2)
@@ -92,7 +89,53 @@ struct GrayPicture: @unchecked Sendable {
                 }
             }
         }
+        try Self.keepContrast(pixels, shownWidth, shownHeight, stride)
         (buffer, self.width, self.height, self.values) = (made, width, height, values)
+    }
+
+    private static func keepContrast(_ pixels: UnsafeMutablePointer<UInt8>, _ width: Int, _ height: Int, _ stride: Int) throws {
+        var picture = vImage_Buffer(data: pixels, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: stride)
+        var error = vImage_Error(kvImageNoError)
+        let around = [UInt8](unsafeUninitializedCapacity: width * height) { cells, count in
+            var target = vImage_Buffer(data: cells.baseAddress, height: picture.height, width: picture.width, rowBytes: width)
+            error = vImageBoxConvolve_Planar8(&picture, &target, nil, 0, 0, 15, 15, 0, vImage_Flags(kvImageEdgeExtend))
+            count = width * height
+        }
+        guard error == kvImageNoError else { throw CocoaError(.featureUnsupported) }
+        for y in 0 ..< height {
+            for x in 0 ..< width {
+                let contrast = Int(pixels[y * stride + x]) - Int(around[y * width + x])
+                pixels[y * stride + x] = UInt8(128 + min(max(5 * contrast, -100), 100))
+            }
+        }
+    }
+
+    /// A part of `buffer`, to be laid over another one.
+    func part(_ origin: SIMD2<Int>, _ size: SIMD2<Int>) throws -> CVPixelBuffer {
+        if origin == SIMD2(0, 0), size == SIMD2(CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer)) { return buffer }
+        let part = try Self.empty(size.x, size.y)
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        CVPixelBufferLockBaseAddress(part, [])
+        defer {
+            CVPixelBufferUnlockBaseAddress(part, [])
+            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+        }
+        for row in 0 ..< size.y {
+            memcpy(
+                CVPixelBufferGetBaseAddress(part)! + row * CVPixelBufferGetBytesPerRow(part),
+                CVPixelBufferGetBaseAddress(buffer)! + (origin.y + row) * CVPixelBufferGetBytesPerRow(buffer) + origin.x, size.x
+            )
+        }
+        return part
+    }
+
+    private static func empty(_ width: Int, _ height: Int) throws -> CVPixelBuffer {
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_OneComponent8, [
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+        ] as CFDictionary, &made)
+        guard let made else { throw CocoaError(.featureUnsupported) }
+        return made
     }
 
     /// The value between the pixels, nil outside. Whole numbers are the centres of the pixels.

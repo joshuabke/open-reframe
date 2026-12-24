@@ -12,7 +12,7 @@ public struct Autoframe: Sendable {
     let proxy: URL
     let range: Range<Int>
     let formula: CropFormula
-    private let sourceRatio: Double
+    let sourceRatio: Double
 
     /// - Parameter proxy: the folder with the finished Proxy of this Project.
     public init(_ project: Project, proxy: URL) {

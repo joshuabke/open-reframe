@@ -64,19 +64,32 @@ func pass(_ source: Source, into folder: URL) async throws {
     try printJSON(Found(rate: timeline.rate, frames: timeline.length, cuts: result.cuts, replacedFrames: result.replacedFrames))
 }
 
+/// Vision writes remarks to the output now and then. They go where they do no harm.
+func withQuietOutput<Result>(_ body: () async throws -> Result) async rethrows -> Result {
+    let output = dup(STDOUT_FILENO)
+    dup2(STDERR_FILENO, STDOUT_FILENO)
+    defer {
+        fflush(stdout)
+        dup2(output, STDOUT_FILENO)
+        close(output)
+    }
+    return try await body()
+}
+
 func suggest(_ source: Source, _ ratio: TargetRatio, proxy folder: URL) async throws {
     let found = try await ProxyPass(source, folder: folder).run()
     let shots = ShotList(range: 0 ..< source.timeline.length, cuts: found.cuts)
     let formula = CropFormula(sourceRatio: source.facts.aspectRatio, targetRatio: ratio.value, rate: source.timeline.rate)
     let autoframe = Autoframe(proxy: folder, range: shots.range, formula: formula, sourceRatio: source.facts.aspectRatio)
-    var suggestions: [Suggestion] = []
-    let time = try await ContinuousClock().measure {
-        suggestions = try await autoframe.run(shots.forAutoframe) { done in
+    let start = ContinuousClock.now
+    let suggestions = try await withQuietOutput {
+        try await autoframe.run(shots.forAutoframe) { done in
             FileHandle.standardError.write(Data("\r\(done) of \(shots.count) Shots".utf8))
         }
     }
+    let time = ContinuousClock.now - start
     FileHandle.standardError.write(Data("\n".utf8))
-    let looks = try await autoframe.looks(of: shots.map(\.frames))
+    let looks = try await withQuietOutput { try await autoframe.looks(of: shots.map(\.frames)) }
     let result = shots.withSuggestions(suggestions)
     try printJSON(Suggested(ratio: ratio, rate: source.timeline.rate, seconds: time / .seconds(1), shots: suggestions.enumerated().map { index, found in
         Suggested.Shot(

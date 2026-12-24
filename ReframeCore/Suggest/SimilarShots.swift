@@ -39,7 +39,7 @@ public struct SimilarShot: Equatable, Sendable {
     public var isSelected: Bool
 
     /// Further apart is not the same camera any more.
-    static let furthest = 0.6
+    static let furthest = 0.55
 }
 
 extension ShotList {
