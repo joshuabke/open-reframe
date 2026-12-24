@@ -113,6 +113,8 @@ struct CutSearchTests {
         // Black at once.
         #expect(cuts(pictures([shot, Scene(length: 60, look: 2, disturbances: [.fadeOut(over: 1, black: 20)])])) == [40])
         #expect(cuts(pictures([shot, Scene(length: 41, look: 2, disturbances: [.fadeOut(over: 1, black: 1)])])) == [40])
+        // A lighter black.
+        #expect(cuts(pictures(scenes([40, 40])) + pictures(scenes([20])).map { $0.barred(rows: 18, columns: 0, 34) }) == [40])
         // In the middle it is one.
         #expect(cuts(pictures([Scene(length: 60, look: 2, disturbances: [.fadeOut(over: 1, black: 20)]), shot])) == [39, 60])
         // Nothing but black.
