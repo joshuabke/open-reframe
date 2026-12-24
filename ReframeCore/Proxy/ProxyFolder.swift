@@ -6,7 +6,7 @@ import Synchronization
 /// What a pass was asked for. Pieces made for something else are not continued.
 struct ProxyPlan: Codable, Equatable, Sendable {
     /// Version of the method. It goes up with every change that gives other pictures or other Cuts.
-    static let version = 2
+    static let version = 3
 
     var version = Self.version
     var sourceBytes: Int

@@ -1,7 +1,6 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
-import VideoToolbox
 
 /// Size and direction of the Proxy.
 struct ProxyShape: Equatable, Sendable {
@@ -24,7 +23,7 @@ struct ProxyShape: Equatable, Sendable {
     }
 }
 
-/// Writes one piece of the Proxy: scales every picture, turns it into 8 bit Rec.709 and encodes it. It works on a queue
+/// Writes one piece of the Proxy: draws every picture smaller and in 8 bit, and encodes it. It works on a queue
 /// of its own, because most of its calls block.
 actor PieceWriter {
     private let queue = DispatchSerialQueue(label: "proxy.writer", qos: .userInitiated, autoreleaseFrequency: .workItem)
@@ -33,15 +32,20 @@ actor PieceWriter {
     private let writer: AVAssetWriter
     private let input: AVAssetWriterInput
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
-    private let transfer: VTPixelTransferSession
+    private let drawing: PictureDrawing
     private let rate: FrameRate
     private let first: Int
     /// The frame after the last one written.
     private var end: Int
 
     /// - Parameter first: number of the frame the piece begins with.
-    init(url: URL, shape: ProxyShape, rate: FrameRate, first: Int) throws {
+    init(url: URL, facts: SourceFacts, rate: FrameRate, first: Int) throws {
         (self.rate, self.first, end) = (rate, first, first)
+        let shape = ProxyShape(facts)
+        // The film is turned for display, not its pictures.
+        var stored = facts
+        (stored.rotation, stored.isMirrored) = (0, false)
+        drawing = try PictureDrawing(stored, to: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         // A frame lasts a whole number of ticks, also in the movie around the pictures.
         let timescale = rate.numerator * max(1, 600 / rate.numerator)
@@ -49,11 +53,7 @@ actor PieceWriter {
         let pixelsPerSecond = Double(shape.width * shape.height) * 30 * (rate.framesPerSecond / 30).squareRoot()
         let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: shape.width, AVVideoHeightKey: shape.height,
-            AVVideoColorPropertiesKey: [
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
-            ],
+            // Nothing about colour: the encoder takes that from the pictures.
             AVVideoCompressionPropertiesKey: [
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
                 AVVideoAverageBitRateKey: Int(pixelsPerSecond / 10),
@@ -69,23 +69,9 @@ actor PieceWriter {
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
             kCVPixelBufferWidthKey as String: shape.width, kCVPixelBufferHeightKey as String: shape.height,
-            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](), kCVPixelBufferMetalCompatibilityKey as String: true,
         ])
         writer.add(input)
-
-        var session: VTPixelTransferSession?
-        VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &session)
-        guard let session else { throw CocoaError(.featureUnsupported) }
-        for (key, value) in [
-            (kVTPixelTransferPropertyKey_ScalingMode, kVTScalingMode_Normal),
-            (kVTPixelTransferPropertyKey_DestinationColorPrimaries, kCVImageBufferColorPrimaries_ITU_R_709_2),
-            (kVTPixelTransferPropertyKey_DestinationTransferFunction, kCVImageBufferTransferFunction_ITU_R_709_2),
-            (kVTPixelTransferPropertyKey_DestinationYCbCrMatrix, kCVImageBufferYCbCrMatrix_ITU_R_709_2),
-        ] {
-            let status = VTSessionSetProperty(session, key: key, value: value)
-            guard status == noErr else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-        }
-        transfer = session
 
         guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         writer.startSession(atSourceTime: .zero)
@@ -100,8 +86,7 @@ actor PieceWriter {
         var buffer: CVPixelBuffer?
         if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) }
         guard let buffer else { throw failure }
-        let status = VTPixelTransferSessionTransferImage(transfer, from: frame.pixelBuffer, to: buffer)
-        guard status == noErr else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        try drawing.draw(frame.pixelBuffer, Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), into: buffer)
         let small = try SmallPicture(buffer)
         guard adaptor.append(buffer, withPresentationTime: time(frame.number)) else { throw failure }
         end = frame.number + 1
