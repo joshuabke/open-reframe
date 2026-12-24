@@ -138,7 +138,7 @@ func withTemporaryFolder<Result>(_ body: (URL) async throws -> Result) async thr
 }
 
 extension AVAssetWriter {
-    fileprivate func wait(until isDone: () throws -> Bool) async throws {
+    func wait(until isDone: () throws -> Bool) async throws {
         while try !isDone() {
             guard status == .writing else { throw error ?? TestVideo.Failure(description: "writer stopped") }
             try await Task.sleep(for: .milliseconds(1))
@@ -146,30 +146,42 @@ extension AVAssetWriter {
     }
 }
 
-/// A tone in uncompressed sound, so that no encoder adds a lead-in.
-private final class TestSound {
+/// Generated sound, uncompressed unless AAC is asked for: an encoder adds a lead-in.
+final class TestSound {
     let input: AVAssetWriterInput
     private let format: CMAudioFormatDescription
     private let end: Int64
     private var position: Int64
-    private static let rate: Int32 = 48000
+    private let channels: Int
+    private let value: (Double, Int) -> Double
+    static let rate: Int32 = 48000
 
-    init(start: CMTime, end: CMTime) throws {
+    /// - Parameter value: at a time in seconds and in a channel, -1 to 1.
+    init(
+        start: CMTime, end: CMTime, channels: Int = 1, isAAC: Bool = false,
+        value: @escaping (Double, Int) -> Double = { time, _ in 0.25 * sin(time * 440 * 2 * .pi) }
+    ) throws {
+        (self.channels, self.value) = (channels, value)
         position = CMTimeConvertScale(start, timescale: Self.rate, method: .default).value
         self.end = CMTimeConvertScale(end, timescale: Self.rate, method: .default).value
+        let bytes = UInt32(2 * channels)
         var stream = AudioStreamBasicDescription(
             mSampleRate: Double(Self.rate), mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
-            mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0
+            mBytesPerPacket: bytes, mFramesPerPacket: 1, mBytesPerFrame: bytes, mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 16, mReserved: 0
         )
+        var layout = AudioChannelLayout()
+        layout.mChannelLayoutTag = kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels)
         var format: CMAudioFormatDescription?
         CMAudioFormatDescriptionCreate(
-            allocator: nil, asbd: &stream, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil,
-            extensions: nil, formatDescriptionOut: &format
+            allocator: nil, asbd: &stream, layoutSize: channels > 2 ? MemoryLayout<AudioChannelLayout>.size : 0, layout: channels > 2 ? &layout : nil,
+            magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format
         )
         guard let format else { throw TestVideo.Failure(description: "no sound format") }
         self.format = format
-        input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
+        input = AVAssetWriterInput(mediaType: .audio, outputSettings: isAAC ? [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: channels, AVEncoderBitRateKey: 96000 * channels,
+        ] : nil, sourceFormatHint: format)
     }
 
     /// Hands over a tenth of a second if the writer takes it. False once all of the sound is written. The writer has to
@@ -178,7 +190,9 @@ private final class TestSound {
         guard position < end else { return false }
         guard input.isReadyForMoreMediaData else { return true }
         let target = min(end, position + Int64(Self.rate) / 10)
-        let samples = (position ..< target).map { Int16(8000 * sin(Double($0) * 440 * 2 * .pi / Double(Self.rate))) }
+        let samples = (position ..< target).flatMap { sample in
+            (0 ..< channels).map { Int16(32000 * value(Double(sample) / Double(Self.rate), $0)) }
+        }
         var block: CMBlockBuffer?
         CMBlockBufferCreateWithMemoryBlock(
             allocator: nil, memoryBlock: nil, blockLength: samples.count * 2, blockAllocator: nil, customBlockSource: nil,
@@ -190,7 +204,7 @@ private final class TestSound {
         }
         var sample: CMSampleBuffer?
         CMAudioSampleBufferCreateReadyWithPacketDescriptions(
-            allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: samples.count,
+            allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: samples.count / channels,
             presentationTimeStamp: CMTime(value: position, timescale: Self.rate), packetDescriptions: nil, sampleBufferOut: &sample
         )
         guard let sample, input.append(sample) else { throw TestVideo.Failure(description: "sound not taken") }

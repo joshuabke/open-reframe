@@ -1,0 +1,474 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import AVFoundation
+import Foundation
+import Synchronization
+import Testing
+@testable import ReframeCore
+
+private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1)))
+
+/// One after the other: the encoder of a Mac takes only so many videos at once.
+@Suite(.serialized, .timeLimit(.minutes(5)), .needs(.h264), .needs(.metal)) struct ExportTests {
+    /// Pictures that come unevenly, 600 ticks a second.
+    private static func uneven(_ count: Int) -> TestVideo {
+        var ticks: [Int64] = [0]
+        for number in 0 ..< count { ticks.append(ticks.last! + [20, 21, 25, 13, 19, 48, 5][number * number % 7]) }
+        return TestVideo(timescale: 600, ticks: ticks)
+    }
+
+    // MARK: Frames
+
+    /// Three fields side by side, dark, grey and light, each with the number of the picture. The Crop of a Shot shows one
+    /// of them, so a frame of the film says which picture it is and whose Crop it has.
+    private func paintFields(_ number: Int, _ picture: CVPixelBuffer) {
+        picture.paint(0) { x, y in
+            let (field, column, row) = (x / 160, Double(x % 160) / 160, Double(y) / 180)
+            guard row >= 1 - NumberStrip.height else { return ([40, 120, 200][field], 0) }
+            let isUpper = row < 1 - NumberStrip.height / 2
+            return ((number >> Int(column * Double(NumberStrip.bits)) & 1 == 1) == isUpper ? 235 : 16, 0)
+        }
+        picture.paint(1) { _, _ in (128, 128) }
+    }
+
+    @Test(arguments: [
+        TestVideo.constant((24000, 1001), timescale: 24000, count: 75), .constant((60000, 1001), timescale: 90000, count: 75),
+        .constant((30000, 1001), timescale: 600, count: 75), uneven(75),
+    ]) func theCropChangesOnTheFirstFrameOfAShot(_ video: TestVideo) async throws {
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            try await TestFilm(width: 480, height: 180, video: video).write(to: original, paint: paintFields)
+            let source = try await Source(url: original)
+            let length = source.timeline.length
+            // Very short Shots too. The first frames are not in the Range.
+            var (shots, fields, start) = ([Export.Shot](), [Int](), 3)
+            for (index, count) in [7, 1, 12, 2, 1, 20, length].enumerated() where start < length {
+                let field = [0, 2, 1, 0, 1, 2, 0][index], end = min(start + count, length)
+                shots.append(.init(frames: start ..< end, framing: Framing(path: CropPath(still: KeyCrop(cx: (Double(field) + 0.5) / 3, cy: 0.5, s: 1)))))
+                fields += Array(repeating: field, count: end - start)
+                start = end
+            }
+            let export = try Export(source, shots: shots, targetRatio: 160.0 / 180, size: .maximum)
+            #expect((export.width, export.height, export.codec) == (160, 180, .h264))
+            let seen = Mutex(0)
+            let result = try await export.run(to: film) { done in seen.withLock { $0 += 1; #expect($0 == done) } }
+            #expect(result == .init(frames: length - 3, sound: .none))
+
+            let made = try await Source(url: film)
+            #expect(made.timeline.rate == source.timeline.rate && made.timeline.isConstant && made.timeline.zero == .zero)
+            #expect(made.timeline.length == length - 3)
+            let expected = video.expected(source.timeline.rate, length: length)
+            var numbers: [Int?] = [], places: [Int] = []
+            for try await frame in made.frames() {
+                numbers.append(NumberStrip.read(frame.pixelBuffer))
+                places.append(Int((frame.pixelBuffer.values(0)[80, 60] - 40) / 80 + 0.5))
+            }
+            #expect(numbers == Array(expected[3...]))
+            #expect(places == fields)
+        }
+    }
+
+    /// Through both encoders: a soft spot under a still Crop and under a slow Movement, in 10 bit.
+    @Test(.needs(.hevc10)) func theFilmDoesNotJitter() async throws {
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            var recipe = TestFilm(video: .constant((25, 1), timescale: 600, count: 100))
+            (recipe.width, recipe.height, recipe.pixelFormat) = (640, 360, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
+            try await recipe.write(to: original) { _, picture in
+                picture.paint(0) { x, y in (200 + 600 * exp(-(pow(Double(x) - 320, 2) + pow(Double(y) - 180, 2)) / (2 * 14 * 14)), 0) }
+                picture.paint(1) { _, _ in (512, 512) }
+            }
+            let source = try await Source(url: original)
+            let path = CropPath(start: KeyCrop(cx: 0.47, cy: 0.5, s: 0.9), end: KeyCrop(cx: 0.53, cy: 0.5, s: 0.9))
+            let export = try Export(source, shots: [.init(frames: 0 ..< 40, framing: Framing(path: CropPath(still: path.start))), .init(frames: 40 ..< 100, framing: Framing(path: path))], targetRatio: 9.0 / 16, size: .maximum, codec: .hevc)
+            _ = try await export.run(to: film)
+            // The Source has its own errors, the same in every frame of a still picture.
+            var places: [Double] = []
+            for try await frame in try await Source(url: film).frames() { places.append(frame.pixelBuffer.values(0).spot(on: 200, noise: 8).x + 0.5) }
+            let formula = CropFormula(sourceRatio: 16.0 / 9, targetRatio: Double(export.width) / Double(export.height), rate: FrameRate(25))
+            let errors = places.enumerated().map { frame, place in
+                let crop = frame < 40 ? formula.crop(CropPath(still: path.start), zoom: 1, at: frame, of: 40) : formula.crop(path, zoom: 1, at: frame - 40, of: 60)
+                return place - (320.5 / 640 - crop.cx + crop.w / 2) / crop.w * Double(export.width)
+            }
+            let rest = errors[..<40].max()! - errors[..<40].min()!, moving = errors[40...].map(abs).max()!
+            print("in the film: still Shot moves by \(rest) px, Movement off by \(moving) px at most")
+            #expect(rest < 0.02 && moving < 0.05)
+        }
+    }
+
+    // MARK: Values and tags
+
+    private static let wide = ColorTags(primaries: AVVideoColorPrimaries_P3_D65, transfer: AVVideoTransferFunction_ITU_R_709_2, matrix: AVVideoYCbCrMatrix_ITU_R_709_2)
+    private static let old = ColorTags(primaries: AVVideoColorPrimaries_SMPTE_C, transfer: AVVideoTransferFunction_ITU_R_709_2, matrix: AVVideoYCbCrMatrix_ITU_R_601_4)
+    private static let log = ColorTags(
+        primaries: AVVideoColorPrimaries_ITU_R_2020, transfer: nil, matrix: AVVideoYCbCrMatrix_ITU_R_2020, log: kCVImageBufferLogTransferFunction_AppleLog as String
+    )
+
+    @Test(.needs(.hevc10), arguments: [
+        (kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, ColorTags.rec709, Export.Codec.h264),
+        (kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, .rec709, .h264),
+        (kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, .rec709, .hevc),
+        (kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, old, .h264),
+        (kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, ColorTags(), .h264),
+        (kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, wide, .hevc),
+        (kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, log, .hevc),
+        (kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, log, .h264),
+        (kCVPixelFormatType_420YpCbCr10BiPlanarFullRange, PictureDrawingTests.hlg, .hevc),
+        (kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, PictureDrawingTests.pq, .hevc),
+    ]) func valuesAndTagsStay(_ format: OSType, _ tags: ColorTags, _ codec: Export.Codec) async throws {
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            let plane = try #require(PlaneFormat(format)), levels = plane.levels(of: 0)
+            // 16 greys from black to white.
+            try await TestFilm(pixelFormat: format, tags: tags, video: .constant((25, 1), timescale: 600, count: 10)).write(to: original) { _, picture in
+                picture.paint(0) { x, _ in (levels.zero + levels.span * Double(x / 20) / 15, 0) }
+                picture.paint(1) { _, _ in (plane.levels(of: 1).zero, plane.levels(of: 1).zero) }
+            }
+            let source = try await Source(url: original)
+            print("asked for \(tags), stored \(source.facts.colorTags), full range \(source.facts.isFullRange), colour at \(source.facts.chromaLocation ?? "-")")
+            #expect(source.facts.colorTags == tags && source.facts.isFullRange == plane.isFullRange)
+            _ = try await Export(source, shots: [.init(frames: 0 ..< 10, framing: still)], targetRatio: 16.0 / 9, size: .maximum, codec: codec).run(to: film)
+
+            let made = try await Source(url: film)
+            print("in the film \(made.facts.colorTags), full range \(made.facts.isFullRange), colour at \(made.facts.chromaLocation ?? "-")")
+            #expect(made.facts.colorTags == tags && made.facts.isFullRange == plane.isFullRange)
+            #expect((made.facts.width, made.facts.height, made.facts.bitDepth, made.facts.chroma) == (320, 180, codec == .h264 ? 8 : 10, .half))
+            #expect(made.facts.codec == (codec == .h264 ? "avc1" : "hvc1"))
+            let new = try #require(PlaneFormat(made.facts.pixelFormat)).levels(of: 0)
+            for try await frame in made.frames(5 ..< 6) {
+                let values = frame.pixelBuffer.values(0)
+                for grey in 0 ..< 16 {
+                    let found = values[grey * 20 + 10, 90], expected = new.zero + new.span * Double(grey) / 15
+                    #expect(abs(found - expected) <= (codec == .h264 ? 1.5 : 2.5), "grey \(grey): \(found), not \(expected)")
+                }
+            }
+        }
+    }
+
+    @Test(.needs(.hevc10)) func hdrBecomesRec709In8Bit() async throws {
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            let recipe = TestFilm(pixelFormat: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, tags: PictureDrawingTests.hlg, video: .constant((25, 1), timescale: 600, count: 5))
+            try await recipe.write(to: original) { _, picture in picture.fill(721, 512, 512) }
+            _ = try await Export(Source(url: original), shots: [.init(frames: 0 ..< 5, framing: still)], targetRatio: 9.0 / 16).run(to: film)
+            let made = try await Source(url: film)
+            #expect(made.facts.colorTags == .rec709 && made.facts.bitDepth == 8 && !made.facts.isFullRange)
+            #expect((made.facts.width, made.facts.height) == (1080, 1920))
+            for try await frame in made.frames(2 ..< 3) { #expect((205 ... 218).contains(frame.pixelBuffer.values(0)[540, 960])) }
+        }
+    }
+
+    /// The place of the colour samples comes from the file.
+    @Test(.needs(.hevc10), arguments: ["Left", "TopLeft"]) func placeOfTheColour(_ location: String) async throws {
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            var recipe = TestFilm(video: .constant((25, 1), timescale: 600, count: 5))
+            (recipe.pixelFormat, recipe.chromaLocation) = (kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, location)
+            let spot = { (x: Double, y: Double) in exp(-(pow(x - 160, 2) + pow(y - 90, 2)) / (2 * 10 * 10)) }
+            try await recipe.write(to: original) { _, picture in
+                picture.paint(0) { x, y in (200 + 600 * spot(Double(x) + 0.5, Double(y) + 0.5), 0) }
+                picture.paint(1) { x, y in
+                    let value = 300 * spot(2 * Double(x) + 0.5, 2 * Double(y) + (location == "Left" ? 1 : 0.5))
+                    return (512 + value, 512 - value)
+                }
+            }
+            let source = try await Source(url: original)
+            print("colour at \(location), the file says \(source.facts.chromaLocation ?? "nothing")")
+            _ = try await Export(source, shots: [.init(frames: 0 ..< 5, framing: still)], targetRatio: 1, codec: .hevc).run(to: film)
+            for try await frame in try await Source(url: film).frames(2 ..< 3) {
+                let brightness = frame.pixelBuffer.values(0).spot(on: 200, noise: 8), color = frame.pixelBuffer.values(1).spot(on: 512, noise: 8)
+                let off = (2 * color.x + 0.5 - brightness.x - 0.5, 2 * color.y + 1 - brightness.y - 0.5)
+                print("colour at \(location): \(off) px beside the brightness, six pixels for one of the Source")
+                #expect(abs(off.0) < 0.3 && abs(off.1) < 0.3)
+            }
+        }
+    }
+
+    /// The film stands upright, the way the system itself shows the original.
+    @Test(arguments: [0, 90, 180, 270], [false, true]) func turnedLikeInThePlayer(_ rotation: Int, _ isMirrored: Bool) async throws {
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            var recipe = TestFilm(video: .constant((25, 1), timescale: 600, count: 3))
+            recipe.transform = CGAffineTransform(scaleX: isMirrored ? -1 : 1, y: 1).concatenating(CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 180))
+            // Light in the upper left corner, grey in the upper right one.
+            try await recipe.write(to: original) { _, picture in
+                picture.paint(0) { x, y in (y > 90 ? 30 : x < 160 ? 220 : 120, 0) }
+                picture.paint(1) { _, _ in (128, 128) }
+            }
+            let isUpright = rotation % 180 != 0
+            _ = try await Export(Source(url: original), shots: [.init(frames: 0 ..< 3, framing: still)], targetRatio: isUpright ? 9.0 / 16 : 16.0 / 9, size: .maximum).run(to: film)
+            let corners = { (url: URL) in
+                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+                generator.appliesPreferredTrackTransform = true
+                let image = try await generator.image(at: .zero).image
+                #expect((image.width, image.height) == (isUpright ? 180 : 320, isUpright ? 320 : 180))
+                var pixels = [UInt8](repeating: 0, count: 4)
+                let context = CGContext(data: &pixels, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 2, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+                context.draw(image, in: CGRect(x: 0, y: 0, width: 2, height: 2))
+                return pixels.map { $0 > 160 ? 2 : $0 > 60 ? 1 : 0 }
+            }
+            let (shown, made) = (try await corners(original), try await corners(film))
+            #expect(Set(shown).count == 3 && made == shown, "\(made), not \(shown)")
+        }
+    }
+
+    // MARK: Sound
+
+    struct Sync: CustomTestStringConvertible, Sendable {
+        var name: String
+        var video: TestVideo
+        var isAAC = false
+        var channels = 1
+        var soundStart = 0.0
+        var first = 0
+        var handling: Export.SoundHandling { isAAC ? .copied : .encoded }
+        var testDescription: String { name }
+    }
+
+    private static func cut(_ video: TestVideo, _ shown: Range<Int64>) -> TestVideo {
+        var video = video
+        video.shown = shown
+        return video
+    }
+
+    /// Clicks and white pictures at the same time in the Source are at the same time in the film.
+    @Test(arguments: [
+        Sync(name: "plain", video: .constant((25, 1), timescale: 600, count: 200)),
+        Sync(name: "AAC", video: .constant((25, 1), timescale: 600, count: 200), isAAC: true, channels: 2),
+        Sync(name: "AAC, Range", video: .constant((30000, 1001), timescale: 30000, count: 200), isAAC: true, channels: 2, first: 37),
+        Sync(name: "late sound, Range", video: .constant((25, 1), timescale: 600, count: 200), soundStart: 1.234, first: 11),
+        Sync(name: "late AAC", video: .constant((25, 1), timescale: 600, count: 200), isAAC: true, soundStart: 1.234),
+        Sync(name: "starts inside a picture", video: cut(.constant((24000, 1001), timescale: 24000, count: 200), 10 * 1001 + 700 ..< 190 * 1001 + 300), first: 20),
+        Sync(name: "AAC, starts inside a picture", video: cut(.constant((24000, 1001), timescale: 24000, count: 200), 10 * 1001 + 700 ..< 190 * 1001 + 300), isAAC: true, channels: 2, first: 20),
+        Sync(name: "variable", video: uneven(300), first: 9),
+        Sync(name: "variable, AAC", video: uneven(300), isAAC: true, channels: 2, first: 9),
+        Sync(name: "long, AAC", video: .constant((60000, 1001), timescale: 60000, count: 2400), isAAC: true, channels: 2, first: 601),
+    ]) func soundAndPictureStayTogether(_ sync: Sync) async throws {
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            let video = sync.video, count = video.count
+            let start = { Double(video.ticks[$0]) / Double(video.timescale) }
+            // Every 30 pictures or so, not evenly, and close to the end.
+            let marked = Set(stride(from: 45, to: count - 25, by: 31)).union([count - 14]).filter { start($0) > sync.soundStart + 0.05 }
+            let clicks = marked.map(start).sorted()
+            var recipe = TestFilm(video: video)
+            (recipe.width, recipe.height) = (160, 90)
+            recipe.sounds = [.init(start: sync.soundStart, end: start(count), channels: sync.channels, isAAC: sync.isAAC) { time, _ in
+                guard let click = clicks.last(where: { $0 <= time + 1e-6 }), time - click < 0.01 else { return 0 }
+                return 0.9 * cos((time - click) * 1000 * 2 * .pi)
+            }]
+            try await recipe.write(to: original) { number, picture in picture.fill(marked.contains(number) ? 220 : 40, 128, 128) }
+
+            let source = try await Source(url: original)
+            let length = source.timeline.length
+            let export = try Export(source, shots: [.init(frames: sync.first ..< length, framing: still)], targetRatio: 16.0 / 9, size: .maximum)
+            #expect(try await export.run(to: film).sound == sync.handling)
+
+            let made = try await Source(url: film), rate = made.timeline.rate.framesPerSecond
+            var (flashes, wasLight) = ([Double](), false)
+            for try await frame in made.frames() {
+                let isLight = frame.pixelBuffer.values(0)[80, 45] > 130
+                if isLight, !wasLight { flashes.append(Double(frame.number) / rate) }
+                wasLight = isLight
+            }
+            let heard = try await Heard(film).clicks
+            try #require(heard.count == flashes.count && heard.count >= 4, "heard \(heard), seen \(flashes)")
+            let off = zip(heard, flashes).map { $0 - $1 }
+            print("\(sync.name): sound is \(off.min()! * 1000) to \(off.max()! * 1000) ms late, a frame lasts \(1000 / rate) ms")
+            #expect(off.allSatisfy { abs($0) < 1 / rate })
+            // At a constant rate every picture sits on its frame, so there the sound has to as well.
+            if made.timeline.isConstant, source.timeline.isConstant { #expect(off.allSatisfy { abs($0) < 0.003 }) }
+            // Nothing after the last frame.
+            let sound = try #require(made.facts.sound)
+            #expect(sound.start.cmTime >= .zero && (sound.start.cmTime + sound.duration.cmTime).seconds <= Double(made.timeline.length) / rate + 0.001)
+        }
+    }
+
+    private func export(_ sounds: [TestFilm.Sound], _ body: (Export.SoundHandling, URL) async throws -> Void) async throws {
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            var recipe = TestFilm(video: .constant((25, 1), timescale: 600, count: 60))
+            recipe.sounds = sounds
+            try await recipe.write(to: original) { _, picture in picture.fill(100, 128, 128) }
+            let source = try await Source(url: original)
+            try await body(Export(source, shots: [.init(frames: 0 ..< 60, framing: still)], targetRatio: 1, size: .maximum).run(to: film).sound, film)
+        }
+    }
+
+    private func tone(_ frequency: Double, _ strength: Double = 0.4) -> (Double, Int) -> Double {
+        { time, _ in strength * sin(time * frequency * 2 * .pi) }
+    }
+
+    @Test func noSound() async throws {
+        try await export([]) { handling, film in
+            #expect(handling == .none)
+            #expect(try await AVURLAsset(url: film).loadTracks(withMediaType: .audio).isEmpty)
+        }
+        // There is some, but it ends before the part that is exported.
+        try await withTemporaryFolder { folder in
+            let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
+            try await TestFilm(video: .constant((25, 1), timescale: 600, count: 60), sounds: [.init(end: 1, value: tone(440))])
+                .write(to: original) { _, picture in picture.fill(100, 128, 128) }
+            #expect(try await Export(Source(url: original), shots: [.init(frames: 30 ..< 60, framing: still)], targetRatio: 1, size: .maximum).run(to: film).sound == .none)
+        }
+    }
+
+    /// All tracks that a player plays are in the film, and none that it leaves out.
+    @Test func severalTracks() async throws {
+        try await export([
+            .init(end: 2.4, value: tone(440)), .init(end: 2.4, value: tone(1000)), .init(end: 2.4, isEnabled: false, value: tone(3000)),
+        ]) { handling, film in
+            #expect(handling == .encoded)
+            #expect(try await AVURLAsset(url: film).loadTracks(withMediaType: .audio).count == 1)
+            let heard = try await Heard(film), found = [440, 1000, 3000].map { heard.strength(of: $0, in: 0) }
+            print("tracks: \(heard.channels.count) channels, \(found)")
+            #expect(heard.channels.count == 2)
+            #expect(found[0] > 0.1 && found[1] > 0.1 && found[2] < 0.01)
+        }
+    }
+
+    @Test func manyChannelsBecomeTwo() async throws {
+        let frequencies = [440.0, 1000, 2000, 3000]
+        try await export([.init(end: 2.4, channels: 4) { time, channel in 0.2 * sin(time * frequencies[channel] * 2 * .pi) }]) { handling, film in
+            #expect(handling == .encoded)
+            let heard = try await Heard(film)
+            #expect(heard.channels.count == 2)
+            let found = heard.channels.indices.map { channel in frequencies.map { heard.strength(of: $0, in: channel) } }
+            print("four channels become \(found)")
+            for index in frequencies.indices { #expect(found.contains { $0[index] > 0.02 }, "channel \(index) is lost") }
+        }
+    }
+
+    @Test func aCopyIsTheSameSound() async throws {
+        try await export([.init(end: 2.4, isAAC: true, value: tone(440))]) { handling, film in
+            #expect(handling == .copied)
+            let found = try await Heard(film).strength(of: 440, in: 0)
+            #expect(abs(found - 0.4) < 0.03)
+        }
+    }
+
+    // MARK: Size and encoder
+
+    @Test func sizes() throws {
+        var facts = try facts(3840, 2160)
+        let pixels = { (ratio: Double, size: Export.Size) in
+            let pixels = Export.pixels(facts, ratio, size)
+            return [pixels.width, pixels.height]
+        }
+        #expect(pixels(9.0 / 16, .social) == [1080, 1920] && pixels(4.0 / 5, .social) == [1080, 1350])
+        #expect(pixels(1, .social) == [1080, 1080] && pixels(16.0 / 9, .social) == [1920, 1080])
+        // 1215 pixels are not even.
+        #expect(pixels(9.0 / 16, .maximum) == [1214, 2160] && pixels(1, .maximum) == [2160, 2160] && pixels(16.0 / 9, .maximum) == [3840, 2160])
+        (facts.width, facts.height) = (5952, 3968)
+        #expect(pixels(9.0 / 16, .maximum) == [2232, 3968] && pixels(4.0 / 5, .maximum) == [3174, 3968])
+        facts.rotation = 90
+        #expect(pixels(9.0 / 16, .maximum) == [3348, 5952])
+        // Pixels become square.
+        (facts.width, facts.height, facts.pixelWidth, facts.pixelHeight, facts.rotation) = (1440, 1080, 4, 3, 0)
+        #expect(pixels(16.0 / 9, .maximum) == [1920, 1080])
+
+        #expect(Export.fitsH264(2160, 3840, FrameRate(60)) && !Export.fitsH264(2160, 3840, FrameRate(120)))
+        #expect(Export.fitsH264(2232, 3968, FrameRate(30)) && !Export.fitsH264(3348, 5952, FrameRate(24)))
+    }
+
+    /// The film has square pixels, so it is not distorted although its sides are even.
+    @Test func aPixelStaysAPixel() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 5).use { url in
+            let export = try await Export(Source(url: url), shots: [.init(frames: 0 ..< 5, framing: still)], targetRatio: 9.0 / 16, size: .maximum)
+            #expect((export.width, export.height) == (100, 180))
+            let crop = export.formula.crop(still.path, zoom: 1, at: 0, of: 5)
+            #expect(abs(crop.w * 320 - 100) < 1e-9 && abs(crop.h * 180 - 180) < 1e-9)
+        }
+    }
+
+    @Test func whatCannotBeEncodedIsRefusedAtOnce() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 5).use { url in
+            let export = try await Export(Source(url: url), shots: [.init(frames: 0 ..< 5, framing: still)], targetRatio: 0.02)
+            #expect((export.width, export.height, export.codec) == (1080, 54000, .hevc))
+            let film = url.deletingLastPathComponent().appendingPathComponent("film.mp4")
+            await #expect { try await export.run(to: film) { _ in Issue.record("it started") } } throws: {
+                if case ExportError.notEncodable(.hevc, width: 1080, height: 54000) = $0 { true } else { false }
+            }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path) == ["test.mov"])
+        }
+    }
+
+    @Test func shotsHaveToFit() async throws {
+        try await TestVideo.constant((25, 1), timescale: 600, count: 50).use { url in
+            let source = try await Source(url: url)
+            for ranges in [[], [0 ..< 51], [0 ..< 10, 11 ..< 20], [0 ..< 10, 10 ..< 10, 10 ..< 20], [10 ..< 20, 0 ..< 10], [-1 ..< 4]] {
+                #expect(throws: ExportError.self) { try Export(source, shots: ranges.map { .init(frames: $0, framing: still) }, targetRatio: 1) }
+            }
+        }
+    }
+
+    // MARK: Interruptions
+
+    @Test(arguments: [1, 60, 100]) func cancellingLeavesNothing(_ frame: Int) async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 100)
+        video.soundStart = 0
+        try await video.use { url in
+            let folder = url.deletingLastPathComponent(), film = folder.appendingPathComponent("film.mp4")
+            try Data("the film before".utf8).write(to: film)
+            let export = try await Export(Source(url: url), shots: [.init(frames: 0 ..< 100, framing: still)], targetRatio: 9.0 / 16)
+            let task = Task { try await export.run(to: film) { if $0 == frame { withUnsafeCurrentTask { $0?.cancel() } } } }
+            await #expect(throws: CancellationError.self) { try await task.value }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == ["film.mp4", "test.mov"])
+            #expect(try Data(contentsOf: film) == Data("the film before".utf8))
+            // And then it works.
+            _ = try await export.run(to: film)
+            #expect(try await Source(url: film).timeline.length == 100)
+        }
+    }
+
+    @Test func aFullDisk() async throws {
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 100)
+        video.scenes = [Scene(length: .max, disturbances: [.noise])]
+        try await video.use { url in
+            let export = try await Export(Source(url: url), shots: [.init(frames: 0 ..< 100, framing: still)], targetRatio: 9.0 / 16)
+            try await withSmallDisk(megabytes: 24) { disk in
+                let film = disk.appendingPathComponent("film.mp4"), filler = disk.appendingPathComponent("filler")
+                let free = { try disk.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity! }
+                let files = { try FileManager.default.contentsOfDirectory(atPath: disk.path).filter { !$0.hasPrefix(".") } }
+                try #require(try free() > export.bytesNeeded)
+                // It becomes full on the way.
+                await #expect {
+                    try await export.run(to: film) { if $0 == 10 { try? Data(count: free() - 300_000).write(to: filler) } }
+                } throws: { if case ExportError.diskFull = $0 { true } else { false } }
+                #expect(try files() == ["filler"])
+                // It is too full from the start.
+                await #expect { try await export.run(to: film) { _ in Issue.record("it started") } } throws: {
+                    if case ExportError.notEnoughSpace = $0 { true } else { false }
+                }
+                #expect(try files() == ["filler"])
+            }
+        }
+    }
+
+    @Test func aLongFilmTakesNoMoreMemory() async throws {
+        var video = TestVideo.constant((30, 1), timescale: 600, count: 2000)
+        video.soundStart = 0
+        try await video.use { url in
+            let source = try await Source(url: url)
+            let path = CropPath(start: KeyCrop(cx: 0.2, cy: 0.5, s: 1), end: KeyCrop(cx: 0.8, cy: 0.5, s: 0.7))
+            let export = try Export(source, shots: [.init(frames: 0 ..< 2000, framing: Framing(path: path))], targetRatio: 1, size: .maximum)
+            let used = Mutex<[Int]>([])
+            _ = try await export.run(to: url.deletingLastPathComponent().appendingPathComponent("film.mp4")) { done in
+                if done.isMultiple(of: 200) { used.withLock { $0.append(footprint()) } }
+            }
+            let megabytes = used.withLock { $0.map { $0 / 1_000_000 } }
+            print("memory in MB every 200 frames: \(megabytes)")
+            // A picture that stayed each time would be 100 MB.
+            #expect(megabytes.last! - megabytes[1] < 30)
+        }
+    }
+}
+
+/// Memory of this process as the system counts it.
+private func footprint() -> Int {
+    var info = rusage_info_v4()
+    withUnsafeMutablePointer(to: &info) { pointer in
+        pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { _ = proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+    }
+    return Int(info.ri_phys_footprint)
+}
