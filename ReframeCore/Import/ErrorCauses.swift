@@ -19,6 +19,13 @@ extension Error {
         }
     }
 
+    /// AVFoundation can do nothing with the file: broken, or a format it does not know.
+    public var isUnreadableFile: Bool {
+        if self is SourceError { return true }
+        let codes = [AVError.fileFormatNotRecognized, .fileFailedToParse, .decoderNotFound].map(\.rawValue)
+        return hasCause { $0.domain == AVFoundationErrorDomain && codes.contains($0.code) }
+    }
+
     /// iOS took the decoder or the writer away, as it does in the background. The video is fine.
     public var isInterruption: Bool {
         if case .readFailed(_, let inner?)? = self as? SourceError { return inner.isInterruption }

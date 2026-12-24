@@ -97,6 +97,7 @@ private struct OwnRatioSheet: View {
         VStack(spacing: 0) {
             Text(name).lettering(.fieldName).foregroundStyle(.muted).accessibilityHidden(true)
             TextField(name, text: value, prompt: Text(verbatim: "")).lettering(.fieldValue).keyboardType(.numberPad).multilineTextAlignment(.center)
+                .accessibilityLabel(Text(name))
         }
         .frame(maxWidth: .infinity, minHeight: 62)
         .background(.panel, in: .rect(cornerRadius: Look.radius))

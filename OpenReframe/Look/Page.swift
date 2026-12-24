@@ -64,12 +64,35 @@ struct Title: View {
 /// The small centred text above the buttons.
 struct Note: View {
     let text: LocalizedStringKey
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ text: LocalizedStringKey) { self.text = text }
 
     var body: some View {
-        Text(text).lettering(.small).foregroundStyle(.muted).multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
+        Balanced(isOn: !typeSize.isAccessibilitySize) {
+            Text(text).lettering(.small).foregroundStyle(.muted).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Lines of about the same length, like `text-wrap: balance`: as narrow as it gets without another line.
+private struct Balanced: Layout {
+    let isOn: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        var size = text.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        var tooNarrow = size.width / 2
+        while isOn, size.width - tooNarrow > 2 {
+            let width = (size.width + tooNarrow) / 2
+            if text.sizeThatFits(ProposedViewSize(width: width, height: nil)).height > size.height { tooNarrow = width } else { size.width = width }
+        }
+        return size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

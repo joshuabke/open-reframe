@@ -17,6 +17,9 @@ enum TestHooks {
     /// The smallest iPhone, on a larger one.
     static var size: CGSize? { value("SMALL") == nil ? nil : CGSize(width: 375, height: 647) }
 
+    /// Dark or light, whatever the simulator is set to.
+    static var look: ColorScheme? { value("LOOK").map { $0 == "light" ? .light : .dark } }
+
     /// A video in iCloud that does not arrive.
     @MainActor static func stall(_ show: (Double) -> Void) async throws {
         switch value("STALL") {

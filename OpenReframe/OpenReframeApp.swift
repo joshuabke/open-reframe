@@ -20,11 +20,7 @@ struct OpenReframeApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if let size = TestHooks.size {
-                RootView(model: model).frame(width: size.width, height: size.height)
-            } else {
-                RootView(model: model)
-            }
+            RootView(model: model).frame(width: TestHooks.size?.width, height: TestHooks.size?.height).preferredColorScheme(TestHooks.look)
             #else
             RootView(model: model)
             #endif

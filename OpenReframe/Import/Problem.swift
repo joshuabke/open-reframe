@@ -31,7 +31,7 @@ struct Problem: Equatable {
             reason = "\(quoted ?? "Es") hat Stellen, die erst beim Abspielen schneller oder langsamer werden."
             help = "Exportiere es im Schnittprogramm als neues Video. Dann klappt es."
             remedy = .otherVideo
-        case is SourceError:
+        case let error where error.isUnreadableFile:
             title = "Dieses Video kann dein iPhone nicht lesen"
             reason = "\(quoted ?? "Es") ist in einem Format gespeichert, das iOS nicht öffnen kann."
             help = "Exportiere es im Schnittprogramm als H.264 oder HEVC. Dann klappt es."

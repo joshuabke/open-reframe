@@ -15,6 +15,18 @@ struct ErrorCausesTests {
         #expect(!error(NSCocoaErrorDomain, CocoaError.fileReadCorruptFile.rawValue).isConnectionMissing)
     }
 
+    /// As the system reports it for such a file, not as it may be in the documentation.
+    @Test(arguments: ["mov", "mp4"]) func aFileThatIsNoVideoIsUnreadable(ending: String) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "Kamera_B_raw." + ending)
+        try Data("no video".utf8).write(to: file)
+        let error = try await #require(throws: (any Error).self) { try await Source(url: file) }
+        #expect(error.isUnreadableFile, "\(error.logText)")
+        #expect(!URLError(.notConnectedToInternet).isUnreadableFile)
+    }
+
     @Test func anInterruptionIsNoDamage() {
         let interrupted = error(AVFoundationErrorDomain, -11847)
         #expect(SourceError.readFailed(frame: 7, underlying: interrupted).isInterruption)

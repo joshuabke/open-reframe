@@ -13,7 +13,6 @@ class AppCase: XCTestCase {
         continueAfterFailure = false
         folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        XCUIDevice.shared.appearance = .dark
     }
 
     override func tearDown() async throws {
@@ -31,7 +30,7 @@ class AppCase: XCTestCase {
         app.launchEnvironment["REFRAME_STALL"] = stall
         app.launchEnvironment["REFRAME_SMALL"] = look == .small ? "1" : nil
         if look == .large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] }
-        XCUIDevice.shared.appearance = look == .light ? .light : .dark
+        app.launchEnvironment["REFRAME_LOOK"] = look == .light ? "light" : "dark"
         app.launch()
     }
 

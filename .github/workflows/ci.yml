@@ -63,20 +63,24 @@ jobs:
         run: >
           xcodebuild build-for-testing -quiet -project OpenReframe.xcodeproj -scheme OpenReframe
           -destination "id=$SIMULATOR" -derivedDataPath .build/app CODE_SIGNING_ALLOWED=NO
-      # For the test that picks a video there. It is skipped, visibly, if Photos does not take the file.
+      # For the test that picks it there.
       - name: Video in Photos
-        run: |
-          xcrun simctl launch "$SIMULATOR" com.apple.mobileslideshow || true
-          for file in "$PWD/docs/mockups/iphone-app/img/demo.mp4" "$PWD/ReframeCore/Tests/ReframeCoreTests/TestVideo/long-b-groups.mov"; do
-            xcrun simctl addmedia "$SIMULATOR" "$file" && break
-          done || echo "::warning::Photos took no video"
+        run: xcrun simctl addmedia "$SIMULATOR" "$PWD/ReframeCore/Tests/ReframeCoreTests/TestVideo/long-b-groups.mov"
       - name: UI tests
         run: >
           xcodebuild test-without-building -quiet -project OpenReframe.xcodeproj -scheme OpenReframe
           -destination "id=$SIMULATOR" -derivedDataPath .build/app -resultBundlePath .build/ui.xcresult
-      - name: Screenshots
+      # Which test failed and why, and the pictures under their own names.
+      - name: Results
         if: always()
-        run: xcrun xcresulttool export attachments --path .build/ui.xcresult --output-path .build/screens
+        run: |
+          xcrun xcresulttool get test-results summary --path .build/ui.xcresult
+          xcrun xcresulttool export attachments --path .build/ui.xcresult --output-path .build/attachments
+          mkdir .build/screens
+          jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' .build/attachments/manifest.json |
+            while IFS=$'\t' read -r file name; do
+              if [[ "$file" == *.png ]]; then cp ".build/attachments/$file" ".build/screens/${name%%_0_*}.png"; fi
+            done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
