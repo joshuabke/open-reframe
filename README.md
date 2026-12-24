@@ -28,6 +28,8 @@ The logic is in the Swift package `ShotwiseCore`, which also builds for macOS 15
 cd ShotwiseCore
 swift test                                  # generates its own test videos
 swift run shotwise-tool info <video>        # facts, frame rate and number of frames as JSON
+swift run -c release shotwise-tool cuts <video>             # the cuts as frame numbers, as JSON
+swift run -c release shotwise-tool proxy <video> <folder>   # the same, and keeps the small copy for the editor
 ```
 
 ## License

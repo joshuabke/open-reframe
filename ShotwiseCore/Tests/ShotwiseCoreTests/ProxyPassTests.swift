@@ -295,7 +295,7 @@ extension FrameSourceTests {
             return try await withTemporaryFolder { folder in
                 var facts = try await TestVideo.constant((25, 1), timescale: 600, count: 2).use { try await Source(url: $0).facts }
                 (facts.width, facts.height) = (640, 360)
-                let writer = try PieceWriter(url: folder.appendingPathComponent("film.mov"), shape: ProxyShape(facts), rate: FrameRate(25))
+                let writer = try PieceWriter(url: folder.appendingPathComponent("film.mov"), shape: ProxyShape(facts), rate: FrameRate(25), first: 0)
                 let small = try await writer.append(Frame(number: 0, pixelBuffer: picture, isReplaced: false))
                 try await writer.finish()
                 return small
@@ -307,6 +307,37 @@ extension FrameSourceTests {
             for y in [64, 200, 400, 721, 940] {
                 let picture = try await inTheProxy(y, primaries: primaries, transfer: transfer, matrix: matrix)
                 #expect(picture.brightness.allSatisfy { abs(Int($0) - y / 4) <= 1 } && picture.color.allSatisfy { abs(Int($0) - 128) <= 1 })
+            }
+        }
+
+        /// All that `SourceFacts.pixelFormat` may ask the decoder for.
+        @Test func everyPixelFormat() async throws {
+            var facts = try await TestVideo.constant((25, 1), timescale: 600, count: 2).use { try await Source(url: $0).facts }
+            (facts.width, facts.height) = (640, 360)
+            for chroma in [SourceFacts.Chroma.half, .wide, .full] {
+                for depth in [8, 10, 12] {
+                    for isFullRange in [false, true] {
+                        (facts.chroma, facts.bitDepth, facts.isFullRange) = (chroma, depth, isFullRange)
+                        var buffer: CVPixelBuffer?
+                        CVPixelBufferCreate(nil, 640, 360, facts.pixelFormat, [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()] as CFDictionary, &buffer)
+                        let picture = try #require(buffer, "\(chroma) \(depth)")
+                        CVPixelBufferLockBaseAddress(picture, [])
+                        for plane in 0 ..< 2 {
+                            let base = CVPixelBufferGetBaseAddressOfPlane(picture, plane)!
+                            let bytes = CVPixelBufferGetBytesPerRowOfPlane(picture, plane) * CVPixelBufferGetHeightOfPlane(picture, plane)
+                            // The middle, in the upper bits of 16 if it is more than 8.
+                            for offset in 0 ..< bytes { base.storeBytes(of: depth == 8 || offset % 2 == 1 ? 128 : 0, toByteOffset: offset, as: UInt8.self) }
+                        }
+                        CVPixelBufferUnlockBaseAddress(picture, [])
+                        let small = try await withTemporaryFolder { folder in
+                            let writer = try PieceWriter(url: folder.appendingPathComponent("film.mov"), shape: ProxyShape(facts), rate: FrameRate(25), first: 0)
+                            let small = try await writer.append(Frame(number: 0, pixelBuffer: picture, isReplaced: false))
+                            try await writer.finish()
+                            return small
+                        }
+                        #expect(small.brightness.allSatisfy { (124 ... 130).contains($0) } && small.color.allSatisfy { (127 ... 129).contains($0) }, "\(chroma) \(depth) \(isFullRange)")
+                    }
+                }
             }
         }
 

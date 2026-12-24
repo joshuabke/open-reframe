@@ -35,10 +35,13 @@ actor PieceWriter {
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
     private let transfer: VTPixelTransferSession
     private let rate: FrameRate
-    private var count = 0
+    private let first: Int
+    /// The frame after the last one written.
+    private var end: Int
 
-    init(url: URL, shape: ProxyShape, rate: FrameRate) throws {
-        self.rate = rate
+    /// - Parameter first: number of the frame the piece begins with.
+    init(url: URL, shape: ProxyShape, rate: FrameRate, first: Int) throws {
+        (self.rate, self.first, end) = (rate, first, first)
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         // A frame lasts a whole number of ticks, also in the movie around the pictures.
         let timescale = rate.numerator * max(1, 600 / rate.numerator)
@@ -100,14 +103,14 @@ actor PieceWriter {
         let status = VTPixelTransferSessionTransferImage(transfer, from: frame.pixelBuffer, to: buffer)
         guard status == noErr else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
         let small = try SmallPicture(buffer)
-        guard adaptor.append(buffer, withPresentationTime: time(count)) else { throw failure }
-        count += 1
+        guard adaptor.append(buffer, withPresentationTime: time(frame.number)) else { throw failure }
+        end = frame.number + 1
         return small
     }
 
     func finish() async throws {
         input.markAsFinished()
-        writer.endSession(atSourceTime: time(count))
+        writer.endSession(atSourceTime: time(end))
         await writer.finishWriting()
         guard writer.status == .completed else { throw failure }
     }
@@ -116,7 +119,8 @@ actor PieceWriter {
         if writer.status == .writing { writer.cancelWriting() }
     }
 
-    private func time(_ frame: Int) -> CMTime { CMTime(value: Int64(frame) * Int64(rate.denominator), timescale: rate.numerator) }
+    /// Every piece starts at zero.
+    private func time(_ frame: Int) -> CMTime { CMTime(value: Int64(frame - first) * Int64(rate.denominator), timescale: rate.numerator) }
 
     private var failure: any Error { writer.error ?? CocoaError(.fileWriteUnknown) }
 }

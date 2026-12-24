@@ -41,10 +41,11 @@ public struct ProxyPass: Sendable {
         var frames = source.frames(state.next ..< plan.end).makeAsyncIterator()
         while state.next < plan.end {
             do {
-                let writer = try PieceWriter(url: folder.draft(piece), shape: shape, rate: plan.rate)
+                let writer = try PieceWriter(url: folder.draft(piece), shape: shape, rate: plan.rate, first: state.next)
                 do {
                     for _ in state.next ..< min(state.next + ProxyFolder.pieceLength, plan.end) {
                         guard let frame = try await frames.next() else { throw SourceError.readFailed(frame: state.next, underlying: nil) }
+                        precondition(frame.number == state.next)
                         state.search.add(try await writer.append(frame))
                         if frame.isReplaced { state.replacedFrames += 1 }
                         progress(state.next - plan.first)
