@@ -12,6 +12,6 @@ let package = Package(
     targets: [
         .target(name: "ShotwiseCore", path: ".", exclude: ["shotwise-tool", "Tests"], sources: ["Timeline", "Crop", "Cuts", "Proxy"]),
         .executableTarget(name: "shotwise-tool", dependencies: ["ShotwiseCore"], path: "shotwise-tool"),
-        .testTarget(name: "ShotwiseCoreTests", dependencies: ["ShotwiseCore"], path: "Tests/ShotwiseCoreTests"),
+        .testTarget(name: "ShotwiseCoreTests", dependencies: ["ShotwiseCore"], path: "Tests/ShotwiseCoreTests", resources: [.copy("TestVideo/long-b-groups.mov")]),
     ]
 )

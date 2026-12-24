@@ -34,12 +34,20 @@ struct CutSearch: Codable, Equatable, Sendable {
         let step: Step
         /// The strongest change and the smallest likeness nearby.
         var around: Step
-        /// The picture before, if this could be a flash.
-        let before: SmallPicture?
+        /// The picture before, to see whether it comes back.
+        let before: SmallPicture
+        /// One of the pictures since then is black, or the hit itself is nearly white.
+        var isFlash: Bool
 
         mutating func see(_ other: Step) {
             around.change = max(around.change, other.change)
             around.likeness = min(around.likeness, other.likeness)
+        }
+
+        /// The picture from before the flash is back. A new picture may well have half of its edges in common with it, so
+        /// the change has to be undone as well.
+        func isOver(with picture: SmallPicture) -> Bool {
+            isFlash && picture.change(from: before) < step.change / 2 && before.likeness(to: picture) > 0.5
         }
 
         /// How far the hit stands out: how much stronger the change is than those nearby, and more so if the pictures
@@ -65,18 +73,15 @@ struct CutSearch: Codable, Equatable, Sendable {
         let step = Step(change: change, likeness: change < 1.5 ? 1 : picture.likeness(to: last))
         for index in hits.indices where next - hits[index].frame <= reach { hits[index].see(step) }
         if step.likeness < 0.75, change * sensitivity >= 6 {
-            // A flash washes the detail out, a blackout swallows it.
-            let isFlash = picture.detail < last.detail / 2 || picture.meanBrightness > last.meanBrightness + 60
-            var hit = Hit(frame: next, step: step, around: Step(change: 0, likeness: 1), before: isFlash ? last : nil)
+            var hit = Hit(frame: next, step: step, around: Step(change: 0, likeness: 1), before: last, isFlash: picture.isWashedOut(from: last))
             steps.forEach { hit.see($0) }
             hits.append(hit)
         }
         steps = (steps + [step]).suffix(reach)
 
         // The picture from before the flash is back: neither its beginning nor its end was a Cut.
-        if let flashed = hits.firstIndex(where: { $0.frame < next && next - $0.frame <= flash && $0.before.map { $0.likeness(to: picture) > 0.5 } ?? false }) {
-            hits.removeSubrange(flashed...)
-        }
+        if picture.isBlack { for index in hits.indices { hits[index].isFlash = true } }
+        if let flashed = hits.firstIndex(where: { $0.frame < next && next - $0.frame <= flash && $0.isOver(with: picture) }) { hits.removeSubrange(flashed...) }
         while let first = hits.first, next - first.frame >= max(reach, flash) {
             if isCut(first) { cuts.append(first.frame) }
             hits.removeFirst()

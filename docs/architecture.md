@@ -39,9 +39,10 @@ docs/
 6. Sound keeps its distance to the picture. It is moved by the same amount as time zero.
 7. `FrameSource` is the only code that does this. It decodes the Source and hands out pairs of frame number and pixel buffer. The pass over the Source and the export both read from it. 
    - A damaged picture does not stop it. The picture before stays, the count goes on, and the frame says that its picture was replaced. If the first pictures are damaged, the first good one stands in for them.
-   - The decoder gives up at a damaged picture and has to be started again behind it. First the next few pictures are tried, because others may not need the damaged one, then the keyframes. Pictures that depend on the damaged one are lost with it.
+   - The decoder gives up at a damaged picture and has to be started again behind it. First the next 16 pictures are tried, because others may not need the damaged one and no more than 16 can lie between them, then the keyframes. Pictures that depend on the damaged one are lost with it.
    - Which pictures come out of a damaged group is partly chance. A picture behind a gap therefore counts only if it is a keyframe or the next one comes too. So the same frames are replaced, whether the pass was interrupted or not.
-   - It stops with an error that names the frame if nothing more comes, or if the system took the decoder away. That is no damage, and skipping pictures then would lose good ones.
+   - If nothing good comes any more and at most one second is missing to the end of the Timeline, the last good picture stays until the end and those frames count as replaced. If more is missing, it stops with an error that names the frame.
+   - It also stops if the system took the decoder away. That is no damage, and skipping pictures then would lose good ones. As the error does not always tell, the picture that was decoded when the Source was opened is tried again after 64 failures in a row, and before an end counts as damaged. If it fails too, it is the decoder.
 8. Cuts, Shots and the Range are frame numbers on the Timeline of the whole Source, so they stay valid when the Range changes.
 
 The tests try the rule on 450 constant combinations of rate, time base (600 to 90000) and length, rounded and cut off: no double or missing frame. They also try 600 pictures with a gap of 1 to 20000 missing ones in the middle, for every standard rate in the same time bases: all get their exact rate. Below 300 pictures the neighbouring rate may fit as well and be taken, 30 instead of 29.97, mostly in a time base of 600 or 1000. Without a gap that makes no difference at that length. With a very long gap in so short a clip the Timeline gets a thousandth longer or shorter. It also holds when time stamps are off by one tick at random, except at 119.88 in a time base of 600.
@@ -118,9 +119,9 @@ The Range is decoded once at full rate, with the screen kept on. Each frame goes
 
 A Cut is found like this:
 
-1. **Hit:** brightness and colour change by at least 6 of 255 levels per cell, and less than three quarters of the edges of the two pictures lie in the same place. They are compared at every offset of a few cells, so neither light nor movement makes a hit by itself.
+1. **Hit:** brightness and colour change by at least 6 of 255 levels per cell, and less than three quarters of the edges of the two pictures lie in the same place. They are compared at every offset of a few cells, so neither light nor movement makes a hit by itself. Rows and columns at the rim that are dark in both pictures are left out: the edges of black bars lie in the same place in every Shot.
 2. **Second check:** the change has to stand out from those just before and after, by a factor of 1.6 or more: up to 5 if many edges still lie in the same place. It counts for more if the pictures nearby are alike and only these two are not. Without this, fast hands in front of a still camera or a whip pan look like Cuts. "Just before and after" is one frame at 24 frames per second and five at 120, because a Source may store every picture several times. So a Shot has to be longer than that.
-3. **Flash:** if a hit washes the picture out or blackens it, and the picture from before is back within a quarter of a second, neither end of it is a Cut.
+3. **Flash:** if a hit makes the picture nearly white, or a black one follows, and the picture from before is back within a quarter of a second, neither end of it is a Cut. Nearly white means that a quarter of it is as bright as it gets and hardly anything became darker. Back means that more than half of the edges lie in the same place again and less than half of the change is left. A short Shot between two pictures of the same camera is no flash.
 4. **Black end:** a hit after which everything is black up to the end of the Range is not a Cut.
 
 Dissolves and fades are not hard Cuts and are not found. The sensitivity is one number that scales the limits of 1 and 2.
@@ -131,9 +132,9 @@ iOS takes decoder and writer away when the app goes to the background, and the p
 - the number of the next frame, the Cuts and the number of replaced frames so far,
 - the last small picture, to compare the next one with,
 - the changes of the last frames, as many as the second check looks back,
-- hits whose second check still needs frames that come later, a possible flash with the small picture from before it.
+- hits whose second check still needs frames that come later, each with the small picture from before it, in case it is a flash.
 
-A piece counts only when its film and its state are both completely written, the state last. The film is written under another name first. If the disk is full, the finished pieces stay and the pass can go on later.
+A piece counts only when its film and its state are both completely written, the state last. The film is written first under a name of its own in every pass, and passes in the same folder run one after the other: one that was cancelled needs a moment to stop. If the disk is full, the finished pieces stay and the pass can go on later.
 
 ## Suggestions
 

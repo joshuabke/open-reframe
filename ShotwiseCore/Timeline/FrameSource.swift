@@ -15,18 +15,27 @@ public struct Frame: @unchecked Sendable {
 /// The only code that turns a Source into frames. Nothing is read ahead beyond what the decoder does itself: the next
 /// picture is decoded when it is asked for. It ends when the task is cancelled or the iterator is dropped.
 ///
-/// A damaged picture does not end it: the one before stays until the next good one. It fails if nothing more comes, or
-/// for a reason that has nothing to do with the pictures.
+/// A damaged picture does not end it: the one before stays until the next good one, or up to the end if no more than a
+/// second is missing there. It fails if more is missing, or for a reason that has nothing to do with the pictures.
 public struct FrameSource: AsyncSequence, Sendable {
     let source: Source
     let range: Range<Int>
     let pixelFormat: OSType
+
+    /// Called whenever a decoder starts. For tests.
+    @TaskLocal static var onStart: (@Sendable () -> Void)?
 
     public func makeAsyncIterator() -> Iterator { Iterator(self) }
 
     public struct Iterator: AsyncIteratorProtocol {
         /// A decoded picture and its index in the Timeline.
         private typealias Picture = (index: Int, buffer: CVPixelBuffer)
+
+        /// So many pictures behind a gap are tried one by one. H.264 and HEVC let at most 16 pictures be shown before one
+        /// that is stored ahead of them, so the next one that can do without the damaged one is among these.
+        private static let near = 16
+        /// After so many failures in a row it is time to ask whether it is the decoder that does not work.
+        private static let doubt = 64
 
         private let frames: FrameSource
         private var frame: Int
@@ -36,12 +45,18 @@ public struct FrameSource: AsyncSequence, Sendable {
         private var reader: PictureReader?
         /// The last picture that came from the decoder.
         private var last = -1
+        /// Nothing good comes any more, up to the end.
+        private var isOver = false
+        /// Decoder starts in a row that gave nothing.
+        private var failures = 0
 
         init(_ frames: FrameSource) {
             (self.frames, frame) = (frames, frames.range.lowerBound)
         }
 
         private var timeline: Timeline { frames.source.timeline }
+        /// Index of the picture that was shown last.
+        var picture: Int? { shown?.index }
 
         public mutating func next() async throws -> Frame? {
             guard frame < frames.range.upperBound else { return nil }
@@ -49,8 +64,11 @@ public struct FrameSource: AsyncSequence, Sendable {
             do {
                 try Task.checkCancellation()
                 if shown == nil { try await start(at: wanted) }
-                while let shown, shown.index < wanted {
-                    let next = try await decode()
+                while let shown, shown.index < wanted, !isOver {
+                    guard let next = try await decode() else {
+                        isOver = true
+                        break
+                    }
                     guard next.index <= wanted else {
                         ahead.insert(next, at: 0)
                         break
@@ -65,28 +83,21 @@ public struct FrameSource: AsyncSequence, Sendable {
             return Frame(number: frame, pixelBuffer: shown.buffer, isReplaced: shown.index != wanted)
         }
 
-        /// Finds the first picture. If it is damaged, the frame shows what it would show had the frames before been read.
+        /// Finds the first picture. If the wanted one is damaged, this is a good one before it, and from there it goes on
+        /// as if the frames before had been read. So every frame shows the same, wherever the decoder starts.
         private mutating func start(at wanted: Int) async throws {
-            if let picture = try await open(wanted), picture.index == wanted, try await isProven(picture) {
-                shown = picture
-                return
-            }
-            for entry in timeline.entries.prefix(while: { $0 <= wanted }).reversed() {
-                var picture = try await open(after: entry - 1)
-                while picture.index <= wanted {
-                    shown = picture
-                    if picture.index == wanted { return }
-                    picture = try await decode()
-                }
-                ahead.insert(picture, at: 0)
-                if shown != nil { return }
+            shown = try await firstGood(of: wanted ..< wanted + 1)
+            var end = wanted + 1
+            for entry in timeline.entries.prefix(while: { $0 <= wanted }).reversed() where shown == nil {
+                shown = try await firstGood(of: entry ..< Swift.min(entry + Self.near, end))
+                end = entry
             }
             // Nothing good before it.
-            shown = try await decode()
+            if shown == nil { shown = try await open(after: -1) }
         }
 
-        /// The next picture that can be decoded.
-        private mutating func decode() async throws -> Picture {
+        /// The next picture that can be decoded. Nil if there is none up to the end.
+        private mutating func decode() async throws -> Picture? {
             if !ahead.isEmpty { return ahead.removeFirst() }
             let previous = last
             do {
@@ -101,33 +112,62 @@ public struct FrameSource: AsyncSequence, Sendable {
         }
 
         /// Starts the decoder again behind a picture. The reader gives up at the first damaged one, and with it go good
-        /// ones that it had decoded ahead. So the next pictures get their turn, one by one: nothing depends on many of
-        /// them. If one of those that others depend on is damaged, it goes on at the next keyframe.
-        private mutating func open(after previous: Int) async throws -> Picture {
-            let near = previous + 1 ..< Swift.min(previous + 5, timeline.pictures.count)
-            for index in [Array(near), Array(timeline.entries[timeline.entries.partitioningIndex { $0 >= near.upperBound }...])].joined() {
-                guard let picture = try await open(index) else { continue }
-                if index == near.lowerBound { return picture }
-                guard try await isProven(picture) else { continue }
+        /// ones that it had decoded ahead. So the next pictures get their turn, one by one, and after them the keyframes.
+        private mutating func open(after previous: Int) async throws -> Picture? {
+            let next = previous + 1
+            if let picture = try await open(next) { return picture }
+            let near = next ..< Swift.min(next + Self.near, timeline.pictures.count)
+            let entries = timeline.entries[timeline.entries.partitioningIndex { $0 >= near.upperBound }...]
+            if let picture = try await firstGood(of: [Array(near.dropFirst()), Array(entries)].joined()) {
                 // If the first one comes now, the trouble was not in the file.
-                return try await open(near.lowerBound) ?? picture
+                return try await open(next) ?? picture
             }
-            throw SourceError.noPictures
+            try await checkDecoder()
+            guard previous >= 0, timeline.pictures[timeline.pictures.count - 1].end - timeline.pictures[previous].end <= Int64(timeline.timescale) else {
+                throw SourceError.noPictures
+            }
+            return nil
         }
 
-        /// Starts the decoder at a picture. Nil if nothing comes because of damage. Then nothing changes.
+        /// The first of these pictures that can be decoded and is not there by chance.
+        private mutating func firstGood(of pictures: some Sequence<Int>) async throws -> Picture? {
+            for index in pictures {
+                if let picture = try await open(index), try await isProven(picture) { return picture }
+            }
+            return nil
+        }
+
+        /// Starts the decoder at a picture. Nil if it does not come because of damage. Then nothing changes.
         private mutating func open(_ index: Int) async throws -> Picture? {
-            let reader = PictureReader(
-                asset: frames.source.asset, track: frames.source.trackID, start: timeline.entry(to: index), pixelFormat: frames.pixelFormat
-            )
+            guard index < timeline.pictures.count else { return nil }
+            let reader = reader(at: index)
             do {
                 while let decoded = try await reader.next() {
                     guard let found = timeline.picture(shownAt: decoded.time, after: nil), found >= index else { continue }
-                    (self.reader, last, ahead) = (reader, found, [])
+                    guard found == index else { break }
+                    (self.reader, last, ahead, failures) = (reader, found, [], 0)
                     return (found, decoded.pixelBuffer)
                 }
             } catch where error.isDamage {}
+            failures += 1
+            if failures.isMultiple(of: Self.doubt) { try await checkDecoder() }
             return nil
+        }
+
+        /// Fails if the decoder does not even give the picture that it gave when the Source was opened. Long damage in
+        /// the file looks the same otherwise. While the Source is being opened there is no such picture, so then a
+        /// number of failures has to do.
+        private func checkDecoder() async throws {
+            guard let good = frames.source.goodPicture else {
+                if failures >= 1000 { throw SourceError.noPictures }
+                return
+            }
+            guard try await reader(at: good).next() != nil else { throw SourceError.noPictures }
+        }
+
+        private func reader(at index: Int) -> PictureReader {
+            FrameSource.onStart?()
+            return PictureReader(asset: frames.source.asset, track: frames.source.trackID, start: timeline.entry(to: index), pixelFormat: frames.pixelFormat)
         }
 
         /// Among pictures that depend on a damaged one the decoder now and then hands out one that it had finished before

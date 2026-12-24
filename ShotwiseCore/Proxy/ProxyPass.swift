@@ -15,7 +15,7 @@ public struct ProxyPass: Sendable {
     }
 
     private let source: Source
-    private let folder: ProxyFolder
+    private let folder: URL
     private let plan: ProxyPlan
 
     /// - Parameter range: the whole Source if there is none.
@@ -24,15 +24,21 @@ public struct ProxyPass: Sendable {
     public init(_ source: Source, range: Range<Int>? = nil, folder: URL, sensitivity: Double = 1) throws {
         let range = source.frames(range).range
         self.source = source
-        self.folder = ProxyFolder(url: folder)
+        self.folder = folder
         plan = ProxyPlan(
             sourceBytes: try source.asset.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0,
             rate: source.timeline.rate, first: range.lowerBound, end: range.upperBound, sensitivity: sensitivity
         )
     }
 
+    /// Two passes in one folder run one after the other, so a new one can be started while a cancelled one still stops.
     /// - Parameter progress: gets the number of frames that are done, after every frame.
     public func run(progress: @Sendable (Int) -> Void = { _ in }) async throws -> Result {
+        let folder = ProxyFolder(url: folder)
+        return try await folder.alone { try await run(in: folder, progress: progress) }
+    }
+
+    private func run(in folder: ProxyFolder, progress: @Sendable (Int) -> Void) async throws -> Result {
         let finished = folder.finished(plan)
         var piece = finished.count
         var state = finished.state ?? PieceState(plan: plan, search: CutSearch(first: plan.first, rate: plan.rate, sensitivity: plan.sensitivity))
