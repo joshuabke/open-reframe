@@ -16,11 +16,14 @@ struct FrameIndex: Sendable {
     let timescale: Int32
     let pictures: [PictureSpan]
     let segments: [CMTimeMapping]
+    /// Starts of the pictures that can be decoded without the ones before them, ascending.
+    let keyframes: [Int64]
 
-    init(timescale: Int32, pictures: [PictureSpan], segments: [CMTimeMapping]) {
+    init(timescale: Int32, pictures: [PictureSpan], segments: [CMTimeMapping], keyframes: [Int64] = []) {
         self.timescale = timescale
         self.pictures = pictures
         self.segments = segments
+        self.keyframes = keyframes
     }
 
     /// Reads the sample table without decoding anything.
@@ -28,17 +31,21 @@ struct FrameIndex: Sendable {
         let (scale, trackSegments) = try await track.load(.naturalTimeScale, .segments)
         guard let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder() else { throw SourceError.noPictures }
         var pictures: [PictureSpan] = []
+        var keyframes: [Int64] = []
         repeat {
             let (start, duration) = (cursor.presentationTimeStamp, cursor.currentSampleDuration)
             guard start.isNumeric else { continue }
             pictures.append(PictureSpan(start: start.ticks(scale, .nearest), duration: duration.isNumeric ? duration.ticks(scale, .nearest) : 0))
+            let sync = cursor.currentSampleSyncInfo
+            if sync.sampleIsFullSync.boolValue || sync.sampleIsPartialSync.boolValue { keyframes.append(pictures.last!.start) }
             if pictures.count.isMultiple(of: 1024) { try Task.checkCancellation() }
         } while cursor.stepInDecodeOrder(byCount: 1) == 1
 
         self.init(
             timescale: scale,
             pictures: Self.inShownOrder(pictures),
-            segments: trackSegments.filter { !$0.isEmpty }.map(\.timeMapping)
+            segments: trackSegments.filter { !$0.isEmpty }.map(\.timeMapping),
+            keyframes: keyframes.sorted()
         )
     }
 

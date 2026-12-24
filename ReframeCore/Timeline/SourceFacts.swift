@@ -23,7 +23,7 @@ public struct SourceFacts: Codable, Equatable, Sendable {
     public var colorPrimaries: String?
     public var transferFunction: String?
     public var yCbCrMatrix: String?
-    /// The first picture could be decoded on this device.
+    /// This device can decode the format. `Source` tries it with a picture as well.
     public var isDecodable: Bool
 
     /// Duration of the asset with its edit list.
@@ -117,14 +117,7 @@ public struct SourceFacts: Codable, Equatable, Sendable {
             )
         }
         sound = try await Sound(asset: asset)
-        isDecodable = false
-        // Not at zero: a pause at the beginning would be filled with black, which proves nothing.
-        if let first = segments.first(where: { !$0.isEmpty }), try await track.load(.isDecodable) {
-            let reader = PictureReader(asset: asset, track: track.trackID, start: first.timeMapping.target.start, pixelFormat: pixelFormat)
-            do {
-                isDecodable = try await reader.next() != nil
-            } catch let error where !(error is CancellationError) {}
-        }
+        isDecodable = try await track.load(.isDecodable)
     }
 }
 

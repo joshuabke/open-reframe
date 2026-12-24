@@ -31,6 +31,13 @@ public struct Source: Sendable {
         facts = try await SourceFacts(asset: asset, track: track)
         guard facts.isDecodable else { throw SourceError.notDecodable }
         timeline = try Timeline(index: try await FrameIndex(track: track), rate: rate)
+        // What the system says about the format is a guess. A picture is a proof.
+        var first = frames(0 ..< 1).makeAsyncIterator()
+        do {
+            _ = try await first.next()
+        } catch let error where !(error is CancellationError) {
+            throw SourceError.notDecodable
+        }
     }
 
     /// The pictures of the Timeline from `range`, decoded one after the other.
