@@ -20,5 +20,7 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Mode | Bildmodus | Manual (Manuell), Autoframe or Movement (Bewegung). Each Mode keeps its own Path. A new Shot starts in Manual. |
 | Movement | Bewegung | The Mode with two different Key Crops. Moving and zooming are one thing, not two Modes. |
 | Confidence | ? | How sure a suggestion is, 0 to 1. Low means a still Crop and a mark. |
+| Subject | | Who or what a suggestion keeps inside: a face, else a person, else something that moves. |
+| Doubt | | A reason why the Confidence is not higher, such as "only one of two people fits". |
 | Finished View | Fertiges Bild | The editor's default: only the Crop, as large as possible, on black. |
 | Whole View | Ganzes Bild | The whole Source picture with the frame on it, dimmed outside. |

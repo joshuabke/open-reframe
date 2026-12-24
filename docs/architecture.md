@@ -18,7 +18,7 @@ ReframeCore/           Swift package for iOS and macOS, no SwiftUI
   Suggest/             Autoframe and suggestions for Movement
   Render/              the Metal drawing routine, export
   Projects/            files, autosave, undo
-  reframe-tool         command line for macOS: cuts, export and measurements without the app
+  reframe-tool         command line for macOS: cuts, suggestions, export and measurements without the app
   Tests/
 docs/
 ```
@@ -97,7 +97,7 @@ One folder per Project with a random id, in Application Support:
 | `thumbs/` | one picture per Shot |
 | `export.mp4` | the last finished export |
 
-A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence, "movement possible" and changed by hand. The Shots always cover the whole Range without a gap, so the Range is not stored a second time; before the search for Cuts it is one Shot.
+A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence with its Doubts, "movement possible" and changed by hand. The Shots always cover the whole Range without a gap, so the Range is not stored a second time; before the search for Cuts it is one Shot.
 
 - Every change is saved at once, in the background, in order and atomically: first a draft, completely on the disk, then it takes the name `project.json`. If the disk is full, the old file stays and the change is kept in memory for the next attempt.
 - Fields a version does not know survive reading and writing, at any depth. Those of a Shot move with it through split, join and undo. This works because a field never changes its meaning: a new meaning gets a new name. The higher format version stays in the file.
@@ -146,10 +146,13 @@ A piece counts only when its film and its state are both completely written, the
 
 They run only when the user asks for them, for all Shots or for one, and can be undone in one step. They read the Proxy, a few frames per second.
 
-- **Faces and people:** Vision. Its results may differ between iOS versions, so tests allow a tolerance.
-- **Movement in the picture:** estimate the camera's own movement (Vision's image registration), align the frames, level the brightness, and count what is left.
-- **Autoframe:** one still Crop that keeps faces first, then people, then moving areas inside for the whole Shot. No clear subject means the centre and a low Confidence.
-- **Similar Shots:** Vision's feature print of a Shot's middle picture. The closest ones are offered as a list; those set by hand are in it but not selected, and the user decides.
+- **Pictures:** three a second, at least three per Shot, the first and the last among them. Only the one before is kept, small and grey.
+- **Faces and people:** Vision, each request in a fixed version. Its results may still differ between iOS versions, so tests allow a tolerance. A face is followed from picture to picture and stays the same person while he turns away.
+- **Movement in the picture:** Vision lays the picture before over this one, first as a plain shift, then with perspective, and gets only the contrast to the surroundings to do so: something bright in front of the camera must not count as the camera. What is left is compared in cells of 10 px (in a picture of 320), by contrast and not by brightness, so light, noise and compression do not count. If hardly anything fits, the two pictures are not compared.
+- **Autoframe:** one still Crop that keeps faces inside for the whole Shot, else people, else moving areas in one place. The largest Subject that is there longest comes first, others count if they fit in as well. There is a little more room where a face looks and less above a head than below. It is always the largest Crop, nothing zooms in by itself. No clear Subject means the centre and a low Confidence.
+- **Confidence** starts at 0.95 for a face, 0.75 for a person and up to 0.72 for movement, and each Doubt lowers it. Below 0.5 the Shot gets the "?". The less a Crop cuts off, the higher it is.
+- **Movement possible:** the Shot has at least 2 seconds, the camera stands still, the Subject is seen in four of five pictures and goes from one place to another by at least half a Crop, and a Crop that moves by the formula keeps the face inside. The two ends are stored in the Mode Movement, which stays off. A Movement the user has made stays.
+- **Similar Shots:** Vision's feature print of a Shot's middle picture. Those with a distance of up to 0.55 are offered as a list, the closest first; those set by hand are in it but not selected, and the user decides.
 - A Shot that was changed by hand is never touched, unless the user asks for this one Shot.
 
 ## Preview
