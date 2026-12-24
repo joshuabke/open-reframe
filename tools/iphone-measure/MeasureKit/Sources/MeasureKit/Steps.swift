@@ -1,0 +1,176 @@
+// Shotwise. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import AVFoundation
+import VideoToolbox
+
+public struct MeasureOptions: Sendable {
+    /// Pictures per test video.
+    public var frames = 300
+    /// The long run reads a video of this length again and again until it has read `longFrames`.
+    public var longClipFrames = 1500
+    /// 40 minutes at 25 pictures per second.
+    public var longFrames = 60_000
+    public var includesLongRun = true
+    /// Where the test videos are written.
+    public var workDirectory: URL
+    /// Videos from elsewhere, decoded as well.
+    public var copiedVideos: URL?
+
+    public init(workDirectory: URL, copiedVideos: URL? = nil) {
+        self.workDirectory = workDirectory
+        self.copiedVideos = copiedVideos
+    }
+}
+
+/// All measurements in the foreground. The long run comes last.
+public func foregroundSteps(_ options: MeasureOptions, specs: [ClipSpec] = ClipSpec.all) -> [MeasureStep] {
+    var steps = specs.flatMap { spec -> [MeasureStep] in
+        let url = options.workDirectory.appending(path: "\(spec.id).mov")
+        return [
+            MeasureStep(id: "encode-\(spec.id)", title: "Kodieren \(spec.title)") {
+                try await measureEncoding(spec, frames: options.frames, to: url, $0)
+            },
+            MeasureStep(id: "decode-\(spec.id)", title: "Dekodieren \(spec.title)") {
+                defer { try? FileManager.default.removeItem(at: url) }
+                guard FileManager.default.fileExists(atPath: url.path) else {
+                    throw MeasureError("Kein Testvideo, weil das Kodieren nicht ging")
+                }
+                try await measureDecoding(url, expected: options.frames, $0)
+            },
+        ]
+    }
+    for (index, url) in copiedVideos(in: options.copiedVideos).enumerated() {
+        // Any other name is the user's and stays out of the report.
+        let known = ClipSpec.all.first { url.deletingPathExtension().lastPathComponent == $0.id }
+        let title = known.map { "vom Mac kopiert, \($0.title)" } ?? "eigenes Video \(index + 1)"
+        steps.append(MeasureStep(id: "copied-\(index + 1)", title: "Dekodieren: \(title)") {
+            try await measureDecoding(url, limit: max(options.frames, 300), $0)
+        })
+    }
+    steps.append(MeasureStep(id: "long", title: "Langer Lauf: 4K lesen und Vorschau schreiben") {
+        guard options.includesLongRun else { return $0.log("Ausgeschaltet") }
+        try await measureLongRun(options, $0)
+    })
+    return steps
+}
+
+func copiedVideos(in directory: URL?) -> [URL] {
+    guard let directory else { return [] }
+    let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+    return files.filter { ["mov", "mp4", "m4v"].contains($0.pathExtension.lowercased()) }
+        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+}
+
+/// Writes the test videos an iPhone may not be able to make itself.
+public func makeVideosForIPhone(
+    in directory: URL, frames: Int = 300, status: @escaping @Sendable (String) -> Void
+) async throws {
+    for spec in ClipSpec.madeElsewhere {
+        let url = directory.appending(path: "\(spec.id).mov")
+        if fileSize(url) > 0 { continue }
+        // Under another name until it is complete, so that a broken one is never copied.
+        let partial = directory.appending(path: "unfertig.tmp")
+        try await makeClip(spec, frames: frames, at: partial)
+        try FileManager.default.moveItem(at: partial, to: url)
+        status("\(url.lastPathComponent): \(try await clipFacts(url).text)")
+    }
+}
+
+/// Encodes a test video and makes sure that it is what was asked for.
+@discardableResult
+func makeClip(
+    _ spec: ClipSpec, frames: Int, at url: URL, progress: @Sendable (Int) -> Void = { _ in }
+) async throws -> (EncodeResult, ClipFacts) {
+    let directory = url.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let expected = Int64(spec.megabits) * 1_000_000 / 8 * Int64(frames) / Int64(ClipSpec.rate)
+    if let free = freeSpace(at: directory), free < expected * 3 / 2 + 1_000_000_000 {
+        throw MeasureError("Zu wenig Speicherplatz: \(free / 1_000_000) MB frei, das Video braucht \(expected / 1_000_000) MB")
+    }
+    let result = try await encodeClip(spec, frames: frames, to: url, progress: progress)
+    let facts = try await clipFacts(url)
+    guard facts.matches(spec) else {
+        try? FileManager.default.removeItem(at: url)
+        throw MeasureError("Die Datei ist \(facts.text) statt \(spec.title)")
+    }
+    return (result, facts)
+}
+
+private func measureEncoding(_ spec: ClipSpec, frames: Int, to url: URL, _ context: StepContext) async throws {
+    await context.note("Encoder") { try encoderIsHardware(spec) ? "Hardware" : "Software" }
+    let (result, facts) = try await makeClip(spec, frames: frames, at: url) {
+        context.progress("\(context.title), Bild \($0) von \(frames)")
+    }
+    context.log("\(result.frames) Bilder, \(number(result.perSecond)) je Sekunde, "
+        + "davon \(number(result.drawing / Double(result.frames) * 1000)) ms je Bild für das Zeichnen des Testbilds")
+    context.log("Eingabe \(fourCC(spec.pixelFormat)), Datei \(facts.text), \(number(result.megabits, 0)) Mbit/s")
+}
+
+/// Pixel formats the app could work with. Asked for one by one.
+private let candidates: [OSType] = [
+    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange,
+    kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange,
+    kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr10, kCVPixelFormatType_422YpCbCr16,
+    kCVPixelFormatType_4444AYpCbCr16, kCVPixelFormatType_32BGRA,
+]
+
+/// `expected` is the number of pictures the video must have; without it the reading stops at `limit`.
+private func measureDecoding(
+    _ url: URL, expected: Int? = nil, limit: Int = .max, _ context: StepContext
+) async throws {
+    let facts = try await clipFacts(url)
+    context.log("Datei \(facts.text)")
+    await context.note("Decoder") {
+        let decoder = try await decoderFacts(url)
+        return "\(decoder.hardware ? "Hardware" : "Software"), gibt von sich aus \(fourCC(decoder.pixelFormat)) heraus"
+    }
+
+    func measure(_ format: OSType?) async throws -> String {
+        let result = try await decodeClip(url, format: format, limit: limit) {
+            context.progress("\(context.title), Bild \($0)")
+        }
+        if let expected, result.frames != expected {
+            throw MeasureError("Nur \(result.frames) von \(expected) Bildern gelesen")
+        }
+        return "\(fourCC(result.pixelFormat)) \(result.width)x\(result.height), \(result.frames) Bilder, "
+            + "\(number(result.perSecond)) je Sekunde, Metal-Texturen: \(result.metal)"
+    }
+    await context.attempt("Ohne Vorgabe") { try await measure(nil) }
+    let wanted = planarFormat(bits: facts.bits ?? (facts.codec.hasPrefix("ap") ? 10 : 8),
+                              chroma: facts.chroma ?? (facts.codec.hasPrefix("ap") ? .c422 : .c420))
+    await context.attempt("Verlangt \(fourCC(wanted))") { try await measure(wanted) }
+
+    var answers: [String] = []
+    for format in candidates where format != wanted {
+        do {
+            let result = try await decodeClip(url, format: format, limit: 5)
+            let given = result.pixelFormat == format ? "ja" : "gibt \(fourCC(result.pixelFormat))"
+            answers.append("\(fourCC(format)) \(given)")
+        } catch { answers.append("\(fourCC(format)) nein (\(describe(error)))") }
+    }
+    context.log("Weitere Formate, je 5 Bilder: " + answers.joined(separator: "; "))
+}
+
+/// What the device says about itself.
+public func deviceLines() -> [String] {
+    let info = ProcessInfo.processInfo
+    let decoders: [(String, CMVideoCodecType)] = [
+        ("HEVC", kCMVideoCodecType_HEVC), ("H.264", kCMVideoCodecType_H264),
+        ("ProRes 422 HQ", kCMVideoCodecType_AppleProRes422HQ), ("AV1", kCMVideoCodecType_AV1),
+    ]
+    return [
+        "\(systemValue("hw.machine")), \(info.operatingSystemVersionString), "
+            + "\(number(Double(info.physicalMemory) / 1_073_741_824)) GB Speicher, \(info.activeProcessorCount) Kerne",
+        "Stromsparmodus \(info.isLowPowerModeEnabled ? "AN, die Werte sind zu niedrig" : "aus"), Wärme \(thermalWord())",
+        "Hardware-Decoder: " + decoders.map { "\($0.0) \(VTIsHardwareDecodeSupported($0.1) ? "ja" : "nein")" }
+            .joined(separator: ", "),
+    ]
+}
+
+private func systemValue(_ name: String) -> String {
+    var size = 0
+    guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "unbekannt" }
+    var bytes = [UInt8](repeating: 0, count: size)
+    guard sysctlbyname(name, &bytes, &size, nil, 0) == 0 else { return "unbekannt" }
+    return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+}
