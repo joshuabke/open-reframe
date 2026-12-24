@@ -153,7 +153,7 @@ public struct Export: Sendable {
             return Result(frames: range.count, sound: sound.map { $0.isCopied ? .copied : .encoded } ?? .none)
         } catch {
             try? FileManager.default.removeItem(at: draft)
-            throw error.isDiskFull ? ExportError.diskFull : error
+            throw error.isOutOfSpace ? ExportError.diskFull : error
         }
     }
 
@@ -162,17 +162,5 @@ public struct Export: Sendable {
         // The first one counts what the system can clear away, and is 0 where it does not know that.
         let available = max(Int(values.volumeAvailableCapacityForImportantUsage ?? 0), values.volumeAvailableCapacity ?? 0)
         if available < bytesNeeded { throw ExportError.notEnoughSpace(needed: bytesNeeded, available: available) }
-    }
-}
-
-extension Error {
-    /// AVFoundation wraps the error of the file system.
-    var isDiskFull: Bool {
-        let error = self as NSError
-        switch (error.domain, error.code) {
-        case (AVFoundationErrorDomain, AVError.diskFull.rawValue), (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue),
-             (NSPOSIXErrorDomain, Int(ENOSPC)), (NSOSStatusErrorDomain, -34): return true
-        default: return error.underlyingErrors.contains { $0.isDiskFull }
-        }
     }
 }
