@@ -134,6 +134,18 @@ private func withSmallVolume(megabytes: Int, _ body: (URL) async throws -> Void)
         }
     }
 
+    @Test func anAlmostFullDiskIsRefusedEvenForAClone() async throws {
+        try await withLibrary { _, folder, video in
+            do {
+                _ = try await Library(folder: folder, reserve: .max / 2).create(from: video, name: "Film.mov", targetRatio: .portrait)
+                Issue.record("there cannot be that much room")
+            } catch LibraryError.diskFull(let needed) {
+                #expect(needed ?? 0 >= .max / 2)
+            }
+            #expect(try folder.items == [])
+        }
+    }
+
     @Test func theNextStartCleansUpAfterACrash() async throws {
         try await withLibrary { library, folder, video in
             let id = try await library.create(from: video, name: "Film.mov", targetRatio: .portrait).id
