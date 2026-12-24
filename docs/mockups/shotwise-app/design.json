@@ -1,8 +1,8 @@
 {
  "version": 1,
- "title": "Shotwise: iPhone-App",
+ "title": "Open Reframe: iPhone-App",
  "kind": "prototype",
- "description": "iPhone-App (SwiftUI, App Store). Ablauf vom Auswählen bis zum fertigen Video, alles auf dem Handy. Editor mit dem fertigen Bild als Standard, drei Modi, Dialoge und Export. Dazu ein klickbarer Editor mit echten Schnitten. Bildmaterial: Tears of Steel, (CC) Blender Foundation, mango.blender.org, CC BY 3.0.",
+ "description": "iPhone-App (SwiftUI, App Store), bis 24.12. unter dem Namen Shotwise. Nach der Schnittsuche sitzt der Ausschnitt überall in der Mitte; Autoframe läuft nur auf Wunsch. Editor mit dem fertigen Bild als Standard, drei Modi, Dialoge und Export, alles auf dem Handy. Dazu ein klickbarer Editor mit echten Schnitten. Bildmaterial: Tears of Steel, (CC) Blender Foundation, mango.blender.org, CC BY 3.0.",
  "artboards": [
   {
    "id": "editor-b",
@@ -21,8 +21,16 @@
    "group": "Editor"
   },
   {
+   "width": 390,
+   "height": 844,
+   "id": "alle-verschieben",
+   "title": "Alle Shots auf einmal verschieben",
+   "file": "alle-verschieben.html",
+   "group": "Editor"
+  },
+  {
    "id": "prototyp",
-   "title": "Klickbar: 9 echte Shots, alle drei Modi",
+   "title": "Klickbar: 9 echte Shots zum Ausprobieren",
    "file": "prototyp.html",
    "width": 390,
    "height": 844,
@@ -61,6 +69,14 @@
    "group": "Ablauf"
   },
   {
+   "width": 390,
+   "height": 844,
+   "id": "uebersicht-autoframe",
+   "title": "4 · Übersicht nach Autoframe (nur auf Wunsch)",
+   "file": "uebersicht-autoframe.html",
+   "group": "Ablauf"
+  },
+  {
    "id": "start-wieder",
    "title": "Deine Videos (ab dem zweiten Mal)",
    "file": "start-wieder.html",
@@ -93,6 +109,14 @@
    "group": "Bildmodi"
   },
   {
+   "width": 390,
+   "height": 844,
+   "id": "zoom-finger",
+   "title": "Zoomen mit zwei Fingern",
+   "file": "zoom-finger.html",
+   "group": "Bildmodi"
+  },
+  {
    "id": "modus-zoom",
    "title": "Bewegung, Ende gewählt",
    "file": "modus-zoom.html",
@@ -102,7 +126,7 @@
   },
   {
    "id": "modus-schwenk",
-   "title": "Bewegung, Schwenk und Zoom in einem",
+   "title": "Bewegung: Start- und Endbox verschieben",
    "file": "modus-schwenk.html",
    "width": 390,
    "height": 844,
@@ -126,7 +150,7 @@
   },
   {
    "id": "hinweis-unsicher",
-   "title": "Bitte prüfen",
+   "title": "Autoframe ist unsicher",
    "file": "hinweis-unsicher.html",
    "width": 390,
    "height": 844,
@@ -182,7 +206,7 @@
   },
   {
    "id": "blatt-teilen",
-   "title": "Hier teilen",
+   "title": "Teilen und verbinden (über die Schere)",
    "file": "blatt-teilen.html",
    "width": 390,
    "height": 844,
@@ -302,6 +326,15 @@
    "step": 2,
    "unit": "px",
    "default": 14
+  },
+  {
+   "id": "zoomregler",
+   "label": "Zoomregler unter dem Bild",
+   "type": "toggle",
+   "var": "--zoom-display",
+   "on": "flex",
+   "off": "none",
+   "default": false
   }
  ]
 }

@@ -2,7 +2,7 @@
 
 Reframe a finished video for another aspect ratio, shot by shot, on your iPhone.
 
-Shotwise is a native iPhone app. It finds every camera cut, suggests a crop for each shot, and lets you move the frame with one finger where the suggestion does not fit. Between two shots the crop always jumps, it never slides. Movement inside a shot happens only if you switch it on.
+Shotwise is a native iPhone app. It finds every camera cut and starts with the crop in the centre of each shot. You move it with one finger where it does not fit, or let Autoframe set it. Between two shots the crop always jumps, it never slides. Movement inside a shot happens only if you switch it on.
 
 Everything runs on the phone. There is no account, no server and no upload.
 
@@ -12,7 +12,9 @@ Everything runs on the phone. There is no account, no server and no upload.
 
 - Open videos from Photos and Files in any aspect ratio, including open gate, portrait and anamorphic: everything the iPhone itself can decode in H.264, HEVC and ProRes, 8 and 10 bit
 - Export to 9:16, 4:5, 1:1, 16:9 or a ratio of your own
-- Frame each shot in one of three modes: Autoframe, Manual and Movement
+- Frame each shot in one of three modes: Manual, Autoframe and Movement
+- Move the crop in all shots at once
+- Split or join shots where a cut was missed or is wrong
 - Remember your videos and crops, so you can go on later
 - Ask which part you need before it starts on a long video
 
