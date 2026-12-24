@@ -1,6 +1,6 @@
 @font-face{font-family:"Instrument Sans";src:url(fonts/instrument-sans.woff2) format("woff2");font-weight:400 700;font-stretch:75% 100%;font-display:block}
 :root{
-  --accent:#ffffff; --fill:#0a0d14; --scheme:dark; --dim:.62; --frame:2px; --radius:14px; --strip-order:0;
+  --accent:#ffffff; --fill:#0a0d14; --scheme:dark; --dim:.62; --frame:2px; --radius:14px; --strip-order:0; --zoom-display:none;
   color-scheme:var(--scheme);
   --tinte:#0a0d14; --akz:light-dark(#141821,var(--accent)); --ink:light-dark(#fff,#0a0d14);
   --bg:light-dark(#e9ebef,var(--fill)); --stage:#000;
@@ -68,6 +68,12 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .streifen .nr{position:absolute;right:4px;bottom:4px;margin:0;font-size:12.5px;text-shadow:0 0 3px #000,0 1px 2px #000}
 .streifen .nr b{color:#fff}
 
+/* Erste Kachel: ein Ausschnitt für alle Shots */
+.thumb.alle{margin-right:3px}
+.thumb.alle .bild{display:grid;place-content:center;justify-items:center;gap:5px;color:var(--text);font-size:12.5px;line-height:1;font-stretch:85%}
+.thumb.alle .bild::after{display:none}
+.thumb.alle .bild b{font-weight:600}
+
 /* Bühne */
 .buehne{flex:1;min-height:0;background:var(--stage);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;container-type:size}
 /* Fertiges Bild: füllt den Platz, außerhalb ist alles schwarz */
@@ -77,6 +83,12 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .wechsel{position:absolute;right:4px;top:4px;width:44px;height:44px;display:grid;place-items:center;color:#fff;z-index:2;transition:opacity .15s}
 .wechsel::before{content:"";position:absolute;inset:4px;border-radius:10px;background:rgba(10,13,20,.6)}
 .wechsel svg.i{position:relative;width:24px;height:24px}
+/* Zoom ohne Regler: Stufe steht oben links, Tippen setzt zurück */
+.zoomchip{position:absolute;left:8px;top:4px;height:44px;display:flex;align-items:center;color:#fff;font-size:14px;font-weight:600;z-index:3}
+.zoomchip span{height:32px;line-height:32px;padding:0 11px;border-radius:9px;background:rgba(10,13,20,.72)}
+/* Griffe: zeigen, dass man Start und Ende anfassen kann */
+.griffpunkt{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:rgba(10,13,20,.62);box-shadow:0 0 0 1.5px var(--accent);display:grid;place-items:center;color:#fff}
+.griffpunkt svg.i{width:20px;height:20px}
 /* Übersicht in der Ecke: nur solange man das fertige Bild verschiebt */
 .mini{position:absolute;right:10px;top:10px;border-radius:7px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.4),0 2px 10px rgba(0,0,0,.4);background:#000;z-index:2;opacity:0;pointer-events:none;transition:opacity .15s}
 .zieht .mini{opacity:1}
@@ -93,6 +105,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .rahmen.ende .tag{left:auto;right:-1px;top:auto;bottom:-1px;border-radius:7px 0 0 0}
 .maske,.linie{position:absolute;inset:0;width:100%;height:100%}
 .jetzt{position:absolute;border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.1)}
+.ziel>.rahmen .tag{left:50%;top:0;transform:translateX(-50%);border-radius:0 0 7px 7px}
 .ziel>.rahmen{inset:0;border:1px solid rgba(255,255,255,.26);box-shadow:none}
 .greif{position:absolute;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.3);border:2px solid rgba(255,255,255,.85);transform:translate(-50%,-50%)}
 
@@ -106,13 +119,16 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .lauf .bahn::before{right:0;background:rgba(255,255,255,.38)}
 .lauf .bahn i{background:#fff}
 .lauf .bahn i::after{content:"";position:absolute;right:-7px;top:-5px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 0 3px rgba(0,0,0,.5)}
+.lauf .bahn b{position:absolute;top:20px;width:2.5px;height:4px;margin-left:-1px;background:#000}
 .lauf time{font-size:13px;font-stretch:85%;min-width:32px;text-align:right}
 .bewegung{flex:1;min-width:0;display:flex;align-items:center;gap:12px}
 .bewegung button{height:44px;flex:none;display:flex;align-items:center}
 .bewegung button span{height:32px;line-height:32px;padding:0 11px;border-radius:9px;background:rgba(0,0,0,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);font-size:14px;font-weight:600}
 .bewegung button.an span{background:var(--accent);color:var(--tinte);box-shadow:none}
 .bewegung button svg.i{width:20px;height:20px}
-.lauf:has(.bewegung){padding-right:10px}
+.lauf{padding-right:2px}
+.lauf .icon:last-child{margin-left:-2px}
+.lauf:has(.bewegung) .bewegung{gap:10px}
 .zieht .lauf,.zieht .meldung,.zieht .wechsel{opacity:0}
 
 .hinweis{flex:none;min-height:44px;display:flex;align-items:center;gap:10px;padding:5px 14px;font-size:14.5px;line-height:1.3}
@@ -120,13 +136,14 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .hinweis p{flex:1}
 .hinweis button{font-weight:600;min-height:36px;padding:0 12px;border-radius:10px;background:var(--panel2);white-space:nowrap}
 
-.modi{flex:none;display:grid;grid-template-columns:repeat(3,1fr);margin:8px 12px 0;border-radius:var(--radius);background:var(--panel)}
+.modi{flex:none;display:grid;grid-template-columns:repeat(3,1fr);margin:8px 12px;border-radius:var(--radius);background:var(--panel)}
 .modi button{height:44px;border-radius:var(--radius);display:flex;align-items:center;justify-content:center;gap:7px;font-size:15px;font-weight:500;color:var(--muted);position:relative}
 .modi button svg.i{width:20px;height:20px}
 .modi .an{color:var(--text);font-weight:600;background:var(--panel2)}
 .modi .punkt{width:8px;height:8px;border-radius:50%;background:var(--akz);margin-left:-1px}
 
 .zoom{flex:none;height:52px;padding-bottom:4px!important;display:flex;align-items:center;gap:10px;padding:0 14px}
+.zoom[data-dc-id=zoomregler]{display:var(--zoom-display);margin-top:-8px}
 .zoom svg.i{color:var(--muted)}
 .regler{flex:1;position:relative;height:44px;margin:0 6px 0 12px}
 .regler .spur{position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:var(--panel2);overflow:hidden}
@@ -148,6 +165,20 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .trenn{height:8px;background:var(--bg)}
 .blatt .fuss{display:flex;gap:8px;padding:12px 16px 4px}
 .blatt .fuss .btn{flex:1;white-space:nowrap;padding:0 12px}
+
+.zeile:disabled{opacity:.4}
+.schalter{margin-left:auto;width:50px;height:30px;border-radius:15px;background:var(--panel2);position:relative;flex:none;transition:background .15s}
+.schalter::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:var(--text);transition:transform .15s,background .15s}
+[aria-checked=true]>.schalter{background:var(--akz)}
+[aria-checked=true]>.schalter::after{transform:translateX(20px);background:var(--ink)}
+
+/* Unter der Übersicht: beides nur auf Wunsch */
+.aktionen{flex:none;padding:10px 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg);box-shadow:0 -1px 0 var(--line)}
+.aktionen button>span{white-space:nowrap}
+.aktionen button{border-radius:var(--radius);background:var(--panel);display:grid;grid-template-columns:22px 1fr;gap:1px 8px;align-items:center;padding:11px 8px 11px 12px;font-weight:600;font-size:15.5px;font-stretch:94%;min-height:70px;align-content:center}
+.aktionen button small{grid-column:2;font-weight:400;font-size:13.5px;line-height:1.25;color:var(--muted)}
+.aktionen .btn{grid-column:1/-1;display:flex;min-height:50px;background:var(--panel2);font-size:16.5px;padding:0 16px}
+.leise{display:inline-flex;align-items:center;min-height:44px;margin:-6px 0;font-weight:600;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:4px}
 
 /* Seiten außerhalb des Editors */
 .seite{flex:1;min-height:0;padding:6px 20px 16px;display:flex;flex-direction:column;gap:18px;overflow:hidden}

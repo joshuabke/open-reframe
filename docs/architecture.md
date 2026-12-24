@@ -69,12 +69,14 @@ crop(k, n):                                         frame k of n in the Shot
     lerp(a, b, e)                                   on cx, cy, w, h
 ```
 
-- The stored Path is never changed by the Zoom Factor, by the edge of the picture or by the highest speed. Moving the slider there and back gives exactly the old state.
+- The stored Path is never changed by the Zoom Factor, by the edge of the picture or by the highest speed. Zooming there and back gives exactly the old state.
 - Only the two ends are limited. The set of allowed Crops is convex, so every Crop in between is inside the picture too, and the movement gets no kink at the edge.
 - `vmax` is in widths of the Crop per second, 0.5 to begin with, and stored with the Project. 1.875 is the steepest point of the curve. A movement that is too fast for its Shot becomes shorter from both ends; the editor shows the two ends as they will be.
 - Autoframe and Manual are the same case with equal ends.
-- A stored `s` can be above 1 in a Movement, at one end or at both. Sizing a selected end stores the Zoom Factor divided by what the slider shows for this end, so with a Zoom Factor of 2 the largest Crop is `s` = 2. The formula caps the result, not the stored value.
-- In Movement each end has its own position and size. With one end selected, the slider changes the size of that end; otherwise it scales both.
+- After the search for Cuts every Shot is in Manual, with the largest Crop in the centre.
+- "All Shots" moves every Crop by the same amount and sets one Zoom Factor for all, as one step for undo. Shots that were changed one by one stay as they are. A Shot in Autoframe goes to Manual, as when it is dragged alone.
+- A stored `s` can be above 1 in a Movement, at one end or at both. Sizing one end stores the Zoom Factor divided by the zoom this end is shown with, so with a Zoom Factor of 2 the largest Crop is `s` = 2. The formula caps the result, not the stored value.
+- In Movement each end has its own position and size. Two fingers on one end change the size of that end; with no end selected they scale both.
 
 ## Project files
 
@@ -88,7 +90,7 @@ One folder per Project with a random id, in Application Support:
 | `thumbs/` | one picture per Shot |
 | `export.mp4` | the last finished export |
 
-A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence, "movement possible", reviewed and changed by hand.
+A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence, "movement possible" and changed by hand.
 
 - Every change is saved at once, atomically. Fields a version does not know survive reading and writing. A file that cannot be read is never overwritten.
 - Undo and redo keep whole Shot lists as values, in memory, until the Project is closed.
@@ -120,17 +122,17 @@ A piece counts only when its film and its state are both completely written, the
 
 ## Suggestions
 
-They read the Proxy, a few frames per second. Until they exist, Autoframe is the largest Crop in the centre.
+They run only when the user asks for them, for all Shots or for one, and can be undone in one step. They read the Proxy, a few frames per second.
 
 - **Faces and people:** Vision. Its results may differ between iOS versions, so tests allow a tolerance.
 - **Movement in the picture:** estimate the camera's own movement (Vision's image registration), align the frames, level the brightness, and count what is left.
 - **Autoframe:** one still Crop that keeps faces first, then people, then moving areas inside for the whole Shot. No clear subject means the centre and a low Confidence.
 - **Similar Shots:** Vision's feature print of a Shot's middle picture. The closest ones are offered as a list; those set by hand are in it but not selected, and the user decides.
-- A Shot that was changed by hand is never touched.
+- A Shot that was changed by hand is never touched, unless the user asks for this one Shot.
 
 ## Preview
 
-`AVPlayer` loops the Shot on a composition of the Proxy pieces with the sound of the Source. A video output hands over each picture with its time, the time gives the frame number, and the drawing routine draws `crop(k, n)` of exactly this picture. Picture and Crop can never be one frame apart. At the end of the Shot the player jumps back; the last picture stays until the first one is there.
+`AVPlayer` plays a composition of all Proxy pieces with the sound of the Source. A video output hands over each picture with its time, the time gives the frame number, and the drawing routine draws `crop(k, n)` of exactly this picture, in the Shot this frame belongs to. Picture and Crop can never be one frame apart. At the end of a Shot it goes on into the next one. Repeating one Shot is an option that is off at first; then the player jumps back, and the last picture stays until the first one is there.
 
 ## Drawing and export
 
