@@ -138,6 +138,11 @@ The Range is decoded once at full rate, with the screen kept on. Each frame goes
 - **Proxy:** H.264, 8 bit, long side 1920 px at most, never larger than the Source, square pixels, a keyframe twice a second. It is turned for display like the Source. It is drawn by the same routine as the export, so its colours are those of a film in H.264: HDR becomes Rec.709, everything else keeps its tags. The sound is not copied; the player takes it from the Source.
 - **Cuts:** every frame, as 64 by 36 cells of the finished Proxy picture. Anything less than the full rate is not frame-exact. The method is our own code; [PySceneDetect](https://www.scenedetect.com) (BSD-3) is the reference it is compared with.
 
+**Speed:** the decoder sets the limit, because it has to decode every frame in full size. An iPhone 15 Pro decodes 66 frames per second of 5952x3968 HEVC with 4:2:0 and 50 with 4:2:2, whatever format it is asked for. Everything else runs beside it:
+
+- Up to three frames are on their way at the same time: the GPU draws them while the next one is decoded, their small pictures are made side by side, and the encoder gets them in order. So each result is what it would be one after the other. Three is also the limit, because a decoded frame of 5760x4320 in 10 bit takes 75 MB.
+- Where a picture shrinks to two fifths or less, as from 5760 to 1920, the drawing routine halves it on the way in: the GPU hands out the mean of 2 by 2 samples in one go, and the filter works on those. That is about a third of the work. Exports, the preview and smaller Sources, 4K among them, are drawn with every sample.
+
 A Cut is found like this:
 
 1. **Hit:** brightness and colour change by at least 6 of 255 levels per cell, and less than three quarters of the edges of the two pictures lie in the same place. They are compared at every offset of a few cells, so neither light nor movement makes a hit by itself. Rows and columns at the rim that are dark in both pictures are left out: the edges of black bars lie in the same place in every Shot.

@@ -159,6 +159,38 @@ func facts(
         }
     }
 
+    /// Halving on the way in moves nothing, for every kind of planes, also where a side has an odd number of samples.
+    @Test func theQuickWayLooksTheSame() throws {
+        let (width, height) = (1202, 902)
+        for (format, across, down) in [
+            (kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, 2.0, 2.0), (kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, 2, 2),
+            (kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, 2, 1), (kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange, 1, 1),
+        ] {
+            let step = PlaneFormat(format)!.depth == 8 ? 1.0 : 4
+            // Soft shapes, a hard edge and a bright rim.
+            let scene = { (x: Double, y: Double) in
+                x > 1150 || y < 40 ? 0.9 : 0.4 + 0.3 * sin(x / 23) * cos(y / 17) + (x + 0.4 * y > 700 ? 0.2 : 0)
+            }
+            let picture = makePicture(width, height, format)
+            picture.paint(0) { x, y in (step * (16 + 219 * scene(Double(x) + 0.5, Double(y) + 0.5)), 0) }
+            picture.paint(1) { x, y in
+                let value = scene(0.5 + across * Double(x), down * (Double(y) + 0.5))
+                return (step * (30 + 190 * value), step * (225 - 190 * value))
+            }
+            let results = try [false, true].map { isQuick in
+                let result = makePicture(400, 300, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+                try PictureDrawing(facts(width, height), to: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, isQuick: isQuick).draw(picture, everything, into: result)
+                return (0 ..< 3).map { result.values($0).codes }
+            }
+            for channel in 0 ..< 3 {
+                let off = zip(results[0][channel], results[1][channel]).map { $0 - $1 }
+                let mean = off.reduce(0, +) / Double(off.count), typical = (off.reduce(0) { $0 + $1 * $1 } / Double(off.count)).squareRoot()
+                print("quick, \(format.fourCharacters) channel \(channel): off by \(typical) of 255, \(off.map(abs).max()!) at most")
+                #expect(abs(mean) < 0.1 && typical < 1.5, "\(format.fourCharacters) \(channel): \(mean) \(typical)")
+            }
+        }
+    }
+
     /// Stripes finer than the result can show become grey. Without the wider filter they come back as coarse ones.
     @Test func fineDetailDoesNotFlicker() throws {
         let picture = makePicture(640, 360, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange), result = makePicture(150, 90, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
