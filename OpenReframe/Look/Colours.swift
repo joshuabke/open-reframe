@@ -22,6 +22,10 @@ extension ShapeStyle where Self == Color {
     static var frame: Color { Color(dark: 0xFFFFFF, light: 0xFFFFFF) }
     static var onFrame: Color { Color(dark: 0x0A0D14, light: 0x0A0D14) }
     static var stage: Color { Color(dark: 0x000000, light: 0x000000) }
+    /// Behind a message on top of a picture.
+    static var message: Color { Color(dark: 0x141A26, light: 0x141A26).opacity(0.88) }
+    /// What cannot be brought back.
+    static var danger: Color { Color(dark: 0xFF8A7A, light: 0xB3261E) }
 }
 
 extension Color {

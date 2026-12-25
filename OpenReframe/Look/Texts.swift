@@ -26,6 +26,18 @@ enum Texts {
         Duration.seconds((seconds / 60).rounded() * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
     }
 
+    /// "1,4×".
+    static func zoom(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) + "×" }
+
+    /// "1080 × 1920".
+    static func pixels(_ width: Int, _ height: Int) -> String { "\(width)\u{a0}×\u{a0}\(height)" }
+
+    /// "25", "29,97".
+    static func rate(_ framesPerSecond: Double) -> String { framesPerSecond.formatted(.number.precision(.fractionLength(0 ... 2)).grouping(.never)) }
+
+    /// "noch etwa 3 Minuten".
+    static func rest(_ seconds: Double) -> String { seconds < 50 ? "noch unter 1 Minute" : "noch etwa \(minutes(seconds))" }
+
     static func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 
     /// "Heute um 14:10 Uhr", "20. Dezember", "20. Dezember 2025".

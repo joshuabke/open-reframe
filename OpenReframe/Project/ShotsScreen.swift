@@ -3,7 +3,7 @@
 import ReframeCore
 import SwiftUI
 
-/// All Shots after the search. Until the editor is there they can only be looked at.
+/// The overview: all Shots after the search, and what can be done with all of them.
 struct ShotsScreen: View {
     let project: OpenProject
     let close: () -> Void
@@ -12,36 +12,76 @@ struct ShotsScreen: View {
     var body: some View {
         let shots = project.project.shots
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Button(action: close) { Icon(.iconLeft).frame(minWidth: 44, minHeight: 44) }
-                    .buttonStyle(.tap)
-                    .accessibilityLabel("Zurück")
+            Header(icon: .iconLeft, name: "Zurück", back: close) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(shots.count == 1 ? "1 Shot" : "\(shots.count) Shots").lettering(.header)
                     Text("in \(project.project.targetRatio.description)").lettering(.headerDetail).foregroundStyle(.muted)
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
+            } buttons: {
+                HeaderButton(icon: .iconUndo, name: "Rückgängig", action: project.undo).disabled(!project.canUndo)
+                Pill(name: "Export", isMain: true, action: project.openExport)
             }
-            .padding(.horizontal, 6)
-            .frame(minHeight: 46)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Der Ausschnitt sitzt überall in der Mitte.").lettering(.body)
+                    Text(
+                        shots.contains(where: \.isChangedByHand) || !shots.allSatisfy { $0.framing == .centred }
+                            ? "Tippe auf einen Shot, wenn der Ausschnitt dort woanders hin soll."
+                            : "Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll."
+                    )
+                    .lettering(.body)
                     LazyVGrid(columns: Array(repeating: GridItem(spacing: 10, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 14) {
                         ForEach(Array(shots.enumerated()), id: \.element.id) { index, shot in
-                            ShotTile(project: project, frames: shot.frames, framing: shot.framing, number: index + 1, showsLength: true)
+                            Button { open(.shot(index)) } label: {
+                                ShotTile(
+                                    project: project, frames: shot.frames, framing: shot.framing, number: index + 1, showsLength: true,
+                                    isChangedByHand: shot.isChangedByHand
+                                )
+                            }
+                            .buttonStyle(.tap)
                         }
                     }
+                    if typeSize.isAccessibilitySize { actions }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)
+            }
+            if !typeSize.isAccessibilitySize {
+                actions
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .top) { Color.line.frame(height: 1) }
             }
         }
         .foregroundStyle(.text)
         .background(.ground)
         .accessibilityAction(.escape, close)
         .onAppear { project.drawShots() }
+        .task(id: project.returns) { await project.prepareEditor() }
     }
+
+    private var actions: some View {
+        VStack(spacing: 8) {
+            Button { open(.all) } label: {
+                HStack(spacing: 8) {
+                    Icon(.iconAll)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Alle verschieben").lettering(.actionTitle)
+                        Text("Ein Ausschnitt fürs ganze Video").lettering(.actionDetail).foregroundStyle(.muted)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(EdgeInsets(top: 11, leading: 12, bottom: 11, trailing: 8))
+                .frame(minHeight: 70)
+                .background(.panel, in: .rect(cornerRadius: Look.radius))
+            }
+            .buttonStyle(.tap)
+            Button { open(.start) } label: {
+                Icon(.iconPlay)
+                Text("Von vorn ansehen")
+            }
+            .buttonStyle(.wide(.plain))
+        }
+    }
+
+    private func open(_ entry: OpenProject.Entry) { Task { await project.openEditor(at: entry) } }
 }

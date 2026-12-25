@@ -38,7 +38,7 @@ final class AppModel {
     var isWorking: Bool {
         switch screen {
         case .importing: return true
-        case .project(let project): if case .search = project.step { return true } else { return false }
+        case .project(let project): return project.isWorking
         case .library, .importProblem: return false
         }
     }

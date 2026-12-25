@@ -67,6 +67,17 @@ enum TestHooks {
         while !Task.isCancelled { usleep(20000) }
     }
 
+    /// The export stands still after so many frames until it is cancelled, long enough before that to say how long it
+    /// takes. That happens once in each start of the app.
+    static func holdExport(after frames: Int) {
+        guard let hold = value("HOLD_EXPORT").flatMap(Int.init), !wasExportHeld.withLock({ $0 }) else { return }
+        if frames == hold { sleep(5) }
+        guard frames > hold else { return }
+        wasExportHeld.withLock { $0 = true }
+        while !Task.isCancelled { usleep(20000) }
+    }
+
     private static let wasHeld = Mutex(false)
+    private static let wasExportHeld = Mutex(false)
 }
 #endif

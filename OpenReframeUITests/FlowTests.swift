@@ -4,19 +4,6 @@ import XCTest
 
 /// From picking a video to its Shots, with everything that can come in between.
 final class FlowTests: AppCase {
-    /// Of the first Project that is complete.
-    private var projectFolder: URL? { folders.first { UUID(uuidString: $0.lastPathComponent) != nil } }
-
-    /// The state of a Project as it is on the disk.
-    private func project() throws -> [String: Any] {
-        let folder = try XCTUnwrap(projectFolder)
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "project.json"))) as? [String: Any])
-    }
-
-    private var starts: [Int] {
-        get throws { try XCTUnwrap(project()["shots"] as? [[String: Any]]).compactMap { $0["start"] as? Int } }
-    }
-
     /// Waits for so many finished pieces of the Proxy, at 300 frames each. The search has to stand still behind them.
     private func pieces(_ count: Int, line: UInt = #line) {
         wait("\(count) pieces", timeout: 180, line: line) { projectFolder.map { exists($0.appending(path: String(format: "proxy/%04d.json", count - 1))) } ?? false }
@@ -24,8 +11,6 @@ final class FlowTests: AppCase {
     }
 
     private func searching(line: UInt = #line) { text("Schnitte werden gesucht", line: line) }
-
-    private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
 
     /// On the disk a slash in a name is a colon.
     func testFromAFileToItsShotsAndBack() async throws {
@@ -212,7 +197,7 @@ final class FlowTests: AppCase {
         text("Das Video ließ sich nicht prüfen", timeout: 120)
         picture("nicht-geprueft")
         tap("Noch einmal versuchen")
-        text("Der Ausschnitt sitzt überall in der Mitte.", timeout: 180)
+        text("Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll.", timeout: 180)
         XCTAssertEqual(try project()["state"] as? String, "ready")
         picture("fotos-uebersicht")
     }
