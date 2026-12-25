@@ -122,7 +122,11 @@ actor ExportWriter {
     /// long as the sound keeps up.
     private func pause() async throws {
         guard writer.status == .writing else { throw failure }
-        if try sound?.feed() == true { try Task.checkCancellation() } else { try await Task.sleep(for: .milliseconds(1)) }
+        if let sound, sound.isReady, try sound.feed(try await sound.reader.next()?.sample) {
+            try Task.checkCancellation()
+        } else {
+            try await Task.sleep(for: .milliseconds(1))
+        }
     }
 
     /// The film starts at zero.

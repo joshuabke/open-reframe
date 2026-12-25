@@ -84,13 +84,12 @@ struct SoundPlan: @unchecked Sendable {
 final class SoundTrack {
     let input: AVAssetWriterInput
     private(set) var isFinished = false
-    private let reader: AVAssetReader
-    private let output: AVAssetReaderOutput
+    let reader: SoundReader
     private let zero: CMTime
 
     init(_ plan: SoundPlan) throws {
         zero = plan.times.start
-        reader = try AVAssetReader(asset: plan.asset)
+        let output: AVAssetReaderOutput
         if let format = plan.copied {
             output = AVAssetReaderTrackOutput(track: plan.tracks[0], outputSettings: nil)
             input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
@@ -104,21 +103,16 @@ final class SoundTrack {
                 AVEncoderBitRateKey: 96000 * plan.channels,
             ])
         }
-        output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else { throw ExportError.unreadableSound(nil) }
-        reader.add(output)
-        reader.timeRange = plan.times
-        guard reader.startReading() else { throw ExportError.unreadableSound(reader.error) }
+        reader = try SoundReader(plan.asset, output, plan.times)
     }
 
-    deinit { reader.cancelReading() }
+    /// The writer takes the next piece.
+    var isReady: Bool { !isFinished && input.isReadyForMoreMediaData }
 
-    /// Hands over the next piece if the writer takes it. The writer has to know at once that nothing more comes, or it
-    /// waits for sound before it takes the next picture.
-    func feed() throws -> Bool {
-        guard !isFinished, input.isReadyForMoreMediaData else { return false }
-        guard let sample = output.copyNextSampleBuffer() else {
-            guard reader.status == .completed else { throw ExportError.unreadableSound(reader.error) }
+    /// Hands over what the reader gave. The writer has to know at once that nothing more comes, or it waits for sound
+    /// before it takes the next picture.
+    func feed(_ sample: CMSampleBuffer?) throws -> Bool {
+        guard let sample else {
             input.markAsFinished()
             isFinished = true
             return true
@@ -133,6 +127,42 @@ final class SoundTrack {
         }
         // The writer names the reason when it is asked for the next picture.
         return input.append(try CMSampleBuffer(copying: sample, withNewTiming: timings))
+    }
+}
+
+/// Runs the `AVAssetReader` of the sound on a queue of its own, because it can hang like the one of the pictures.
+final class SoundReader: @unchecked Sendable {
+    struct Piece: @unchecked Sendable {
+        let sample: CMSampleBuffer
+    }
+
+    private let queue = DispatchQueue(label: "export.sound", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    private let reader: AVAssetReader
+    private let output: AVAssetReaderOutput
+
+    /// Called before a piece is fetched. For tests.
+    @TaskLocal static var onFetch: (@Sendable () -> Void)?
+
+    fileprivate init(_ asset: AVAsset, _ output: AVAssetReaderOutput, _ times: CMTimeRange) throws {
+        (reader, self.output) = (try AVAssetReader(asset: asset), output)
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw ExportError.unreadableSound(nil) }
+        reader.add(output)
+        reader.timeRange = times
+        guard reader.startReading() else { throw ExportError.unreadableSound(reader.error) }
+    }
+
+    deinit { reader.cancelReading() }
+
+    /// The next piece, nil after the last one. If it hangs the export fails and can be started again.
+    func next() async throws -> Piece? {
+        let onFetch = Self.onFetch
+        return try await queue.call(limit: ReaderHangs.limit) { [self] in
+            onFetch?()
+            if let sample = output.copyNextSampleBuffer() { return Piece(sample: sample) }
+            guard reader.status == .completed else { throw ExportError.unreadableSound(reader.error) }
+            return nil
+        }
     }
 }
 
