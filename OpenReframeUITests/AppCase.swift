@@ -18,7 +18,7 @@ class AppCase: XCTestCase {
 
     /// XCTest does not stop an async test after a failure. So nothing here waits, taps or takes pictures any more: they
     /// would show another screen than their name says.
-    private var hasFailed: Bool { (testRun?.totalFailureCount ?? 0) > 0 }
+    var hasFailed: Bool { (testRun?.totalFailureCount ?? 0) > 0 }
 
     override func tearDown() async throws {
         if hasFailed { attach("fehler-\(name)") }
@@ -69,6 +69,14 @@ class AppCase: XCTestCase {
         let name = button, button = app.buttons[name].firstMatch
         XCTAssert(button.waitForExistence(timeout: timeout), "no “\(name)”", line: line)
         button.tap()
+    }
+
+    /// The video at the top of the Library.
+    func openFirstProject(line: UInt = #line) {
+        guard !hasFailed else { return }
+        let card = app.cells.buttons.firstMatch
+        XCTAssert(card.waitForExistence(timeout: 20), "no video in the Library", line: line)
+        card.tap()
     }
 
     /// Waits until the condition holds.

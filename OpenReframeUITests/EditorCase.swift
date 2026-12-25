@@ -8,6 +8,7 @@ class EditorCase: AppCase {
     var position: XCUIElement { app.descendants(matching: .any)["position"].firstMatch }
 
     func drag(_ x: CGFloat, _ y: CGFloat = 0) {
+        guard !hasFailed else { return }
         let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1)
     }

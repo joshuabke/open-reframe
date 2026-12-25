@@ -154,13 +154,13 @@ final class SearchTests: EditorCase {
         try await open(TestVideo(scenes: Array(repeating: 200, count: 18)), hold: 700)
         tap("Alle Shots")
         tap("Zurück")
-        text("Deine Videos")
-        app.cells.buttons.firstMatch.tap()
+        openFirstProject()
         XCTAssert(picture.waitForExistence(timeout: 30))
         // It is searching now, nothing holds it any more.
         tap("Alle Shots")
         tap("Zurück")
         text("Deine Videos")
+        guard !hasFailed else { return }
         app.cells.buttons.firstMatch.swipeLeft()
         tap("Löschen")
         text("Dein Video in einem anderen Format")
@@ -187,7 +187,7 @@ final class SearchTests: EditorCase {
 
         for look in Look.allCases {
             launch(breakSearch: 400, look: look)
-            app.cells.buttons.firstMatch.tap()
+            openFirstProject()
             XCTAssert(app.buttons["Weitersuchen"].firstMatch.waitForExistence(timeout: 30))
             sleep(1)
             picture("editor-suche-steht-\(look)")
@@ -215,6 +215,7 @@ final class SearchTests: EditorCase {
 
     /// The name of a file is what it is.
     private func audit() throws {
+        guard !hasFailed else { return }
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { $0.element?.label == "Grachtenfilm_final.mov" }
     }
 
@@ -223,7 +224,7 @@ final class SearchTests: EditorCase {
         let file = try await video(TestVideo(scenes: scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
         for look in Look.allCases {
             launch(file: file, hold: 180, look: look)
-            if folders.isEmpty { tap("Aus Dateien wählen") } else { app.cells.buttons.firstMatch.tap() }
+            if folders.isEmpty { tap("Aus Dateien wählen") } else { openFirstProject() }
             text("Gleich kannst du loslegen")
             wait("the first seconds") { (app.descendants(matching: .any)["progress"].firstMatch.value as? String)?.hasPrefix("60") ?? false }
             picture("upload-\(look)")
@@ -232,7 +233,7 @@ final class SearchTests: EditorCase {
 
         for look in Look.allCases {
             launch(hold: 1000, look: look)
-            app.cells.buttons.firstMatch.tap()
+            openFirstProject()
             words("von bisher 8", timeout: 120)
             tap("Shot 4")
             sleep(2)
