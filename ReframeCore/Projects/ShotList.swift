@@ -22,6 +22,14 @@ public struct ShotList: Equatable, Sendable {
         range.contains(frame) ? shots.partitioningIndex { $0.end > frame } : nil
     }
 
+    /// The Shot to look at after undo or redo: the one at `frame` if it is among those that are not the same in `old`,
+    /// otherwise the first of them. Nil if all are the same.
+    public func changedShot(since old: ShotList, near frame: Int) -> Int? {
+        let isChanged = { (shot: Shot) in old.index(at: shot.start).map { old[$0] != shot } ?? true }
+        if let index = index(at: frame), isChanged(shots[index]) { return index }
+        return shots.firstIndex(where: isChanged)
+    }
+
     private static func tiles(_ range: Range<Int>, _ cuts: [Int]) -> [Range<Int>] {
         let starts = Set(cuts.filter(range.contains) + [range.lowerBound]).sorted()
         return zip(starts, starts.dropFirst() + [range.upperBound]).map { $0 ..< $1 }

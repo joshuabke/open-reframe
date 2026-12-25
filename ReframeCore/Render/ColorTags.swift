@@ -36,6 +36,16 @@ struct ColorTags: Equatable, Sendable {
         return [SIMD4(1.660491, -0.587641, -0.072850, 0), SIMD4(-0.124550, 1.132900, -0.008350, 0), SIMD4(-0.018151, -0.100579, 1.118730, 0)]
     }
 
+    /// For a picture on the screen. Where the file says nothing or has a log curve, it is Rec.709, as in players.
+    var colorSpace: CGColorSpace {
+        var attachments: [CFString: CFString] = [:]
+        attachments[kCVImageBufferColorPrimariesKey] = primaries as CFString?
+        attachments[kCVImageBufferTransferFunctionKey] = transfer as CFString?
+        attachments[kCVImageBufferYCbCrMatrixKey] = matrix as CFString?
+        return CVImageBufferCreateColorSpaceFromAttachments(attachments as CFDictionary)?.takeRetainedValue()
+            ?? CGColorSpace(name: CGColorSpace.itur_709) ?? CGColorSpaceCreateDeviceRGB()
+    }
+
     /// Writes the tags on a picture and removes all others.
     func mark(_ buffer: CVPixelBuffer) {
         CVBufferRemoveAllAttachments(buffer)

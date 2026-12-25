@@ -14,7 +14,8 @@ enum DrawingError: Error {
 /// The one drawing routine: a Crop of a stored picture, turned for display, in the size of the target buffer.
 ///
 /// Brightness and colour are scaled each from its own sample positions and are never turned into RGB, so the values keep
-/// their meaning and their tags. Only HDR that has to fit into 8 bit becomes Rec.709, after scaling.
+/// their meaning and their tags. Only HDR that has to fit into 8 bit becomes Rec.709, after scaling, and a picture for
+/// the screen becomes RGB, with the same primaries and curve.
 ///
 /// It blocks until the picture is there. Every user makes its own.
 final class PictureDrawing {
@@ -22,7 +23,8 @@ final class PictureDrawing {
     let tags: ColorTags
 
     private let facts: SourceFacts
-    private let target: PlaneFormat
+    /// Nil for the screen.
+    private let target: PlaneFormat?
     private let becomesRec709: Bool
 
     private let kernels: Kernels
@@ -34,10 +36,18 @@ final class PictureDrawing {
 
     /// - Parameter facts: of the Source the pictures come from.
     /// - Parameter pixelFormat: of the buffers to draw into.
-    init(_ facts: SourceFacts, to pixelFormat: OSType) throws {
+    convenience init(_ facts: SourceFacts, to pixelFormat: OSType) throws {
         guard let target = PlaneFormat(pixelFormat) else { throw DrawingError.pixelFormat(pixelFormat) }
+        try self.init(facts, target)
+    }
+
+    /// For the screen. HDR has to be Rec.709 already, as in the Proxy.
+    /// - Parameter facts: of the Proxy.
+    convenience init(forScreen facts: SourceFacts) throws { try self.init(facts, nil) }
+
+    private init(_ facts: SourceFacts, _ target: PlaneFormat?) throws {
         (self.facts, self.target) = (facts, target)
-        becomesRec709 = facts.colorTags.isHDR && target.depth == 8
+        becomesRec709 = facts.colorTags.isHDR && target?.depth == 8
         tags = becomesRec709 ? .rec709 : facts.colorTags
 
         kernels = try Kernels.shared()
@@ -53,6 +63,7 @@ final class PictureDrawing {
         let across: any MTLComputePipelineState
         let finishPlane: any MTLComputePipelineState
         let finishRec709: any MTLComputePipelineState
+        let finishScreen: any MTLComputePipelineState
 
         private static let compiled = Mutex<Kernels?>(nil)
 
@@ -75,46 +86,60 @@ final class PictureDrawing {
             across = try pipeline("across")
             finishPlane = try pipeline("finishPlane")
             finishRec709 = try pipeline("finishRec709")
+            finishScreen = try pipeline("finishScreen")
         }
     }
 
     /// - Parameter picture: as the decoder hands it out.
     /// - Parameter crop: in the displayed picture. It fills `result`.
     func draw(_ picture: CVPixelBuffer, _ crop: Crop, into result: CVPixelBuffer) throws {
+        guard let target else { throw DrawingError.pixelFormat(CVPixelBufferGetPixelFormatType(result)) }
+        let planes = try textures(of: result, target)
+        try draw(picture, crop, into: planes.map(\.texture), width: CVPixelBufferGetWidth(result), height: CVPixelBufferGetHeight(result))
+        withExtendedLifetime(planes) {}
+        mark(result, like: picture)
+    }
+
+    /// Fills a texture for the screen with the values of `tags` as RGB.
+    func draw(_ picture: CVPixelBuffer, _ crop: Crop, onto screen: any MTLTexture) throws {
+        try draw(picture, crop, into: [screen], width: screen.width, height: screen.height)
+    }
+
+    private func draw(_ picture: CVPixelBuffer, _ crop: Crop, into to: [any MTLTexture], width: Int, height: Int) throws {
         guard let stored = PlaneFormat(CVPixelBufferGetPixelFormatType(picture)) else {
             throw DrawingError.pixelFormat(CVPixelBufferGetPixelFormatType(picture))
         }
-        let (from, to) = (try textures(of: picture, stored), try textures(of: result, target))
+        let from = try textures(of: picture, stored)
         guard let command = queue.makeCommandBuffer(), let encoder = command.makeComputeCommandEncoder() else { throw DrawingError.noMetal }
         do {
             defer { encoder.endEncoding() }
-            for plane in 0 ..< 2 {
+            for plane in to.indices {
                 // The light of a sample depends on both planes, each at the place of the sample that is drawn.
-                let inputs = try (becomesRec709 ? [0, 1] : [plane]).map { input in
-                    let (columns, rows) = try axes(plane, from: input, stored, picture, crop, result)
+                let needsBoth = becomesRec709 || target == nil
+                let inputs = try (needsBoth ? [0, 1] : [plane]).map { input in
+                    let (columns, rows) = try axes(plane, from: input, stored, picture, crop, to[plane], width: width, height: height)
                     let texture = try scaledTexture(2 * plane + input, columns.grid.count, like: from[input].texture)
                     scale(encoder, from[input].texture, columns, rows.used, into: texture)
                     return (texture: texture, rows: rows)
                 }
-                let finish = becomesRec709 ? kernels.finishRec709 : kernels.finishPlane
+                let finish = target == nil ? kernels.finishScreen : becomesRec709 ? kernels.finishRec709 : kernels.finishPlane
                 encoder.setComputePipelineState(finish)
                 for (index, input) in inputs.enumerated() {
                     encoder.setTexture(input.texture, index: index)
                     encoder.setBuffer(input.rows.first, offset: 0, index: 2 * index)
                     encoder.setBuffer(input.rows.weights, offset: 0, index: 2 * index + 1)
                 }
-                encoder.setTexture(to[plane].texture, index: inputs.count)
+                encoder.setTexture(to[plane], index: inputs.count)
                 var values = values(plane, stored)
                 (values.taps, values.colorTaps) = (Int32(inputs[0].rows.taps), Int32(inputs[inputs.count - 1].rows.taps))
                 encoder.setBytes(&values, length: MemoryLayout<Finish>.stride, index: 4)
-                run(encoder, finish, width: to[plane].texture.width, height: to[plane].texture.height)
+                run(encoder, finish, width: to[plane].width, height: to[plane].height)
             }
         }
         command.commit()
         command.waitUntilCompleted()
-        withExtendedLifetime((from, to)) {}
+        withExtendedLifetime(from) {}
         guard command.status == .completed else { throw command.error ?? DrawingError.noMetal }
-        mark(result, like: picture)
     }
 
     // MARK: Where the samples lie
@@ -130,8 +155,9 @@ final class PictureDrawing {
     }
 
     /// For the samples of a plane of the result: how the columns and rows of a stored plane are read.
+    /// - Parameter width: of the whole result in pixels, like `height`.
     private func axes(
-        _ plane: Int, from input: Int, _ stored: PlaneFormat, _ picture: CVPixelBuffer, _ crop: Crop, _ result: CVPixelBuffer
+        _ plane: Int, from input: Int, _ stored: PlaneFormat, _ picture: CVPixelBuffer, _ crop: Crop, _ result: any MTLTexture, width: Int, height: Int
     ) throws -> (columns: Axis, rows: Axis) {
         // The part of each side that is seen, as shares. The length is negative where the result runs the other way.
         typealias Part = (start: Double, length: Double)
@@ -145,9 +171,10 @@ final class PictureDrawing {
         }
         if facts.isMirrored { columns = flipped(columns) }
 
-        let new = target.samples(of: plane, location: nil), old = stored.samples(of: input, location: facts.chromaLocation)
-        let newAcross = (samples: new.across, count: CVPixelBufferGetWidthOfPlane(result, plane), pixels: CVPixelBufferGetWidth(result))
-        let newDown = (samples: new.down, count: CVPixelBufferGetHeightOfPlane(result, plane), pixels: CVPixelBufferGetHeight(result))
+        // The samples of brightness lie in the middle of the pixels, like those of the screen.
+        let new = (target ?? stored).samples(of: plane, location: nil), old = stored.samples(of: input, location: facts.chromaLocation)
+        let newAcross = (samples: new.across, count: result.width, pixels: width)
+        let newDown = (samples: new.down, count: result.height, pixels: height)
         let grid = { (part: Part, new: (samples: PlaneFormat.Samples, count: Int, pixels: Int), old: PlaneFormat.Samples, pixels: Int) in
             let scale = part.length * Double(pixels) / Double(new.pixels)
             let start = part.start * Double(pixels) + new.samples.first * scale
@@ -186,13 +213,15 @@ final class PictureDrawing {
 
     private func values(_ plane: Int, _ stored: PlaneFormat) -> Finish {
         var values = Finish()
-        let new = target.levels(of: plane), old = stored.levels(of: plane)
-        if becomesRec709 {
+        (values.isTurned, values.isColor) = (isTurned ? 1 : 0, plane == 1 ? 1 : 0)
+        if becomesRec709 || target == nil {
             let (y, c) = (stored.levels(of: 0), stored.levels(of: 1))
             values.signal = SIMD4(
                 Float(1 / (stored.unit * y.span)), Float(-y.zero / y.span), Float(1 / (stored.unit * c.span)), Float(-c.zero / c.span)
             )
-            let tags = facts.colorTags
+            var tags = facts.colorTags
+            // Where a file says nothing, players take Rec.709.
+            if target == nil, tags.matrix == nil { tags.matrix = ColorTags.rec709.matrix }
             let (red, blue) = tags.redAndBlue
             let green = 1 - red - blue
             values.rgb = SIMD4(
@@ -201,6 +230,10 @@ final class PictureDrawing {
             let rows = tags.toRec709
             (values.red, values.green, values.blue) = (rows[0], rows[1], rows[2])
             values.isPQ = tags.isPQ ? 1 : 0
+        }
+        guard let target else { return values }
+        let new = target.levels(of: plane), old = stored.levels(of: plane)
+        if becomesRec709 {
             (values.gain, values.bias) = (Float(new.span), Float(new.zero))
         } else {
             // From one number of bits and one range to another. Black stays black and white stays white.
@@ -208,7 +241,6 @@ final class PictureDrawing {
             (values.gain, values.bias) = (Float(gain / stored.unit), Float(new.zero - old.zero * gain))
         }
         (values.highest, values.unit) = (Float(target.highestCode), Float(target.unit))
-        (values.isTurned, values.isColor) = (isTurned ? 1 : 0, plane == 1 ? 1 : 0)
         return values
     }
 
@@ -265,7 +297,7 @@ final class PictureDrawing {
 
     private func mark(_ result: CVPixelBuffer, like picture: CVPixelBuffer) {
         tags.mark(result)
-        if target.down == 2 { CVBufferSetAttachment(result, kCVImageBufferChromaLocationTopFieldKey, kCVImageBufferChromaLocation_Left, .shouldPropagate) }
+        if target?.down == 2 { CVBufferSetAttachment(result, kCVImageBufferChromaLocationTopFieldKey, kCVImageBufferChromaLocation_Left, .shouldPropagate) }
         guard !becomesRec709 else { return }
         // What the film was graded on. Only HDR has these.
         for key in [kCVImageBufferMasteringDisplayColorVolumeKey, kCVImageBufferContentLightLevelInfoKey] {

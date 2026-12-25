@@ -23,6 +23,23 @@ struct ProxyShape: Equatable, Sendable {
     }
 }
 
+extension SourceFacts {
+    /// What the pictures of the Proxy are: stored and turned like those of the Source, smaller, and in the colours
+    /// `PictureDrawing` gives them.
+    var ofProxy: SourceFacts {
+        let shape = ProxyShape(self)
+        var facts = self
+        (facts.width, facts.height, facts.pixelWidth, facts.pixelHeight) = (shape.width, shape.height, 1, 1)
+        (facts.codec, facts.bitDepth, facts.chroma, facts.isFullRange) = ("avc1", 8, .half, false)
+        facts.chromaLocation = kCVImageBufferChromaLocation_Left as String
+        if colorTags.isHDR {
+            let tags = ColorTags.rec709
+            (facts.colorPrimaries, facts.transferFunction, facts.yCbCrMatrix) = (tags.primaries, tags.transfer, tags.matrix)
+        }
+        return facts
+    }
+}
+
 /// Writes one piece of the Proxy: draws every picture smaller and in 8 bit, and encodes it. It works on a queue
 /// of its own, because most of its calls block.
 actor PieceWriter {

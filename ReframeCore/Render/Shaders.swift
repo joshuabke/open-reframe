@@ -3,7 +3,7 @@
 /// Compiled when the first picture is drawn: the command line tools of Swift do not build Metal files.
 ///
 /// A picture is drawn in two steps. `across` scales the rows, `down` the columns. `down` is a function and not a step
-/// of its own, so that each kernel that finishes a plane, or later a picture for the screen, starts from the same samples.
+/// of its own, so that each kernel that finishes a plane, or a picture for the screen, starts from the same samples.
 let shaders = """
 #include <metal_stdlib>
 using namespace metal;
@@ -81,17 +81,34 @@ static float3 soften(float3 light) {
     return light * ((knee + room * over * (1 + over / (end * end)) / (1 + over)) / strongest);
 }
 
+// Red, green and blue of a sample as the file stores them, 0 to 1.
+static float3 storedColor(texture2d<float, access::read> scaled, texture2d<float, access::read> scaledColor,
+                          const device int *first, const device float *weights,
+                          const device int *firstColor, const device float *weightsColor, constant Finish &f, uint2 p) {
+    const float y = down(scaled, first, weights, f.taps, p, f.isTurned).x * f.signal.x + f.signal.y;
+    const float2 c = down(scaledColor, firstColor, weightsColor, f.colorTaps, p, f.isTurned) * f.signal.z + f.signal.w;
+    return y + float3(f.rgb.x * c.y, f.rgb.y * c.x + f.rgb.z * c.y, f.rgb.w * c.x);
+}
+
+// The layer on the screen has a colour space with the primaries and the curve of the film, so nothing else is to do.
+kernel void finishScreen(texture2d<float, access::read> scaled [[texture(0)]],
+                         texture2d<float, access::read> scaledColor [[texture(1)]],
+                         texture2d<float, access::write> result [[texture(2)]],
+                         const device int *first [[buffer(0)]], const device float *weights [[buffer(1)]],
+                         const device int *firstColor [[buffer(2)]], const device float *weightsColor [[buffer(3)]],
+                         constant Finish &f [[buffer(4)]], uint2 p [[thread_position_in_grid]]) {
+    result.write(float4(saturate(storedColor(scaled, scaledColor, first, weights, firstColor, weightsColor, f, p)), 1), p);
+}
+
 kernel void finishRec709(texture2d<float, access::read> scaled [[texture(0)]],
                          texture2d<float, access::read> scaledColor [[texture(1)]],
                          texture2d<float, access::write> result [[texture(2)]],
                          const device int *first [[buffer(0)]], const device float *weights [[buffer(1)]],
                          const device int *firstColor [[buffer(2)]], const device float *weightsColor [[buffer(3)]],
                          constant Finish &f [[buffer(4)]], uint2 p [[thread_position_in_grid]]) {
-    const float y = down(scaled, first, weights, f.taps, p, f.isTurned).x * f.signal.x + f.signal.y;
-    const float2 c = down(scaledColor, firstColor, weightsColor, f.colorTaps, p, f.isTurned) * f.signal.z + f.signal.w;
-    const float3 signal = y + float3(f.rgb.x * c.y, f.rgb.y * c.x + f.rgb.z * c.y, f.rgb.w * c.x);
+    const float3 stored = storedColor(scaled, scaledColor, first, weights, firstColor, weightsColor, f, p);
     // Rec.709 is shown with a gamma of 2.4 (BT.1886).
-    const float3 rgb = pow(soften(light(signal, f)), 1 / 2.4f);
+    const float3 rgb = pow(soften(light(stored, f)), 1 / 2.4f);
     const float brightness = dot(rgb, float3(0.2126f, 0.7152f, 0.0722f));
     const float2 color = float2((rgb.b - brightness) / 1.8556f, (rgb.r - brightness) / 1.5748f);
     result.write(store(f.isColor ? color : float2(brightness, 0), f), p);
