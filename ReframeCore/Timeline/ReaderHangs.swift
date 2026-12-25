@@ -2,11 +2,11 @@
 
 import Foundation
 
-/// An `AVAssetReader` did not come back. That happens now and then on a busy device, also with a good file: it waits for
-/// the decoder and never gets an answer. To read the same place again with a new one helps.
+/// An `AVAssetReader` did not come back. With a good file too it now and then waits for ever, seen when it read across two
+/// parts of an edit list. To read the same place again with a new one helps.
 struct ReaderHangs: Error {
-    /// How long somebody waits for one picture or piece of sound. A slow device needs a second at most, so this is far
-    /// from what a hot iPhone does with large ProRes, and still short enough that nobody gives up on the app.
+    /// How long somebody waits for one picture or piece of sound. On a Mac one of 5760x4320 takes about 10 ms, so a hot
+    /// iPhone may be a thousand times slower. And a bar that stands still for 20 seconds still finds patience.
     @TaskLocal static var limit = 20
 }
 

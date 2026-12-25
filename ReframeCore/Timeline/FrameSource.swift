@@ -137,15 +137,19 @@ public struct FrameSource: AsyncSequence, Sendable {
         /// end and calls that a success. On a busy device it now and then leaves out a good one and goes on.
         private mutating func pull() async throws -> Picture? {
             do {
-                if reader == nil {
-                    guard last + 1 < timeline.pictures.count else { return nil }
-                    (reader, isFresh) = (try reader(at: last + 1), true)
-                }
-                while let decoded = try await reader?.next() {
-                    guard let index = timeline.picture(shownAt: decoded.time, after: isFresh ? nil : last), index > last else { continue }
-                    (last, isFresh, failures) = (index, false, 0)
-                    return (index, decoded.pixelBuffer)
-                }
+                repeat {
+                    if reader == nil {
+                        guard last + 1 < timeline.pictures.count else { return nil }
+                        (reader, isFresh) = (try reader(at: last + 1), true)
+                    }
+                    while let decoded = try await reader?.next() {
+                        guard let index = timeline.picture(shownAt: decoded.time, after: isFresh ? nil : last), index > last else { continue }
+                        (last, isFresh, failures) = (index, false, 0)
+                        return (index, decoded.pixelBuffer)
+                    }
+                    // At the end of a part of the edit list the next decoder takes over.
+                    reader = nil
+                } while !isFresh && timeline.parts.contains { $0.first == last + 1 }
             } catch where error.isDamage {
             } catch is ReaderHangs { try abandon(at: last + 1) }
             return nil
@@ -254,10 +258,11 @@ public struct FrameSource: AsyncSequence, Sendable {
         private func reader(at index: Int, isAlone: Bool = false) throws -> PictureReader {
             try FrameSource.onStart?()
             let start = timeline.entry(to: index)
-            // As short as possible: the reader stops behind the picture that is shown then.
-            let end = isAlone ? start + CMTime(value: 1, timescale: timeline.timescale) : .positiveInfinity
-            // It decodes everything from the keyframe on before it hands out the first picture. Even a hot iPhone does ten
-            // pictures a second.
+            // Alone as short as possible: the reader stops behind the picture that is shown then. Otherwise up to the end of
+            // the part of the edit list: a reader that goes on into the next one now and then hangs.
+            let end = isAlone ? start + CMTime(value: 1, timescale: timeline.timescale) : timeline.endOfPart(with: index)
+            // It decodes everything from the keyframe on before it hands out the first picture. A second for ten pictures is
+            // more than ten times what a Mac needs for large ones.
             let entry = timeline.entries.partitioningIndex { $0 > index } - 1
             let way = entry >= 0 ? index - timeline.entries[entry] : index
             return PictureReader(
@@ -282,6 +287,12 @@ extension Timeline {
     func entry(to index: Int) -> CMTime {
         guard index > 0 else { return begin }
         return zero + CMTime(value: pictures[index].start + pictures[index].duration / 2, timescale: timescale)
+    }
+
+    /// Where the part of the edit list ends in which this picture is shown. Behind the last one nothing comes.
+    func endOfPart(with index: Int) -> CMTime {
+        let next = parts.partitioningIndex { $0.first > index }
+        return next < parts.count ? parts[next - 1].end : .positiveInfinity
     }
 
     /// The picture a decoded buffer belongs to, nil if it belongs to none: the decoder fills gaps in the edit list with

@@ -21,6 +21,8 @@ public struct Timeline: Sendable {
     /// Where the decoder can start without pictures from before: the keyframes and the beginning of every part of the
     /// edit list. Indices of `pictures`, ascending.
     let entries: [Int]
+    /// The parts of the edit list: the first picture of each, and where it ends in the times of the asset.
+    let parts: [(first: Int, end: CMTime)]
     let timescale: Int32
     /// One tick of the media, counted in `timescale`.
     let mediaTick: Int64
@@ -32,6 +34,7 @@ public struct Timeline: Sendable {
         var shown: [PictureSpan] = []
         var used: [PictureSpan] = []
         var entries: [Int] = []
+        var parts: [(first: Int, end: CMTime)] = []
         var (zero, begin) = (CMTime.zero, CMTime.zero)
 
         for segment in index.segments {
@@ -56,6 +59,7 @@ public struct Timeline: Sendable {
                 let start = used.isEmpty ? CMTime.zero : CMTimeMaximum(own, target.start - zero)
                 let end = CMTimeMinimum(own + CMTime(value: picture.duration, timescale: media), target.end - zero)
                 let key = index.keyframes.partitioningIndex { $0 >= picture.start }
+                if used.count == begins { parts.append((begins, target.end)) }
                 if used.count == begins || key < index.keyframes.count && index.keyframes[key] == picture.start { entries.append(used.count) }
                 used.append(picture)
                 let first = start.ticks(scale, .nearest)
@@ -78,6 +82,7 @@ public struct Timeline: Sendable {
         self.begin = begin
         self.pictures = shown
         self.entries = entries
+        self.parts = parts
         self.timescale = scale
         mediaTick = Int64(scale / media)
         let (perTick, perFrame) = (Int128(self.rate.numerator), Int128(scale) * Int128(self.rate.denominator))
