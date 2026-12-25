@@ -10,7 +10,7 @@ let package = Package(
         .library(name: "ReframeCore", targets: ["ReframeCore"]),
     ],
     targets: [
-        .target(name: "ReframeCore", path: ".", exclude: ["reframe-tool", "Tests"], sources: ["Timeline", "Crop", "Cuts", "Projects", "Proxy", "Render", "Pictures", "Import", "Preview"]),
+        .target(name: "ReframeCore", path: ".", exclude: ["reframe-tool", "Tests"], sources: ["Timeline", "Crop", "Cuts", "Projects", "Proxy", "Render", "Pictures", "Import", "Preview", "Suggest"]),
         .executableTarget(name: "reframe-tool", dependencies: ["ReframeCore"], path: "reframe-tool"),
         .testTarget(name: "ReframeCoreTests", dependencies: ["ReframeCore"], path: "Tests/ReframeCoreTests", resources: [.copy("TestVideo/long-b-groups.mov")]),
     ]

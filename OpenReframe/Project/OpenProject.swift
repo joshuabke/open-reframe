@@ -231,6 +231,9 @@ final class OpenProject {
         endGesture()
         editing?.pause()
         exporting?.interrupt()
+        #if DEBUG
+        TestHooks.holdNothingMore()
+        #endif
         let time = UIApplication.shared.beginBackgroundTask()
         Task {
             if isPaused { await searching?.value }
