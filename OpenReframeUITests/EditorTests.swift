@@ -253,7 +253,7 @@ final class EditorTests: AppCase {
         tap("Fertiges Bild zeigen")
         // One finger: two taps, the second one stays down and moves.
         picture.tap()
-        pictureWhileDragging("zoom-finger", by: 0, -120)
+        pictureWhileDragging("zoom-finger", by: 0, 130)
     }
 
     /// The screen while the finger is still down: no bar, and the whole picture in the corner.
