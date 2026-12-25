@@ -168,16 +168,39 @@ private let still = Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1
         }
     }
 
-    @Test(.needs(.hevc10)) func hdrBecomesRec709In8Bit() async throws {
+    /// Fields of a known light in HDR: skin, red, green, blue, grey and white on paper. In H.264 they are Rec.709 and look
+    /// the same, not paler. In HEVC every value stays. The app says before the export which of the two it will be.
+    @Test(.needs(.hevc10), arguments: [PictureDrawingTests.hlg, PictureDrawingTests.pq], [Export.Codec.h264, .hevc])
+    func hdr(_ tags: ColorTags, _ codec: Export.Codec) async throws {
+        let light = [[80.0, 40, 30], [90, 12, 10], [15, 80, 15], [10, 14, 85], [50, 50, 50], [203, 203, 203]]
+        let stored = light.map { PictureDrawingTests.codes(PictureDrawingTests.wide($0), isPQ: tags.isPQ) }
         try await withTemporaryFolder { folder in
             let (original, film) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("film.mp4"))
-            let recipe = TestFilm(pixelFormat: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, tags: PictureDrawingTests.hlg, video: .constant((25, 1), timescale: 600, count: 5))
-            try await recipe.write(to: original) { _, picture in picture.fill(721, 512, 512) }
-            _ = try await Export(Source(url: original), shots: [.init(frames: 0 ..< 5, framing: still)], targetRatio: 9.0 / 16).run(to: film)
+            let recipe = TestFilm(width: 384, height: 216, pixelFormat: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, tags: tags, video: .constant((25, 1), timescale: 600, count: 5))
+            try await recipe.write(to: original) { _, picture in
+                picture.paint(0) { x, _ in (stored[x / 64].0, 0) }
+                picture.paint(1) { x, _ in (stored[x / 32].1, stored[x / 32].2) }
+            }
+            let source = try await Source(url: original)
+            #expect(source.facts.isHDR && source.facts.staysHDR(in: codec) == (codec == .hevc))
+            _ = try await Export(source, shots: [.init(frames: 0 ..< 5, framing: still)], targetRatio: 16.0 / 9, size: .maximum, codec: codec).run(to: film)
+
             let made = try await Source(url: film)
-            #expect(made.facts.colorTags == .rec709 && made.facts.bitDepth == 8 && !made.facts.isFullRange)
-            #expect((made.facts.width, made.facts.height) == (1080, 1920))
-            for try await frame in made.frames(2 ..< 3) { #expect((205 ... 218).contains(frame.pixelBuffer.values(0)[540, 960])) }
+            print("\(tags.transfer ?? "-") as \(codec): \(made.facts.codec), \(made.facts.bitDepth) bit, \(made.facts.colorTags)")
+            #expect(made.facts.isHDR == source.facts.staysHDR(in: codec))
+            #expect(made.facts.colorTags == (codec == .hevc ? tags : .rec709))
+            #expect((made.facts.codec, made.facts.bitDepth, made.facts.isFullRange) == (codec == .hevc ? ("hvc1", 10, false) : ("avc1", 8, false)))
+            for try await frame in made.frames(2 ..< 3) {
+                let planes = (0 ..< 3).map { frame.pixelBuffer.values($0) }
+                for (field, light) in light.enumerated() {
+                    let found = [planes[0][field * 64 + 32, 108], planes[1][field * 32 + 16, 54], planes[2][field * 32 + 16, 54]]
+                    // What is brighter than half of white on paper is bent, see `bothKindsOfHDRLookTheSame`.
+                    let isWhite = light[0] == 203
+                    let expected = codec == .hevc ? [stored[field].0, stored[field].1, stored[field].2] : isWhite ? [211, 128, 128] : PictureDrawingTests.rec709Codes(light)
+                    print("\(light): \(found), expected \(expected)")
+                    #expect(zip(found, expected).allSatisfy { abs($0 - $1) <= (codec == .hevc ? 4 : 2.5) }, "\(light): \(found), not \(expected)")
+                }
+            }
         }
     }
 

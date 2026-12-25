@@ -59,8 +59,8 @@ private struct ExportChoice: View {
                     }
                     choices("Datei") {
                         let (codec, fits) = (exporting.codecThatFits, project.project.film(exporting.size).fitsH264)
-                        choice("H.264", fits ? "Läuft überall" : "Für diese Größe nicht möglich", isChosen: codec == .h264) { exporting.codec = .h264 }.disabled(!fits)
-                        choice("HEVC, 10 Bit", "Zum Weiterbearbeiten, nicht für jedes Gerät", isChosen: codec == .hevc) { exporting.codec = .hevc }
+                        choice("H.264", fits ? h264 : "Für diese Größe nicht möglich", isChosen: codec == .h264) { exporting.codec = .h264 }.disabled(!fits)
+                        choice("HEVC, 10 Bit", hevc, isChosen: codec == .hevc) { exporting.codec = .hevc }
                     }
                     if isLarge { bottom }
                 }
@@ -75,6 +75,16 @@ private struct ExportChoice: View {
         .accessibilityAction(.escape, project.showOverview)
     }
 
+    /// What happens to HDR is said only where there is some.
+    private var h264: LocalizedStringKey {
+        let source = project.project.source
+        return source.isHDR && !source.staysHDR(in: .h264) ? "Läuft überall, HDR wird zu normalen Farben" : "Läuft überall"
+    }
+
+    private var hevc: LocalizedStringKey {
+        project.project.source.staysHDR(in: .hevc) ? "Bleibt HDR, nicht für jedes Gerät" : "Zum Weiterbearbeiten, nicht für jedes Gerät"
+    }
+
     private var card: some View {
         let video = project.project, shot = video.shots[0]
         let seconds = video.timeline.rate.seconds(of: video.range.count)
@@ -84,7 +94,7 @@ private struct ExportChoice: View {
             ShotPicture(project: project, frames: shot.frames, framing: shot.framing).frame(width: width, height: width / ratio).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: video.name).lettering(.heading).lineLimit(3).truncationMode(.middle)
-                Text("\(video.shots.count == 1 ? "1 Shot" : "\(video.shots.count) Shots") in \(video.targetRatio.description), \(Texts.clock(seconds.rounded())) \(seconds < 3600 ? "min" : "h"), \(Texts.rate(video.timeline.rate.framesPerSecond))\u{A0}Bilder/s")
+                Text("\(video.shots.count == 1 ? "1 Shot" : "\(video.shots.count) Shots") in \(video.targetRatio.description), \(Texts.clock(seconds.rounded())) \(seconds < 3600 ? "min" : "h"), \(Texts.rate(video.timeline.rate.framesPerSecond))\u{A0}Bilder/s\(video.source.isHDR ? ", HDR" : "")")
                     .lettering(.small).foregroundStyle(.muted)
             }
         }
