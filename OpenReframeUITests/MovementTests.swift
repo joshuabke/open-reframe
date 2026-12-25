@@ -108,8 +108,23 @@ final class MovementTests: EditorCase {
         tap("Rückgängig")
         kept("undo of that", 1) { $0 == sized }
 
-        // The finished view belongs to one end as well.
+        // The interface of another app lies over the film only, and stands still over the moving Crop.
+        let overlay = app.buttons["overlay"].firstMatch
+        XCTAssertFalse(overlay.exists)
         tap("Fertiges Bild zeigen")
+        XCTAssert(overlay.waitForExistence(timeout: 5))
+        overlay.tap()
+        tap("TikTok")
+        tap("Abspielen")
+        sleep(1)
+        picture("bewegung-mit-oberflaeche")
+        XCTAssertEqual(overlay.value as? String, "TikTok")
+        tap("Pause")
+        tap("Shot 1")
+        overlay.tap()
+        tap("Aus")
+
+        // The finished view belongs to one end as well.
         start.tap()
         XCTAssert(start.isSelected)
         picture("bewegung-fertiges-bild")
