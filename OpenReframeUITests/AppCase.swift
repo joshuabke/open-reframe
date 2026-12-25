@@ -8,6 +8,7 @@ class AppCase: XCTestCase {
     let app = XCUIApplication()
     private(set) var folder: URL!
     var library: URL { folder.appending(path: "Library") }
+    var goOn: URL { folder.appending(path: "go-on") }
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -17,7 +18,7 @@ class AppCase: XCTestCase {
 
     /// XCTest does not stop an async test after a failure. So nothing here waits, taps or takes pictures any more: they
     /// would show another screen than their name says.
-    private var hasFailed: Bool { (testRun?.totalFailureCount ?? 0) > 0 }
+    var hasFailed: Bool { (testRun?.totalFailureCount ?? 0) > 0 }
 
     override func tearDown() async throws {
         if hasFailed { attach("fehler-\(name)") }
@@ -29,16 +30,22 @@ class AppCase: XCTestCase {
 
     /// - Parameter file: what "Aus Dateien wählen" picks.
     /// - Parameter stall: what goes wrong or takes long, see `TestHooks`.
-    /// - Parameter hold: frames after which the search stands still until it is cancelled.
+    /// - Parameter hold: frames after which the search stands still until it is cancelled or `goOn` exists.
+    /// - Parameter breakSearch: frames after which the video cannot be read, once. With the stall "searching" iOS takes the
+    ///   decoder away there every time, until `goOn` exists.
+    /// - Parameter brake: the search waits while something is played.
     /// - Parameter holdExport: the same for the export.
     /// - Parameter holdSaving: Photos gets the film only when there is a file here.
-    func launch(file: URL? = nil, stall: String? = nil, hold: Int? = nil, holdExport: Int? = nil, holdSaving: URL? = nil, look: Look = .dark) {
+    func launch(file: URL? = nil, stall: String? = nil, hold: Int? = nil, breakSearch: Int? = nil, brake: Bool = false, holdExport: Int? = nil, holdSaving: URL? = nil, look: Look = .dark) {
         guard !hasFailed else { return }
         app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
         app.launchEnvironment = ["REFRAME_LIBRARY": library.path(percentEncoded: false)]
         app.launchEnvironment["REFRAME_FILE"] = file?.path(percentEncoded: false)
         app.launchEnvironment["REFRAME_STALL"] = stall
         app.launchEnvironment["REFRAME_HOLD"] = hold.map(String.init)
+        app.launchEnvironment["REFRAME_GO_ON"] = goOn.path(percentEncoded: false)
+        app.launchEnvironment["REFRAME_BREAK"] = breakSearch.map(String.init)
+        app.launchEnvironment["REFRAME_BRAKE"] = brake ? "1" : nil
         app.launchEnvironment["REFRAME_HOLD_EXPORT"] = holdExport.map(String.init)
         app.launchEnvironment["REFRAME_HOLD_SAVING"] = holdSaving?.path(percentEncoded: false)
         app.launchEnvironment["REFRAME_SMALL"] = look == .small ? "1" : nil
@@ -58,11 +65,19 @@ class AppCase: XCTestCase {
         XCTAssert(app.staticTexts[text].waitForExistence(timeout: timeout), "no “\(text)”", line: line)
     }
 
-    func tap(_ button: String, line: UInt = #line) {
+    func tap(_ button: String, timeout: TimeInterval = 20, line: UInt = #line) {
         guard !hasFailed else { return }
-        let button = app.buttons[button].firstMatch
-        XCTAssert(button.waitForExistence(timeout: 20), line: line)
+        let name = button, button = app.buttons[name].firstMatch
+        XCTAssert(button.waitForExistence(timeout: timeout), "no “\(name)”", line: line)
         button.tap()
+    }
+
+    /// The video at the top of the Library.
+    func openFirstProject(line: UInt = #line) {
+        guard !hasFailed else { return }
+        let card = app.cells.buttons.firstMatch
+        XCTAssert(card.waitForExistence(timeout: 20), "no video in the Library", line: line)
+        card.tap()
     }
 
     /// Waits until the condition holds.
@@ -75,10 +90,28 @@ class AppCase: XCTestCase {
         }
     }
 
+    /// The first piece is there, so the editor has opened by itself. From there to the overview once the search is over.
+    func overview(_ count: Int, line: UInt = #line) {
+        tap("Alle Shots", timeout: 180, line: line)
+        wait("the end of the search", timeout: 180, line: line) { app.staticTexts["\(count) Shots"].exists && !isSearching }
+    }
+
+    /// Whether more Shots may come, by the tile behind the last one. In the overview it may be out of sight.
+    var searchTile: XCUIElement { app.descendants(matching: .any)["search"].firstMatch }
+    private var isSearching: Bool { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'bisher'")).firstMatch.exists }
+
+    /// Something with these words, also as a part of what VoiceOver reads.
+    func words(_ words: String, timeout: TimeInterval = 30, line: UInt = #line) {
+        guard !hasFailed else { return }
+        let element = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        XCTAssert(element.waitForExistence(timeout: timeout), "no “\(words)”", line: line)
+    }
+
     func picture(_ name: String) { if !hasFailed { attach(name) } }
 
+    /// Of the whole screen: the app may not be running any more, and asking it then never ends.
     private func attach(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -96,8 +129,9 @@ class AppCase: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "project.json"))) as? [String: Any])
     }
 
+    /// Without what the search has not reached yet.
     var shots: [[String: Any]] {
-        get throws { try XCTUnwrap(project()["shots"] as? [[String: Any]]) }
+        get throws { try XCTUnwrap(project()["shots"] as? [[String: Any]]).filter { $0["unsearched"] as? Bool != true } }
     }
 
     var starts: [Int] {

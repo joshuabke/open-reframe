@@ -82,6 +82,8 @@ final class AppModel {
         guard !isOpening else { return }
         isOpening = true
         defer { isOpening = false }
+        // Otherwise the search of the one closed last may still save, over what is changed here.
+        await closing?.value
         do {
             let file = try await library.open(entry.id)
             #if DEBUG

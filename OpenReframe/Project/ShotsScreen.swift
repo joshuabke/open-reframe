@@ -3,7 +3,7 @@
 import ReframeCore
 import SwiftUI
 
-/// The overview: all Shots after the search, and what can be done with all of them.
+/// The overview: all Shots, or those that are found so far, and what can be done with all of them.
 struct ShotsScreen: View {
     let project: OpenProject
     let close: () -> Void
@@ -15,20 +15,24 @@ struct ShotsScreen: View {
             Header(icon: .iconLeft, name: "Zurück", back: close) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(shots.count == 1 ? "1 Shot" : "\(shots.count) Shots").lettering(.header)
-                    Text("in \(project.project.targetRatio.description)").lettering(.headerDetail).foregroundStyle(.muted)
+                    Text(project.isUnfinished ? "bisher" : "in \(project.project.targetRatio.description)").lettering(.headerDetail).foregroundStyle(.muted)
                 }
             } buttons: {
                 HeaderButton(icon: .iconUndo, name: "Rückgängig", action: project.undo).disabled(!project.canUndo)
-                Pill(name: "Export", isMain: true, action: project.openExport)
+                Pill(name: "Export", isMain: true, isWaiting: project.isUnfinished, action: project.openExport)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(
-                        shots.contains(where: \.isChangedByHand) || !shots.allSatisfy { $0.framing == .centred }
-                            ? "Tippe auf einen Shot, wenn der Ausschnitt dort woanders hin soll."
-                            : "Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll."
-                    )
-                    .lettering(.body)
+                    if project.isUnfinished {
+                        SearchWords(project: project)
+                    } else {
+                        Text(
+                            shots.contains(where: \.isChangedByHand) || !shots.allSatisfy { $0.framing == .centred }
+                                ? "Tippe auf einen Shot, wenn der Ausschnitt dort woanders hin soll."
+                                : "Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll."
+                        )
+                        .lettering(.body)
+                    }
                     LazyVGrid(columns: Array(repeating: GridItem(spacing: 10, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 14) {
                         ForEach(Array(shots.enumerated()), id: \.element.id) { index, shot in
                             Button { open(.shot(index)) } label: {
@@ -39,12 +43,14 @@ struct ShotsScreen: View {
                             }
                             .buttonStyle(.tap)
                         }
+                        if project.isUnfinished { searchTile }
                     }
                     if typeSize.isAccessibilitySize { actions }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)
             }
+            .overlay(alignment: .bottom) { if let notice = project.notice.text { NoticeLabel(text: notice).padding(.bottom, 10) } }
             if !typeSize.isAccessibilitySize {
                 actions
                     .padding(.horizontal, 16)
@@ -57,6 +63,13 @@ struct ShotsScreen: View {
         .accessibilityAction(.escape, close)
         .onAppear { project.drawShots() }
         .task(id: project.returns) { await project.prepareEditor() }
+    }
+
+    private var searchTile: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            SearchTile(project: project, ring: 34).aspectRatio(project.project.targetRatio.value, contentMode: .fit)
+            if project.searchProblem == nil { Text("sucht").lettering(.shotLength).foregroundStyle(.muted).accessibilityHidden(true) }
+        }
     }
 
     private var actions: some View {

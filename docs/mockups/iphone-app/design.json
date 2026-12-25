@@ -54,15 +54,39 @@
   },
   {
    "id": "upload",
-   "title": "3 · Schnitte suchen",
+   "title": "3 · Vorbereiten (wenige Sekunden)",
    "file": "upload.html",
    "width": 390,
    "height": 844,
    "group": "Ablauf"
   },
   {
+   "id": "editor-suche",
+   "title": "4 · Editor, Suche läuft noch",
+   "file": "editor-suche.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf"
+  },
+  {
+   "id": "editor-suche-ende",
+   "title": "4 · Wiedergabe holt die Suche ein",
+   "file": "editor-suche-ende.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf"
+  },
+  {
+   "id": "uebersicht-suche",
+   "title": "4 · Übersicht, Suche läuft noch",
+   "file": "uebersicht-suche.html",
+   "width": 390,
+   "height": 844,
+   "group": "Ablauf"
+  },
+  {
    "id": "uebersicht",
-   "title": "4 · Übersicht",
+   "title": "4 · Übersicht, alle Schnitte gefunden",
    "file": "uebersicht.html",
    "width": 390,
    "height": 844,

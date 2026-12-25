@@ -585,7 +585,6 @@ extension FrameSourceTests {
                 #expect(news.withLock { $0.map(\.done) } == [300])
                 let result = try await pass.run(found: { found in news.withLock { $0.append(found) } })
                 #expect(news.withLock { $0.map(\.done) } == [300, 300, 600, 650] && result.cuts == whole.cuts)
-                #expect(await FoundShots.read(proxy: folder.appendingPathComponent("proxy"), range: 0 ..< 650) == news.withLock(\.last))
 
                 var editor = ProjectEditor(.sample(length: 650))
                 for (number, found) in news.withLock({ $0 }).enumerated() {

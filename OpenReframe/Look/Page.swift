@@ -102,7 +102,6 @@ struct ProgressBlock: View {
     let fraction: Double?
     let left: LocalizedStringKey
     var right: LocalizedStringKey = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -110,7 +109,7 @@ struct ProgressBlock: View {
             if let fraction {
                 Text(Texts.percent(fraction)).lettering(.percent).lineLimit(1).minimumScaleFactor(0.5)
             }
-            bar
+            ProgressBar(fraction: fraction)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             layout {
                 Text(left)
@@ -124,8 +123,14 @@ struct ProgressBlock: View {
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityIdentifier("progress")
     }
+}
 
-    private var bar: some View {
+struct ProgressBar: View {
+    /// Nil if the system does not say how far it is.
+    let fraction: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         GeometryReader { space in
             ZStack(alignment: .leading) {
                 Capsule().fill(.raised)
