@@ -118,9 +118,11 @@ final class FlowTests: AppCase {
         // The second tap must not start a search behind the one that is seen: nobody could cancel it.
         launch(stall: "opening", hold: 700)
         text("Deine Videos")
-        app.cells.buttons.firstMatch.doubleTap()
+        let card = app.cells.buttons.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        card.tap()
+        card.tap()
         searching()
-        sleep(3)
+        sleep(5)
         tap("Abbrechen")
         text("Deine Videos")
         app.cells.buttons.firstMatch.tap()
