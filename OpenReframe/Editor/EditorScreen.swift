@@ -55,7 +55,7 @@ struct EditorScreen: View {
     private var picture: some View {
         ZStack {
             Color.stage
-            PictureView(editing: editing, project: project.project, look: editing.look, isDragging: editing.isDragging)
+            PictureView(editing: editing, project: project.project, look: editing.look, overlay: editing.shownOverlay, isDragging: editing.isDragging)
                 .modifier(CropByVoice(
                     name: "Ausschnitt von Shot \(editing.index + 1)", zoom: editing.zoom, crop: project.project.crop(at: editing.shot.start),
                     move: editing.move, zoomBy: editing.zoom(by:), reset: editing.resetZoom
@@ -63,7 +63,14 @@ struct EditorScreen: View {
                 .accessibilityIdentifier("picture")
         }
         .overlay(alignment: .topLeading) { zoomChip }
-        .overlay(alignment: .topTrailing) { lookButton.modifier(HiddenWhileDragging(editing: editing)) }
+        .overlay(alignment: .topTrailing) {
+            VStack(spacing: 4) {
+                lookButton
+                if editing.canShowOverlay { OverlayButton(editing: editing) }
+            }
+            .padding(4)
+            .modifier(HiddenWhileDragging(editing: editing))
+        }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
                 words.dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -99,17 +106,8 @@ struct EditorScreen: View {
 
     private var lookButton: some View {
         let isWhole = editing.look == .whole
-        return Button { editing.look = isWhole ? .finished : .whole } label: {
-            Icon(isWhole ? .iconFinished : .iconWhole, size: 24)
-                .frame(minWidth: 36, minHeight: 36)
-                .background(.onFrame.opacity(0.6), in: .rect(cornerRadius: 10))
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .buttonStyle(.tap)
-        .foregroundStyle(.overPicture)
-        .padding(4)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .accessibilityLabel(isWhole ? "Fertiges Bild zeigen" : "Ganzes Bild zeigen")
+        return PictureButton(icon: isWhole ? .iconFinished : .iconWhole) { editing.look = isWhole ? .finished : .whole }
+            .accessibilityLabel(isWhole ? "Fertiges Bild zeigen" : "Ganzes Bild zeigen")
     }
 
     @ViewBuilder private var words: some View {
