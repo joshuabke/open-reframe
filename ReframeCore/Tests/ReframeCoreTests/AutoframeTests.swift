@@ -52,7 +52,14 @@ private func change(_ before: CVPixelBuffer, _ now: CVPixelBuffer) throws -> Pic
     try CameraMovement(before: GrayPicture(before, turn: upright), now: GrayPicture(now, turn: upright)).change()
 }
 
-@Suite(.needs(.vision)) struct CameraMovementTests {
+/// Vision blocks while it works, so it gets a thread of its own here as well. A machine with few cores would stand still.
+@globalActor actor VisionThread {
+    static let shared = VisionThread()
+    private let queue = DispatchSerialQueue(label: "reframe.tests.vision")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+}
+
+@Suite(.needs(.vision)) @VisionThread struct CameraMovementTests {
     @Test(arguments: [(0.0, 0.0), (0.03, 0.0), (-0.08, 0.02), (0.15, -0.05)]) func theCameraAlone(_ way: (x: Double, y: Double)) throws {
         let result = try change(picture(scenery), picture { scenery($0 + way.x, $1 + way.y) })
         #expect(result.moved.isEmpty && !result.isLost)
