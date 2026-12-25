@@ -47,6 +47,11 @@ struct ProxyFolder: Sendable {
     private func state(_ index: Int) -> URL { url.appendingPathComponent(name(index) + ".json") }
     private func name(_ index: Int) -> String { String(format: "%04d", index) }
 
+    /// What a finished piece was made for. Nil if it is missing or not finished.
+    func plan(_ index: Int) -> ProxyPlan? {
+        (try? Data(contentsOf: state(index))).flatMap { try? JSONDecoder().decode(PieceState.self, from: $0) }?.plan
+    }
+
     /// Number of finished pieces that belong to the plan, and the state after the last one.
     func finished(_ plan: ProxyPlan) -> (count: Int, state: PieceState?) {
         var (count, last) = (0, PieceState?.none)

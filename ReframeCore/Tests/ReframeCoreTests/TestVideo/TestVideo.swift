@@ -94,7 +94,7 @@ struct TestVideo: Sendable {
         guard writer.startWriting() else { throw writer.error ?? Failure(description: "cannot write") }
         writer.startSession(atSourceTime: time(shown?.lowerBound ?? ticks[0]))
 
-        let painter = Painter(width: width, height: height, scenes: scenes, isNumbered: isNumbered)
+        let painter = Painter(width: width, height: height, scenes: scenes, isNumbered: isNumbered, rotation: rotation)
         for number in 0 ..< count {
             // The writer takes pictures only as long as the sound keeps up, and the other way round.
             try await writer.wait {
