@@ -99,6 +99,12 @@ enum TestHooks {
         try? FileManager.default.copyItem(at: film, to: URL(filePath: sign + ".mp4"))
     }
 
+    /// Somebody who leaves the app before a hold is reached must not run into it afterwards.
+    static func holdNothingMore() {
+        wasHeld.withLock { $0 = true }
+        wasExportHeld.withLock { $0 = true }
+    }
+
     private static let wasHeld = Mutex(false)
     private static let wasExportHeld = Mutex(false)
 }
