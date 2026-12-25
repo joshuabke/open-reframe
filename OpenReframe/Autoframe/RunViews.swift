@@ -9,17 +9,21 @@ private struct RunProgress: View {
     let run: Autoframing.Run
 
     var body: some View {
-        Group {
-            if case .shot(let frames) = run.wish {
-                Text("Autoframe sucht in Shot \((project.project.shots.index(at: frames.lowerBound) ?? 0) + 1)")
-            } else {
-                Text("Autoframe: Shot \(min(project.autoframing.done + 1, run.count)) von \(run.count)")
-            }
+        // The element is as high as a button. The audit wants that of a text that changes often.
+        words
+            .frame(minHeight: 44)
+            .accessibilityElement()
+            .accessibilityLabel(words)
+            .accessibilityAddTraits([.isStaticText, .updatesFrequently])
+            .accessibilityIdentifier("autoframe-progress")
+    }
+
+    private var words: Text {
+        if case .shot(let frames) = run.wish {
+            Text("Autoframe sucht in Shot \((project.project.shots.index(at: frames.lowerBound) ?? 0) + 1)")
+        } else {
+            Text("Autoframe: Shot \(min(project.autoframing.done + 1, run.count)) von \(run.count)")
         }
-        .frame(minHeight: 44)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.updatesFrequently)
-        .accessibilityIdentifier("autoframe-progress")
     }
 }
 
