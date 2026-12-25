@@ -14,7 +14,7 @@ struct LibraryScreen: View {
             if entries.isEmpty {
                 Page { _ in
                     Title("Dein Video in einem anderen Format")
-                    Text("Open Reframe findet jeden Kamerawechsel. Du schiebst den Ausschnitt zurecht, wo es nötig ist.")
+                    Text("Open Reframe findet jeden Kamerawechsel. Du schiebst den Ausschnitt zurecht, wo es nötig ist, oder lässt ihn von Autoframe setzen.")
                         .lettering(.body).foregroundStyle(.muted)
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Zielformat").lettering(.heading).accessibilityAddTraits(.isHeader)

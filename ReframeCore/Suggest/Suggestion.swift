@@ -39,6 +39,9 @@ public struct Doubt: RawRepresentable, Codable, Hashable, Sendable {
 }
 
 extension Shot {
+    /// There is a suggestion that is still true: a later one may have found no Subject.
+    public var hasSuggestion: Bool { framing(in: .autoframe) != nil && confidence != nil }
+
     /// Autoframe is on and was not sure: the "?" on the Shot.
     public var isUnsure: Bool { mode == .autoframe && (confidence ?? 1) < Suggestion.unsureBelow }
 }

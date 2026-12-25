@@ -32,6 +32,9 @@ public struct ProxyPass: Sendable {
         public var films: [URL]
     }
 
+    /// Frames of a piece. The last one may have fewer.
+    public static let pieceLength = ProxyFolder.pieceLength
+
     private let source: Source
     private let folder: URL
     private let plan: ProxyPlan

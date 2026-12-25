@@ -92,11 +92,12 @@ final class Importing {
     }
 }
 
-/// Runs work in the background and shows how far it is, ten times a second at most, however often the work says so.
+/// Runs work in the background and shows how far it is, ten times a second at most, however often the work says so. The
+/// last value is always shown. If `show` throws, the work is cancelled.
 @MainActor
 func reporting<Value: Sendable, Result: Sendable>(
     _ work: @escaping @Sendable (@escaping @Sendable (Value) -> Void) async throws -> Result,
-    to show: (Value) -> Void
+    to show: @MainActor (Value) async throws -> Void
 ) async throws -> Result {
     let (values, report) = AsyncStream.makeStream(of: Value.self, bufferingPolicy: .bufferingNewest(1))
     @Sendable nonisolated func run() async throws -> Result {
@@ -105,7 +106,7 @@ func reporting<Value: Sendable, Result: Sendable>(
     }
     async let result = run()
     for await value in values {
-        show(value)
+        try await show(value)
         try? await Task.sleep(for: .milliseconds(100))
     }
     return try await result

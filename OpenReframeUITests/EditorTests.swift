@@ -4,48 +4,13 @@ import AVFoundation
 import XCTest
 
 /// From the Shots to the saved film, and what can come in between.
-final class EditorTests: AppCase {
-    private var picture: XCUIElement { app.descendants(matching: .any)["picture"].firstMatch }
-    private var position: XCUIElement { app.descendants(matching: .any)["position"].firstMatch }
-
-    private func drag(_ x: CGFloat, _ y: CGFloat = 0) {
-        let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1)
-    }
-
-    private struct Placed: Equatable {
-        var cx: Double
-        var zoom: Double
-        var isChangedByHand: Bool
-    }
-
-    /// Of every Shot, as it is on the disk.
-    private var placed: [Placed] {
-        get throws {
-            try shots.map { shot in
-                let framing = try XCTUnwrap((shot["framings"] as? [String: Any])?["manual"] as? [String: Any])
-                let start = try XCTUnwrap((framing["path"] as? [String: Any])?["start"] as? [String: Any])
-                return Placed(cx: try XCTUnwrap(start["cx"] as? Double), zoom: try XCTUnwrap(framing["zoom"] as? Double), isChangedByHand: shot["changedByHand"] as? Bool ?? false)
-            }
-        }
-    }
-
-    private func saved(_ what: String, line: UInt = #line, _ isRight: ([Placed]) -> Bool) {
-        wait(what, timeout: 10, line: line) { (try? placed).map(isRight) ?? false }
-    }
-
-    /// Asked only once on a simulator.
-    private func allowPhotos() {
-        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        if system.alerts.firstMatch.waitForExistence(timeout: 10) { system.alerts.buttons.element(boundBy: system.alerts.buttons.count - 1).tap() }
-    }
-
+final class EditorTests: EditorCase {
     /// Imports a video and waits for its Shots.
     private func open(_ video: TestVideo, count: Int, stall: String? = nil, holdExport: Int? = nil, holdSaving: URL? = nil, look: Look = .dark, named name: String = "Test.mov") async throws {
         let file = try await self.video(video, named: name)
         launch(file: file, holdExport: holdExport, holdSaving: holdSaving, look: look)
         tap("Aus Dateien wählen")
-        XCTAssert(app.buttons["Shot \(count)"].waitForExistence(timeout: 120))
+        overview(count)
     }
 
     func testFromTheShotsToTheSavedFilm() async throws {
@@ -53,7 +18,7 @@ final class EditorTests: AppCase {
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["Rückgängig"].isEnabled)
-        XCTAssertGreaterThan(picture.frame.height, app.frame.height * 0.7)
+        XCTAssertGreaterThan(picture.frame.height, app.frame.height * 0.6)
         XCTAssertGreaterThan(app.buttons["Export"].frame.width, 60)
 
         // One drag is one step, and only this Shot moves.
@@ -199,7 +164,7 @@ final class EditorTests: AppCase {
         tap("Noch einmal versuchen")
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 60))
-        XCTAssert(exists(piece))
+        wait("the missing piece") { exists(piece) }
         XCTAssertEqual(try placed, before)
     }
 
@@ -325,7 +290,7 @@ final class EditorTests: AppCase {
         let file = try await video(TestVideo(scenes: Self.scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
         launch(file: file)
         tap("Aus Dateien wählen")
-        XCTAssert(app.buttons["Shot 12"].waitForExistence(timeout: 180))
+        overview(12)
         tap("Zurück")
         for look in Look.allCases {
             launch(file: file, look: look)

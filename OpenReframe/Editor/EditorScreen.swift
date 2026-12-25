@@ -10,7 +10,7 @@ struct EditorScreen: View {
     @State private var sheet: Sheet?
 
     private enum Sheet: String, Identifiable {
-        case more, cut
+        case more, cut, similar
         var id: String { rawValue }
     }
 
@@ -22,25 +22,27 @@ struct EditorScreen: View {
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text("Shot \(editing.index + 1)").lettering(.header)
-                        Text("von \(project.project.shots.count)").lettering(.headerDetail).foregroundStyle(.muted)
+                        ShotCount(project: project).lettering(.headerDetail).foregroundStyle(.muted)
                     }
                 }
             } buttons: {
                 HeaderButton(icon: .iconUndo, name: "Rückgängig", action: editing.undo).disabled(!project.canUndo)
                 HeaderButton(icon: .iconRedo, name: "Wiederholen", action: editing.redo).disabled(!project.canRedo)
                 HeaderButton(icon: .iconMore, name: "Mehr") { open(.more) }
-                Pill(name: "Export", action: project.openExport)
+                Pill(name: "Export", isWaiting: project.isUnfinished, action: project.openExport)
             }
             ShotStrip(project: project, editing: editing)
             picture
+            ModeRow(editing: editing)
         }
         .foregroundStyle(.text)
         .background(.ground)
         .accessibilityAction(.escape, project.showOverview)
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .more: MoreSheet(editing: editing) { self.sheet = .cut }
+            case .more: MoreSheet(editing: editing, openScissors: { self.sheet = .cut }, openSimilar: { self.sheet = .similar })
             case .cut: CutSheet(editing: editing)
+            case .similar: SimilarSheet(editing: editing)
             }
         }
     }
@@ -56,7 +58,7 @@ struct EditorScreen: View {
 
     private var picture: some View {
         ZStack {
-            Color.stage.ignoresSafeArea(edges: .bottom)
+            Color.stage
             PictureView(editing: editing, project: project.project, look: editing.look, isDragging: editing.isDragging)
                 .accessibilityElement()
                 .accessibilityLabel(editing.isAll ? "Ausschnitt aller Shots" : "Ausschnitt von Shot \(editing.index + 1)")
@@ -75,6 +77,12 @@ struct EditorScreen: View {
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
                 words.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                if let problem = project.searchProblem {
+                    SearchProblemMessage(project: project, problem: problem).dynamicTypeSize(...DynamicTypeSize.accessibility1).modifier(HiddenWhileDragging(editing: editing))
+                }
+                if let run = project.autoframing.run {
+                    RunMessage(project: project, run: run).dynamicTypeSize(...DynamicTypeSize.accessibility1).modifier(HiddenWhileDragging(editing: editing))
+                }
                 PlayBar(editing: editing) { open(.cut) }.modifier(HiddenWhileDragging(editing: editing))
             }
         }
@@ -121,13 +129,8 @@ struct EditorScreen: View {
     }
 
     @ViewBuilder private var words: some View {
-        if let toast = editing.toast {
-            Text(verbatim: toast).lettering(.message).multilineTextAlignment(.center)
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .foregroundStyle(.ground)
-                .background(.text, in: .rect(cornerRadius: 12))
-                .padding(.horizontal, 14)
-                .allowsHitTesting(false)
+        if let notice = project.notice.text {
+            NoticeLabel(text: notice)
         } else if let message = editing.message {
             HStack(spacing: 8) {
                 switch message {
@@ -141,6 +144,11 @@ struct EditorScreen: View {
                     Text("Verschiebt den Ausschnitt im ganzen Video. Shots, die du einzeln geändert hast, bleiben.")
                 case .stays(let number):
                     Text("Shot \(number) hast du einzeln geändert, er bleibt so.")
+                case .unsure(let reason):
+                    PenMark(kind: .unsure, size: 19)
+                    Text(verbatim: reason).accessibilityLabel("Autoframe war hier unsicher: \(reason)")
+                case .waiting:
+                    WaitingWords(project: project)
                 }
             }
             .lettering(.message)

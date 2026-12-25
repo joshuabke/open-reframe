@@ -53,6 +53,11 @@ public struct ShotList: Equatable, Sendable {
         return list[Swift.min(list.partitioningIndex { $0.end > frame }, list.count - 1)]
     }
 
+    /// The Shot with exactly these frames.
+    public func index(of frames: Range<Int>) -> Int? {
+        index(at: frames.lowerBound).flatMap { shots[$0].frames == frames ? $0 : nil }
+    }
+
     /// The Shot to look at after undo or redo: the one at `frame` if it is among those that are not the same in `old`,
     /// otherwise the first of them. Nil if all are the same.
     public func changedShot(since old: ShotList, near frame: Int) -> Int? {
@@ -247,12 +252,20 @@ extension ShotList {
         changed(index) { if $0.framing(in: mode) != nil { $0.mode = mode } }
     }
 
-    /// Mode and Crop of the Shot before. Its suggestion belongs to its own pictures, so Autoframe becomes Manual.
+    /// Mode and Crop of the Shot before.
     public func likePrevious(_ index: Int) -> ShotList {
-        guard index > 0, shots.indices.contains(index) else { return self }
-        let previous = shots[index - 1]
-        return changed(index) {
-            $0.set(previous.framing, in: previous.mode == .autoframe ? .manual : previous.mode, unknown: previous.unknown(in: previous.mode))
+        shots.indices.contains(index) ? like(index - 1, for: [shots[index].frames]) : self
+    }
+
+    /// Gives other Shots Mode and Crop of this one, as if each had been changed by hand. Its suggestion belongs to its own
+    /// pictures, so Autoframe becomes Manual.
+    /// - Parameter others: their frames. Those that no longer exist do not count.
+    public func like(_ index: Int, for others: [Range<Int>]) -> ShotList {
+        guard shots.indices.contains(index) else { return self }
+        let one = shots[index]
+        return others.reduce(self) { list, frames in
+            guard let other = list.index(of: frames), other != index else { return list }
+            return list.changed(other) { $0.set(one.framing, in: one.mode == .autoframe ? .manual : one.mode, unknown: one.unknown(in: one.mode)) }
         }
     }
 
@@ -283,8 +296,12 @@ extension ShotList {
         allChanged { $0.touch(nil) { $0.dragged(x: x, y: y, of: $1, with: formula) } }
     }
 
-    /// The zoom a gesture for all Shots starts with. Nil if every Shot was changed one by one.
-    public var zoomOfAll: Double? { (shots.first { !$0.isChangedByHand } ?? rest.first { !$0.isChangedByHand })?.framing.zoom }
+    /// The zoom a gesture for all Shots starts with: that of the Shot on screen, so that its picture does not jump, or of
+    /// another one if it was changed alone. Nil if all were.
+    public func zoomOfAll(seenAt frame: Int) -> Double? {
+        let seen = look(at: frame)
+        return (seen.isChangedByHand ? all.first { !$0.isChangedByHand } : seen)?.framing.zoom
+    }
 
     /// One Zoom Factor for all.
     public func allZoomed(to value: Double) -> ShotList {
@@ -292,10 +309,14 @@ extension ShotList {
     }
 
     /// Two fingers for all Shots. As long as they do not zoom, every Shot keeps the Zoom Factor it has.
-    public func allPinched(by scale: Double) -> ShotList {
-        guard scale != 1, let zoom = zoomOfAll else { return self }
+    /// - Parameter frame: the one that was on screen when the gesture began.
+    public func allPinched(by scale: Double, seenAt frame: Int) -> ShotList {
+        guard scale != 1, let zoom = zoomOfAll(seenAt: frame) else { return self }
         return allZoomed(to: zoom * scale)
     }
+
+    /// What "All Shots" shows as its Mode. Autoframe leaves Shots without a Subject in Manual, so one is enough.
+    public var modeOfAll: Mode { contains { $0.mode == .autoframe && !$0.isChangedByHand } ? .autoframe : .manual }
 
     /// Only Shots that have a Framing for this Mode.
     public func allWithMode(_ mode: Mode) -> ShotList {
@@ -317,14 +338,19 @@ extension ShotList {
     public func withSuggestions(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> ShotList {
         var result = self
         let change = { (frames: Range<Int>, change: (inout Shot) -> Void) in
-            guard let index = index(at: frames.lowerBound), shots[index].frames == frames, !shots[index].isUnsearched,
-                  let before = start.index(at: frames.lowerBound), start[before] == shots[index],
+            guard let index = index(of: frames), !shots[index].isUnsearched, let before = start.index(of: frames), start[before] == shots[index],
                   !shots[index].isChangedByHand || frames == asked else { return }
             change(&result.shots[index])
         }
         for suggestion in found.suggestions { change(suggestion.shot) { $0.suggest(suggestion) } }
         for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion() } }
         return result
+    }
+
+    /// How many of the Shots in which a run found no Subject are still there and still as Autoframe left them. The user may
+    /// have split, joined or changed them, and as long as Cuts are searched the last one grows.
+    public func countWithoutSubject(_ found: [Range<Int>]) -> Int {
+        found.count { index(of: $0).map { shots[$0].mode != .autoframe && !shots[$0].isChangedByHand } ?? false }
     }
 }
 

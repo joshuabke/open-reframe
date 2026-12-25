@@ -1,5 +1,6 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
+import CoreML
 import CoreVideo
 import Foundation
 import Vision
@@ -19,6 +20,7 @@ actor PictureStudy {
         faces.revision = VNDetectFaceRectanglesRequestRevision3
         people.revision = VNDetectHumanRectanglesRequestRevision2
         people.upperBodyOnly = true
+        for request in [faces, people] { try request.prepareForSimulator() }
         try VNImageRequestHandler(cvPixelBuffer: frame.pixelBuffer, orientation: turn.orientation).perform([faces, people])
         var sighting = Sighting(frame: number)
         sighting.faces = (faces.results ?? []).filter { $0.confidence >= 0.4 }.map { face in
@@ -34,11 +36,38 @@ actor PictureStudy {
 
     /// What the picture looks like, as numbers: Vision's feature print.
     func look(_ frame: Frame, turn: PictureTurn) throws -> [Float] {
+        #if targetEnvironment(simulator)
+        // Vision cannot tell pictures apart there. So that the app can be tested, brightness takes their place.
+        return try GrayPicture(frame.pixelBuffer, turn: turn).contrast
+        #else
         let request = VNGenerateImageFeaturePrintRequest()
         request.revision = VNGenerateImageFeaturePrintRequestRevision2
         try VNImageRequestHandler(cvPixelBuffer: frame.pixelBuffer, orientation: turn.orientation).perform([request])
         guard let print = request.results?.first, print.elementType == .float else { throw CocoaError(.featureUnsupported) }
         return print.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        #endif
+    }
+}
+
+#if targetEnvironment(simulator)
+extension GrayPicture {
+    /// As far apart as feature prints: 0 for the same picture, around 1 for pictures that have nothing in common.
+    fileprivate var contrast: [Float] {
+        let mean = values.reduce(0, +) / Float(values.count)
+        let length = max((2 * values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) }).squareRoot(), 1)
+        return values.map { ($0 - mean) / length }
+    }
+}
+#endif
+
+extension VNRequest {
+    /// The simulator has neither a Neural Engine nor a GPU that Vision can use, and fails instead of taking the CPU.
+    fileprivate func prepareForSimulator() throws {
+        #if targetEnvironment(simulator)
+        for (stage, devices) in try supportedComputeStageDevices {
+            setComputeDevice(devices.first { if case .cpu = $0 { true } else { false } }, for: stage)
+        }
+        #endif
     }
 }
 

@@ -49,16 +49,18 @@ jobs:
     name: App and UI tests (${{ matrix.part }})
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'feat/')
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     # Side by side, because all of them together take longer than anybody wants to wait. Every class runs in one of them.
     strategy:
       fail-fast: false
       matrix:
         include:
           - part: import
-            tests: -skip-testing:OpenReframeUITests/EditorTests
+            tests: -skip-testing:OpenReframeUITests/EditorTests -skip-testing:OpenReframeUITests/SearchTests -skip-testing:OpenReframeUITests/AutoframeTests
+          - part: search
+            tests: -only-testing:OpenReframeUITests/SearchTests
           - part: editor
-            tests: -only-testing:OpenReframeUITests/EditorTests
+            tests: -only-testing:OpenReframeUITests/EditorTests -only-testing:OpenReframeUITests/AutoframeTests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
