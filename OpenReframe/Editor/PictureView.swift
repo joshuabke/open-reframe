@@ -50,6 +50,8 @@ struct PictureView: UIViewRepresentable {
             link?.invalidate()
             link = nil
             guard window != nil else { return }
+            // Nothing is left of the fingers on the view before.
+            editing.endDragging()
             let link = CADisplayLink(target: Target(self), selector: #selector(Target.tick))
             link.add(to: .main, forMode: .common)
             self.link = link

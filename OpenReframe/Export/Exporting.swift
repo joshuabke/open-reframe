@@ -41,11 +41,16 @@ final class Exporting {
     /// Frames that are finished.
     private(set) var done = 0
     private(set) var secondsLeft: Double?
+    /// Of the film that is there now.
     var saving = Saving.not
 
     private let url: URL
     private var work: Task<Void, Never>?
     private var isInterrupted = false
+    /// Goes up with every film that is made or deleted, so that nothing is said about the wrong one.
+    private var filmNumber = 0
+    /// The film on screen was made just now.
+    private(set) var isNew = false
 
     init(_ project: OpenProject, to url: URL) {
         (self.project, self.url) = (project, url)
@@ -67,7 +72,7 @@ final class Exporting {
 
     func start() {
         guard !isRunning else { return }
-        (step, done, secondsLeft, saving, isInterrupted) = (.running, 0, nil, .not, false)
+        (step, done, secondsLeft, isInterrupted) = (.running, 0, nil, false)
         let before = work
         work = Task {
             await before?.value
@@ -88,6 +93,8 @@ final class Exporting {
                     // In the first seconds nobody knows how fast it will be.
                     secondsLeft = elapsed > 4 ? elapsed / Double(frames) * Double(project.range.count - frames) : nil
                 }
+                (saving, isNew) = (.not, true)
+                filmNumber += 1
                 last = await Film(at: url)
                 step = last.map(Step.done) ?? .problem(Problem(exporting: CocoaError(.fileReadUnknown)))
             } catch {
@@ -116,11 +123,12 @@ final class Exporting {
     func ended() async { await work?.value }
 
     func showChoice() { step = .choice }
-    func showLast() { if let last { (step, saving) = (.done(last), .not) } }
+    func showLast() { if let last { (step, isNew) = (.done(last), false) } }
 
     func delete() {
         do { try FileManager.default.removeItem(at: url) } catch { Logger.app.error("delete export: \(error.logText, privacy: .public)") }
-        (last, step) = (nil, .choice)
+        (last, step, saving) = (nil, .choice, .not)
+        filmNumber += 1
     }
 
     // MARK: The finished film
@@ -135,13 +143,24 @@ final class Exporting {
     func saveToPhotos() {
         guard saving != .now else { return }
         saving = .now
+        let (number, name) = (filmNumber, fileName)
+        // The next export may take the place of this film, or the user deletes it, before Photos has it. A second name
+        // for the same file keeps it until then, without another copy.
+        let held = FileManager.default.temporaryDirectory.appending(path: "photos-" + UUID().uuidString + ".mp4")
+        let holding = Result { try FileManager.default.linkItem(at: url, to: held) }
         Task {
+            var result = Saving.failed
             do {
-                saving = try await Self.addToPhotos(url, named: fileName) ? .done : .refused
+                try holding.get()
+                #if DEBUG
+                await TestHooks.holdSaving(of: held)
+                #endif
+                result = try await Self.addToPhotos(held, named: name) ? .done : .refused
             } catch {
                 Logger.app.error("photos: \(error.logText, privacy: .public)")
-                saving = .failed
             }
+            try? FileManager.default.removeItem(at: held)
+            if number == filmNumber { saving = result }
         }
     }
 

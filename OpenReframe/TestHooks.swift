@@ -87,6 +87,18 @@ enum TestHooks {
         while !Task.isCancelled { usleep(20000) }
     }
 
+    /// Time to go on to the export.
+    static func openPreviewSlowly() async {
+        if value("STALL") == "preview" { try? await Task.sleep(for: .seconds(5)) }
+    }
+
+    /// Photos takes its time: until there is a file at this place. A copy of what Photos gets is left next to it.
+    static func holdSaving(of film: URL) async {
+        guard let sign = value("HOLD_SAVING") else { return }
+        while !FileManager.default.fileExists(atPath: sign) { try? await Task.sleep(for: .milliseconds(100)) }
+        try? FileManager.default.copyItem(at: film, to: URL(filePath: sign + ".mp4"))
+    }
+
     private static let wasHeld = Mutex(false)
     private static let wasExportHeld = Mutex(false)
 }

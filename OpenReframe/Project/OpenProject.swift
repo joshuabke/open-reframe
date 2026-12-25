@@ -107,7 +107,12 @@ final class OpenProject {
     func prepareEditor() async {
         guard editing == nil, !isStopped, place != .export, case .ready = project.state else { return }
         let (range, proxy) = (project.range, file.folder.proxy)
-        let opening = opening ?? Task { try await PreviewFilm(openSource(), range: range, proxy: proxy) }
+        let opening = opening ?? Task {
+            #if DEBUG
+            await TestHooks.openPreviewSlowly()
+            #endif
+            return try await PreviewFilm(openSource(), range: range, proxy: proxy)
+        }
         self.opening = opening
         defer { self.opening = nil }
         do {
@@ -116,8 +121,8 @@ final class OpenProject {
             editing = try Editing(self, film)
         } catch {
             Logger.app.error("preview: \(error.logText, privacy: .public)")
-            // Otherwise it is tried again when the app is back.
-            guard !isStopped, UIApplication.shared.applicationState == .active else { return }
+            // Otherwise it is tried again when the app or the overview is back.
+            guard !isStopped, place != .export, UIApplication.shared.applicationState == .active else { return }
             problem = .preview
         }
     }
@@ -136,6 +141,7 @@ final class OpenProject {
     }
 
     func showOverview() {
+        editing?.dropDragging()
         endGesture()
         editing?.pause()
         (place, exporting) = (.overview, nil)
