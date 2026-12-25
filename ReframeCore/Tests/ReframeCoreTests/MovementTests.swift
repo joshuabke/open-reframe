@@ -11,6 +11,9 @@ private func still(_ cx: Double, _ cy: Double = 0.5, zoom: Double = 1) -> Framin
 private let own = Framing(path: CropPath(start: KeyCrop(cx: 0.3, cy: 0.5, s: 0.9), end: KeyCrop(cx: 0.6, cy: 0.4, s: 0.6)))
 private let found = CropPath(start: KeyCrop(cx: 0.2, cy: 0.5, s: 1), end: KeyCrop(cx: 0.7, cy: 0.5, s: 1))
 
+private let (wide, high) = (16.0 / 9, 9.0 / 16)
+private let ratios: [(Double, Double)] = [(wide, high), (wide, 1), (high, wide), (1.5, 0.8), (wide, wide)]
+
 struct MovementTests {
     let formula = CropFormula(sourceRatio: 16.0 / 9, targetRatio: 9.0 / 16, rate: FrameRate(25))
     let list = ShotList(range: 0 ..< 400, cuts: [150, 155])
@@ -18,8 +21,7 @@ struct MovementTests {
     // MARK: What it begins with
 
     /// Sources of 16:9, upright and nearly square, and the film as narrow, wide or just the same.
-    @Test(arguments: [(16.0 / 9, 9.0 / 16), (16.0 / 9, 1), (9.0 / 16, 16.0 / 9), (1.5, 0.8), (16.0 / 9, 16.0 / 9)])
-    func itBeginsAtThePresentCrop(_ source: Double, _ target: Double) {
+    @Test(arguments: ratios) func itBeginsAtThePresentCrop(_ source: Double, _ target: Double) {
         let formula = CropFormula(sourceRatio: source, targetRatio: target, rate: FrameRate(25))
         for framing in [still(0.5), still(0.1, 0.9), still(0.95, 0.3, zoom: 1.7), still(0.5, zoom: 3)] {
             let list = list.withFraming(framing, in: .manual, at: 0).withMovement(at: 0, with: formula)
@@ -63,6 +65,14 @@ struct MovementTests {
             let result = first.withSuggestions(news, since: first, asked: 0 ..< 150)
             #expect(result[0].mode == .autoframe && result[0].framing(in: .movement) == first[0].framing)
         }
+        // The same for a suggested one that he has switched on.
+        let one = Suggestion(shot: 0 ..< 150, crop: KeyCrop(cx: 0.7, cy: 0.5, s: 1), confidence: 0.9, doubts: [], movement: found)
+        let on = list.withSuggestions(AutoframeResult(suggestions: [one]), since: list).withMovement(at: 0, with: formula)
+        #expect(on[0].framing.path == found)
+        #expect(on.withSuggestions(AutoframeResult(withoutSubject: [0 ..< 150]), since: on, asked: 0 ..< 150)[0].framing == on[0].framing)
+        var other = one
+        other.movement = nil
+        #expect(on.withSuggestions(AutoframeResult(suggestions: [other]), since: on, asked: 0 ..< 150)[0].framing(in: .movement)?.path == found)
     }
 
     // MARK: What is found afterwards

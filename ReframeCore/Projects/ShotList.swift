@@ -283,11 +283,11 @@ extension ShotList {
 
 extension ShotList {
     /// Switches the Shot to Movement. The one it has kept comes back. Without one it begins at the present Crop, and both ends
-    /// are a little apart.
+    /// are a little apart. A suggested one is the user's own from now on, so no other suggestion takes it away.
     public func withMovement(at index: Int, with formula: CropFormula) -> ShotList {
         changed(index) { shot in
             if shot.framing(in: .movement) == nil { shot.set(shot.framing.movement(in: shot.count, with: formula), in: .movement, unknown: nil) }
-            shot.mode = .movement
+            (shot.mode, shot.isMovementSuggested) = (.movement, false)
         }
     }
 
