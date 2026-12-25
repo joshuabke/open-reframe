@@ -464,6 +464,27 @@ func openGroups(_ source: Source) async throws -> Int {
         }
     }
 
+    /// While the Source is opened there is no picture yet that could show that it is the decoder.
+    @Test func aDecoderTakenAwayWhileOpeningSaysNothingAboutTheVideo() async throws {
+        let session = NSError(domain: NSOSStatusErrorDomain, code: Int(kVTInvalidSessionErr))
+        let errors = [
+            NSError(domain: AVFoundationErrorDomain, code: -11847), NSError(domain: AVFoundationErrorDomain, code: AVError.decoderTemporarilyUnavailable.rawValue),
+            NSError(domain: AVFoundationErrorDomain, code: AVError.decodeFailed.rawValue, userInfo: [NSUnderlyingErrorKey: session]),
+        ]
+        try await TestVideo.constant((25, 1), timescale: 600, count: 10).use { url in
+            for error in errors {
+                await FrameSource.$onStart.withValue({ throw error }) {
+                    await #expect("\(error)") { try await Source(url: url) } throws: { $0.isInterruption && !$0.isUnreadableFile }
+                }
+            }
+            // For no known reason. That is no verdict either.
+            await FrameSource.$onStart.withValue({ throw NSError(domain: AVFoundationErrorDomain, code: AVError.unknown.rawValue) }) {
+                await #expect { try await Source(url: url) } throws: { !$0.isUnreadableFile }
+            }
+            _ = try await Source(url: url)
+        }
+    }
+
     @Test func noGoodPictureAtAll() async throws {
         try await TestVideo.constant((25, 1), timescale: 600, count: 100).use { url in
             try await damage(url, 0 ..< 100)

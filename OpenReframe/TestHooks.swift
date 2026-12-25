@@ -1,0 +1,72 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+#if DEBUG
+import AVFoundation
+import ReframeCore
+import SwiftUI
+import Synchronization
+
+/// What the UI tests replace, because it belongs to the system or to the outside world. Not in the app that ships.
+enum TestHooks {
+    private static func value(_ name: String) -> String? { ProcessInfo.processInfo.environment["REFRAME_" + name] }
+
+    /// Every test has a Library of its own.
+    static var library: URL? { value("LIBRARY").map { URL(filePath: $0, directoryHint: .isDirectory) } }
+
+    /// Instead of the picker of Files.
+    static var file: URL? { value("FILE").map { URL(filePath: $0, directoryHint: .notDirectory) } }
+
+    /// The smallest iPhone, on a larger one.
+    static var size: CGSize? { value("SMALL") == nil ? nil : CGSize(width: 375, height: 647) }
+
+    /// Dark or light, whatever the simulator is set to.
+    static var look: ColorScheme? { value("LOOK").map { $0 == "light" ? .light : .dark } }
+
+    /// A video in iCloud that does not arrive.
+    @MainActor static func stall(_ show: (Double) -> Void) async throws {
+        switch value("STALL") {
+        case "iCloud":
+            show(0.35)
+            try await Task.sleep(for: .seconds(600))
+        case "offline": throw URLError(.notConnectedToInternet)
+        case "full": throw LibraryError.diskFull(needed: 3_400_000_000)
+        // As it comes from Photos.
+        case "fullLoading": throw NSError(domain: "NSItemProviderErrorDomain", code: -1000, userInfo: [NSUnderlyingErrorKey: CocoaError(.fileWriteOutOfSpace)])
+        default: break
+        }
+    }
+
+    /// iOS takes the decoder away while a video is checked: as often as the app tries by itself, and once more.
+    @MainActor static func takeDecoderAway() throws {
+        guard value("STALL") == "decoder", taken < 4 else { return }
+        taken += 1
+        throw SourceError.readFailed(frame: 0, underlying: NSError(domain: AVFoundationErrorDomain, code: -11847))
+    }
+
+    @MainActor private static var taken = 0
+
+    /// The import ends some seconds later, and the app keeps running that long in the background too.
+    @MainActor static func stayInBackground() async {
+        guard value("STALL") == "imported" else { return }
+        let time = UIApplication.shared.beginBackgroundTask()
+        try? await Task.sleep(for: .seconds(6))
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            UIApplication.shared.endBackgroundTask(time)
+        }
+    }
+
+    /// Time for a second tap.
+    static func openSlowly() async {
+        if value("STALL") == "opening" { try? await Task.sleep(for: .seconds(2)) }
+    }
+
+    /// The search stands still after so many frames until it is cancelled. That happens once in each start of the app.
+    static func holdSearch(after frames: Int) {
+        guard let hold = value("HOLD").flatMap(Int.init), frames >= hold, wasHeld.withLock({ held in defer { held = true }; return !held }) else { return }
+        while !Task.isCancelled { usleep(20000) }
+    }
+
+    private static let wasHeld = Mutex(false)
+}
+#endif

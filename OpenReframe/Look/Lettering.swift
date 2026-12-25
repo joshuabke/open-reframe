@@ -1,0 +1,78 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import CoreText
+import SwiftUI
+
+/// One kind of text in the mockups. The sizes are those of the default text size and grow with the user's setting.
+struct Lettering {
+    var size: CGFloat
+    /// 400 to 700.
+    var weight: CGFloat = 400
+    /// 75 to 100, narrow to normal.
+    var width: CGFloat = 100
+    /// Distance of two lines, as a multiple of the size.
+    var lineHeight: CGFloat = 1.4
+    /// As a multiple of the size.
+    var tracking: CGFloat = 0
+    /// Which of the system's texts it grows with. The large ones grow less.
+    var growsLike = UIFont.TextStyle.body
+
+    static var title: Lettering { Lettering(size: 31, weight: 600, width: 90, lineHeight: 1.12, tracking: -0.015, growsLike: .title1) }
+    static var heading: Lettering { Lettering(size: 16, weight: 600) }
+    static var body: Lettering { Lettering(size: 16) }
+    static var small: Lettering { Lettering(size: 14, growsLike: .footnote) }
+    static var brand: Lettering { Lettering(size: 17, weight: 600) }
+    static var button: Lettering { Lettering(size: 17, weight: 600) }
+    static var quietButton: Lettering { Lettering(size: 16, weight: 500) }
+    static var choice: Lettering { Lettering(size: 14, weight: 500, growsLike: .footnote) }
+    static var chosen: Lettering { Lettering(size: 14, weight: 600, growsLike: .footnote) }
+    static var percent: Lettering { Lettering(size: 60, weight: 600, width: 85, lineHeight: 1, tracking: -0.03, growsLike: .largeTitle) }
+    static var value: Lettering { Lettering(size: 15, growsLike: .subheadline) }
+    static var fieldName: Lettering { Lettering(size: 13, lineHeight: 1.2, growsLike: .footnote) }
+    static var fieldValue: Lettering { Lettering(size: 18, weight: 600) }
+    static var overPicture: Lettering { Lettering(size: 14, weight: 600, growsLike: .footnote) }
+    static var header: Lettering { Lettering(size: 17, weight: 600) }
+    static var headerDetail: Lettering { Lettering(size: 14, width: 85, growsLike: .footnote) }
+    static var shotNumber: Lettering { Lettering(size: 12, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }
+    static var shotLength: Lettering { Lettering(size: 12, width: 80, lineHeight: 1, growsLike: .caption1) }
+
+    fileprivate func scaled(for size: DynamicTypeSize) -> CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+        return UIFontMetrics(forTextStyle: growsLike).scaledValue(for: self.size, compatibleWith: traits)
+    }
+
+    /// Instrument Sans is one file with two axes. All digits are equally wide, so numbers that change do not jump.
+    fileprivate func font(size: CGFloat, isBold: Bool) -> Font {
+        let axes: [Int: CGFloat] = [0x7767_6874: min(weight + (isBold ? 100 : 0), 700), 0x7764_7468: width]
+        let digits: [[String: Any]] = [[kCTFontOpenTypeFeatureTag as String: "tnum", kCTFontOpenTypeFeatureValue as String: 1]]
+        return Font(UIFont(descriptor: UIFontDescriptor(fontAttributes: [
+            .name: "InstrumentSans-Regular",
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): axes,
+            UIFontDescriptor.AttributeName(rawValue: kCTFontFeatureSettingsAttribute as String): digits,
+        ]), size: size))
+    }
+
+    /// Height of a line in the font itself, as a multiple of the size.
+    fileprivate static let ownLineHeight: CGFloat = 1.22
+}
+
+extension View {
+    func lettering(_ lettering: Lettering) -> some View { modifier(LetteringModifier(lettering: lettering)) }
+}
+
+private struct LetteringModifier: ViewModifier {
+    let lettering: Lettering
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.legibilityWeight) private var legibility
+
+    func body(content: Content) -> some View {
+        let size = lettering.scaled(for: typeSize)
+        // As in CSS, half of it goes above and half below each line.
+        let extra = (lettering.lineHeight - Lettering.ownLineHeight) * size
+        content
+            .font(lettering.font(size: size, isBold: legibility == .bold))
+            .tracking(lettering.tracking * size)
+            .lineSpacing(max(0, extra))
+            .padding(.vertical, extra / 2)
+    }
+}

@@ -1,0 +1,3 @@
+APP_IDENTIFIER = de.joshuaboeke.OpenReframe
+// The signing team belongs to whoever builds: DEVELOPMENT_TEAM = … in Local.xcconfig, which is not checked in.
+#include? "Local.xcconfig"
