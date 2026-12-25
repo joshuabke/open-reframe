@@ -57,6 +57,16 @@ struct TimelineTests {
         #expect(timeline.pictures[12] == PictureSpan(start: 12 * 24, duration: 24))
     }
 
+    /// A part may begin in the middle of a group, and its first picture still needs all from the keyframe on.
+    @Test func howFarThePicturesAreFromTheirKeyframe() throws {
+        let index = FrameIndex(timescale: 600, pictures: pictures((0 ... 100).map { $0 * 24 }), segments: [
+            segment(90 * 24, 95 * 24, at: 0), segment(40 * 24, 60 * 24, at: 5 * 24), segment(48 * 24, 50 * 24, at: 25 * 24),
+        ], keyframes: [0, 48 * 24])
+        let timeline = try Timeline(index: index)
+        let expected = Array(42 ..< 47) + Array(40 ..< 48) + Array(0 ..< 12) + [0, 1]
+        #expect(timeline.pictures.indices.map { timeline.picturesFromKeyframe(to: $0) } == expected)
+    }
+
     @Test func aLaterSegmentShowsOnlyTheRestOfItsFirstPicture() throws {
         // Picture 40 is shown for its last 8 ticks: frames 10 and 11 are pictures 40 and 41.
         let timeline = try timeline([segment(0, 240, at: 0), segment(40 * 24 + 16, 60 * 24, at: 240)])
