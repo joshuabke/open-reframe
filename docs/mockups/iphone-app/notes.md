@@ -18,8 +18,9 @@ State of 2026-12-25, fourth round, copied from the design canvas. Open the HTML 
 
 Not drawn: a search that has stopped. The tile then says "Weiter", and a message with "Weitersuchen" is over the picture and at the top of the overview.
 
-Until #6 is built, its parts are left out: no "Bewegung" in the row of Modes. The same goes for #32 and the button at the picture that lays another app over it, and for "Mehr" in the header of the overview, which has nothing to open yet.
+Until #6 is built, its parts are left out: no "Bewegung" in the row of Modes. The same goes for "Mehr" in the header of the overview, which has nothing to open yet.
 
+In `vergleich-*` the places of the texts and buttons are a first guess. The app has them as measured in current pictures of the four apps, see "Interfaces of other apps" in [architecture.md](../../architecture.md). YouTube has no thumb down any more, Instagram a floating row of tabs.
 While Autoframe is at work, the overview shows a panel with the number of the Shot and "Abbrechen" above the cards, and the editor shows the same as a message on the picture. There is no mockup of it.
 
 The zoom slider is not part of the app. The variable `--zoom-display` still shows it for comparison.

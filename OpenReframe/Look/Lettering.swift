@@ -25,6 +25,8 @@ struct Lettering {
     static var button: Lettering { Lettering(size: 17, weight: 600) }
     static var quietButton: Lettering { Lettering(size: 16, weight: 500) }
     static var choice: Lettering { Lettering(size: 14, weight: 500, growsLike: .footnote) }
+    static var choiceRow: Lettering { Lettering(size: 16, weight: 500) }
+    static var choiceNote: Lettering { Lettering(size: 13.5, lineHeight: 1.3, growsLike: .footnote) }
     static var chosen: Lettering { Lettering(size: 14, weight: 600, growsLike: .footnote) }
     static var percent: Lettering { Lettering(size: 60, weight: 600, width: 85, lineHeight: 1, tracking: -0.03, growsLike: .largeTitle) }
     static var value: Lettering { Lettering(size: 15, growsLike: .subheadline) }
@@ -60,15 +62,20 @@ struct Lettering {
     /// For a few words in a text of another kind.
     func font(for size: DynamicTypeSize) -> Font { font(size: scaled(for: size), isBold: false) }
 
+    /// For what is drawn into a picture and does not grow with the text.
+    var fixedFont: UIFont { uiFont(size: size, isBold: false) }
+
+    fileprivate func font(size: CGFloat, isBold: Bool) -> Font { Font(uiFont(size: size, isBold: isBold)) }
+
     /// Instrument Sans is one file with two axes. All digits are equally wide, so numbers that change do not jump.
-    fileprivate func font(size: CGFloat, isBold: Bool) -> Font {
+    private func uiFont(size: CGFloat, isBold: Bool) -> UIFont {
         let axes: [Int: CGFloat] = [0x7767_6874: min(weight + (isBold ? 100 : 0), 700), 0x7764_7468: width]
         let digits: [[String: Any]] = [[kCTFontOpenTypeFeatureTag as String: "tnum", kCTFontOpenTypeFeatureValue as String: 1]]
-        return Font(UIFont(descriptor: UIFontDescriptor(fontAttributes: [
+        return UIFont(descriptor: UIFontDescriptor(fontAttributes: [
             .name: "InstrumentSans-Regular",
             UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): axes,
             UIFontDescriptor.AttributeName(rawValue: kCTFontFeatureSettingsAttribute as String): digits,
-        ]), size: size))
+        ]), size: size)
     }
 
     /// Height of a line in the font itself, as a multiple of the size.
