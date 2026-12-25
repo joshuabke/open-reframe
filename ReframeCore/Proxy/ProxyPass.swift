@@ -35,6 +35,9 @@ public struct ProxyPass: Sendable {
     /// Frames of a piece. The last one may have fewer.
     public static let pieceLength = ProxyFolder.pieceLength
 
+    /// So many frames are decoded and drawn at the same time. A decoded frame of 5760 x 4320 in 10 bit takes 75 MB.
+    @_spi(Measuring) public static let framesInFlight = 3
+
     private let source: Source
     private let folder: URL
     private let plan: ProxyPlan
@@ -59,12 +62,23 @@ public struct ProxyPass: Sendable {
     public func run(
         brake: PassBrake? = nil, progress: @Sendable (Int) -> Void = { _ in }, found: @Sendable (FoundShots) -> Void = { _ in }
     ) async throws -> Result {
-        let folder = ProxyFolder(url: folder)
-        return try await folder.alone { try await run(in: folder, brake, progress, found) }
+        try await run(brake, framesInFlight: Self.framesInFlight, times: nil, progress, found)
+    }
+
+    /// For measuring. With one frame in flight every step waits for the one before.
+    @_spi(Measuring) public func run(framesInFlight: Int, times: PassTimes) async throws -> Result {
+        try await run(nil, framesInFlight: framesInFlight, times: times, { _ in }, { _ in })
     }
 
     private func run(
-        in folder: ProxyFolder, _ brake: PassBrake?, _ progress: @Sendable (Int) -> Void, _ found: @Sendable (FoundShots) -> Void
+        _ brake: PassBrake?, framesInFlight: Int, times: PassTimes?, _ progress: @Sendable (Int) -> Void, _ found: @Sendable (FoundShots) -> Void
+    ) async throws -> Result {
+        let folder = ProxyFolder(url: folder)
+        return try await folder.alone { try await run(in: folder, brake, framesInFlight, times, progress, found) }
+    }
+
+    private func run(
+        in folder: ProxyFolder, _ brake: PassBrake?, _ framesInFlight: Int, _ times: PassTimes?, _ progress: @Sendable (Int) -> Void, _ found: @Sendable (FoundShots) -> Void
     ) async throws -> Result {
         let finished = folder.finished(plan)
         var piece = finished.count
@@ -74,17 +88,31 @@ public struct ProxyPass: Sendable {
         var frames = source.frames(state.next ..< plan.end).makeAsyncIterator()
         while state.next < plan.end {
             do {
-                let writer = try PieceWriter(url: folder.draft(piece), facts: source.facts, rate: plan.rate, first: state.next)
+                var clock = ContinuousClock.now
+                let writer = try PieceWriter(url: folder.draft(piece), facts: source.facts, rate: plan.rate, first: state.next, times: times)
+                times?.add(.changing, since: &clock)
                 do {
-                    for _ in state.next ..< min(state.next + ProxyFolder.pieceLength, plan.end) {
-                        try await brake?.waitWhileOn()
-                        guard let frame = try await frames.next() else { throw SourceError.readFailed(frame: state.next, underlying: nil) }
+                    let end = min(state.next + ProxyFolder.pieceLength, plan.end)
+                    var started = state.next
+                    while state.next < end {
+                        while started < min(state.next + framesInFlight, end) {
+                            try await brake?.waitWhileOn()
+                            clock = .now
+                            guard let frame = try await frames.next() else { throw SourceError.readFailed(frame: started, underlying: nil) }
+                            times?.add(.decoding, since: &clock)
+                            precondition(frame.number == started)
+                            try await writer.start(frame)
+                            started += 1
+                        }
+                        let (frame, small) = try await writer.write()
                         precondition(frame.number == state.next)
-                        state.search.add(try await writer.append(frame))
+                        state.search.add(small)
                         if frame.isReplaced { state.replacedFrames += 1 }
                         progress(state.next - plan.first)
                     }
+                    clock = .now
                     try await writer.finish()
+                    times?.add(.changing, since: &clock)
                 } catch {
                     await writer.cancel()
                     throw error

@@ -57,6 +57,8 @@ public struct ClipSpec: Sendable, Hashable {
 
     /// Source of the long run and of the test in the background.
     static let long = ClipSpec(3840, 2160, .hevc, bits: 10, .c420, megabits: 100)
+    /// Source of the search for Cuts: as large as open gate recordings get.
+    public static let search = ClipSpec(5760, 4320, .hevc, bits: 10, .c420, megabits: 200)
     static let proxy = ClipSpec(1920, 1080, .h264, bits: 8, .c420, megabits: 10)
 
     var codecType: CMVideoCodecType {

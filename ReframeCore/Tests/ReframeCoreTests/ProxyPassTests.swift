@@ -5,7 +5,7 @@ import Foundation
 import Synchronization
 import Testing
 import VideoToolbox
-@testable import ReframeCore
+@_spi(Measuring) @testable import ReframeCore
 
 extension ProxyPass.Result {
     /// The numbers in the pictures of all pieces, read the way the app will read them.
@@ -37,6 +37,14 @@ extension ProxyPass {
         let start = Mutex<Int?>(nil)
         let result = try await run { done in start.withLock { $0 = $0 ?? done - 1 } }
         return (result, start.withLock { $0 })
+    }
+}
+
+extension PieceWriter {
+    /// One frame alone.
+    func append(_ frame: Frame) async throws -> SmallPicture {
+        try start(frame)
+        return try await write().small
     }
 }
 
@@ -94,6 +102,25 @@ extension FrameSourceTests {
                 let pass = try await ProxyPass(Source(url: url), folder: folder)
                 for frame in [40, 299, 301, 600] { try await breakOff(pass, folder, after: frame) }
                 #expect(try await pass.run().numbers(FrameRate(25)) == Array(0 ..< 610))
+            }
+        }
+
+        /// The next frames are decoded while the GPU draws, but only so many that the memory does not fill with pictures.
+        @Test func framesOverlapUpToALimit() async throws {
+            try await video([40, 60], .fast).use { url in
+                let (source, folder) = (try await Source(url: url), url.deletingLastPathComponent())
+                let count = Mutex((fetched: 0, done: 0, most: 0))
+                let result = try await FrameSource.$onFetch.withValue({
+                    count.withLock { ($0.fetched, $0.most) = ($0.fetched + 1, max($0.most, $0.fetched + 1 - $0.done)) }
+                }) {
+                    try await ProxyPass(source, folder: folder.appendingPathComponent("proxy")).run { done in count.withLock { $0.done = done } }
+                }
+                #expect(count.withLock { $0.most } == ProxyPass.framesInFlight && ProxyPass.framesInFlight > 1)
+                #expect(result.cuts == [40])
+
+                let alone = try await ProxyPass(source, folder: folder.appendingPathComponent("alone")).run(framesInFlight: 1, times: PassTimes())
+                #expect(alone.cuts == result.cuts)
+                #expect(try alone.states() == result.states())
             }
         }
 

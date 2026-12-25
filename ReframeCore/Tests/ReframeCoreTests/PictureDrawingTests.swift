@@ -140,6 +140,25 @@ func facts(
         #expect(result.values(0).codes == first)
     }
 
+    /// They share the room for the first step, and none may get the rows of another.
+    @Test func picturesStartedTogetherStayApart() throws {
+        let format = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        let pictures = (0 ..< 6).map { number in
+            let picture = makePicture(1920, 1080, format)
+            picture.paint(0) { x, y in (Double(20 + (x * (number + 1) + y * 3) / 7 % 200), 0) }
+            picture.paint(1) { x, y in (Double(60 + (x + y * number) % 130), Double(40 + 30 * number)) }
+            return picture
+        }
+        let drawing = try PictureDrawing(facts(1920, 1080), to: format)
+        let alone = pictures.map { _ in makePicture(640, 360, format) }, together = pictures.map { _ in makePicture(640, 360, format) }
+        for (picture, result) in zip(pictures, alone) { try drawing.draw(picture, everything, into: result) }
+        let pending = try zip(pictures, together).map { try drawing.start($0, everything, into: $1) }
+        for each in pending.reversed() { try each.wait() }
+        for (one, other) in zip(alone, together) {
+            for channel in 0 ..< 3 { #expect(one.values(channel).codes == other.values(channel).codes) }
+        }
+    }
+
     /// Stripes finer than the result can show become grey. Without the wider filter they come back as coarse ones.
     @Test func fineDetailDoesNotFlicker() throws {
         let picture = makePicture(640, 360, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange), result = makePicture(150, 90, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)

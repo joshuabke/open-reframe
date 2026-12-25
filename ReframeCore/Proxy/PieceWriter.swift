@@ -41,7 +41,8 @@ extension SourceFacts {
 }
 
 /// Writes one piece of the Proxy: draws every picture smaller and in 8 bit, and encodes it. It works on a queue
-/// of its own, because most of its calls block.
+/// of its own, because most of its calls block. Every frame is started first and written later, in the same order, so
+/// that others can be decoded while the GPU draws.
 actor PieceWriter {
     private let queue = DispatchSerialQueue(label: "proxy.writer", qos: .userInitiated, autoreleaseFrequency: .workItem)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
@@ -52,12 +53,15 @@ actor PieceWriter {
     private let drawing: PictureDrawing
     private let rate: FrameRate
     private let first: Int
+    private let times: PassTimes?
+    /// Started and not written yet, the oldest first.
+    private var pending: [(frame: Frame, buffer: CVPixelBuffer, drawing: PictureDrawing.Pending)] = []
     /// The frame after the last one written.
     private var end: Int
 
     /// - Parameter first: number of the frame the piece begins with.
-    init(url: URL, facts: SourceFacts, rate: FrameRate, first: Int) throws {
-        (self.rate, self.first, end) = (rate, first, first)
+    init(url: URL, facts: SourceFacts, rate: FrameRate, first: Int, times: PassTimes? = nil) throws {
+        (self.rate, self.first, self.times, end) = (rate, first, times, first)
         let shape = ProxyShape(facts)
         // The film is turned for display, not its pictures.
         var stored = facts
@@ -94,20 +98,31 @@ actor PieceWriter {
         writer.startSession(atSourceTime: .zero)
     }
 
-    /// Adds the next frame and gives back the small picture of it for the search for Cuts.
-    func append(_ frame: Frame) async throws -> SmallPicture {
+    /// Lets the GPU draw the next frame and does not wait for it.
+    func start(_ frame: Frame) throws {
+        var buffer: CVPixelBuffer?
+        if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) }
+        guard let buffer else { throw failure }
+        pending.append((frame, buffer, try drawing.start(frame.pixelBuffer, Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), into: buffer)))
+    }
+
+    /// Hands the oldest started frame to the encoder and gives it back with its small picture for the search for Cuts.
+    func write() async throws -> (frame: Frame, small: SmallPicture) {
+        let (frame, buffer, drawing) = pending.removeFirst()
+        var start = ContinuousClock.now
+        try drawing.wait()
+        times?.add(.drawing, since: &start)
+        times?.add(.gpu, drawing.seconds)
+        let small = try SmallPicture(buffer)
+        times?.add(.shrinking, since: &start)
         while !input.isReadyForMoreMediaData {
             guard writer.status == .writing else { throw failure }
             try await Task.sleep(for: .milliseconds(1))
         }
-        var buffer: CVPixelBuffer?
-        if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) }
-        guard let buffer else { throw failure }
-        try drawing.draw(frame.pixelBuffer, Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), into: buffer)
-        let small = try SmallPicture(buffer)
         guard adaptor.append(buffer, withPresentationTime: time(frame.number)) else { throw failure }
+        times?.add(.encoding, since: &start)
         end = frame.number + 1
-        return small
+        return (frame, small)
     }
 
     func finish() async throws {

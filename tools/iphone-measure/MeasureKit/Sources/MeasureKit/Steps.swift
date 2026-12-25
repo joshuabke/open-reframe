@@ -11,6 +11,8 @@ public struct MeasureOptions: Sendable {
     /// 40 minutes at 25 pictures per second.
     public var longFrames = 60_000
     public var includesLongRun = true
+    /// Pictures the pass of the app goes over: two pieces of the Proxy.
+    public var searchFrames = 600
     /// Where the test videos are written.
     public var workDirectory: URL
     /// Videos from elsewhere, decoded as well.
@@ -59,6 +61,23 @@ public func foregroundSteps(_ options: MeasureOptions, specs: [ClipSpec] = ClipS
     return steps
 }
 
+/// Only the pass of the app itself, about two minutes.
+public func searchSteps(_ options: MeasureOptions, spec: ClipSpec = .search) -> [MeasureStep] {
+    let folder = options.workDirectory.appending(path: "search")
+    return [MeasureStep(id: "search-\(spec.id)", title: "Suche nach Schnitten in \(spec.title)") { context in
+        let url = options.workDirectory.appending(path: "search-\(spec.id).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await makeClip(spec, frames: options.searchFrames, at: url) {
+            context.progress("Testvideo, Bild \($0) von \(options.searchFrames)")
+        }
+        try await measureSearch(url, frames: options.searchFrames, in: folder, context)
+    }] + ownVideos(in: options.copiedVideos).map { index, url in
+        MeasureStep(id: "search-copied-\(index + 1)", title: "Suche nach Schnitten: eigenes Video \(index + 1)") {
+            try await measureSearch(url, frames: options.searchFrames, in: folder, $0)
+        }
+    }
+}
+
 private func requireVideo(_ url: URL) throws {
     guard FileManager.default.fileExists(atPath: url.path) else {
         throw MeasureError("Kein Testvideo, weil das Kodieren nicht ging")
@@ -70,6 +89,13 @@ func copiedVideos(in directory: URL?) -> [URL] {
     let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
     return files.filter { ["mov", "mp4", "m4v"].contains($0.pathExtension.lowercased()) }
         .sorted { $0.lastPathComponent < $1.lastPathComponent }
+}
+
+/// The copied videos that are not from the Mac, with their number among all of them.
+private func ownVideos(in directory: URL?) -> [(Int, URL)] {
+    copiedVideos(in: directory).enumerated().filter { _, url in
+        !ClipSpec.all.contains { url.deletingPathExtension().lastPathComponent == $0.id }
+    }.map { ($0.offset, $0.element) }
 }
 
 /// Writes the test videos an iPhone may not be able to make itself.

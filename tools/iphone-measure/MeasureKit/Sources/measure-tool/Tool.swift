@@ -15,10 +15,12 @@ struct Tool {
         }
         let frames = value("--frames").flatMap(Int.init), longFrames = value("--long-frames").flatMap(Int.init)
         let copied = value("--copied")
+        let spec = value("--spec")
         guard arguments.count == 2, frames ?? 1 > 0, longFrames ?? 1 > 0 else {
             print("""
             measure-tool videos <folder> [--frames n]
             measure-tool run <folder> [--frames n] [--long-frames n] [--copied <folder>]
+            measure-tool search <folder> [--frames n] [--copied <folder>] [--spec \(ClipSpec.search.id)]
             """)
             exit(64)
         }
@@ -28,15 +30,22 @@ struct Tool {
             switch arguments[0] {
             case "videos":
                 try await makeVideosForIPhone(in: folder, frames: frames ?? 300) { print($0) }
-            case "run":
+            case "run", "search":
                 var options = MeasureOptions(
                     workDirectory: folder.appending(path: "work"), copiedVideos: copied.map { URL(filePath: $0) })
-                if let frames { options.frames = frames }
+                if let frames { (options.frames, options.searchFrames) = (frames, frames) }
                 if let longFrames { options.longFrames = longFrames }
                 let store = ReportStore(directory: folder)
                 store.startOver()
                 let device = MeasureStep(id: "device", title: "Gerät") { $0.replaceLines(deviceLines()) }
-                await runSteps([device] + foregroundSteps(options), store: store, phase: AppPhase()) { _ in }
+                let search = ClipSpec.search
+                let kinds = [
+                    search, ClipSpec(search.width, search.height, .hevc, bits: 10, .c422, megabits: 200),
+                    ClipSpec(search.width, search.height, .proRes422HQ, bits: 10, .c422, megabits: 2100),
+                ]
+                let steps = arguments[0] == "run" ? foregroundSteps(options)
+                    : searchSteps(options, spec: kinds.first { $0.id == spec } ?? search)
+                await runSteps([device] + steps, store: store, phase: AppPhase()) { _ in }
                 print(store.report?.text ?? "")
             default:
                 print("Unbekannt: \(arguments[0])")

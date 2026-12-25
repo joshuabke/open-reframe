@@ -17,7 +17,7 @@ enum DrawingError: Error {
 /// their meaning and their tags. Only HDR that has to fit into 8 bit becomes Rec.709, after scaling, and a picture for
 /// the screen becomes RGB, with the same primaries and curve.
 ///
-/// It blocks until the picture is there. Every user makes its own.
+/// Every user makes its own. `draw` blocks until the picture is there, `start` does not.
 final class PictureDrawing {
     /// Tags of what is drawn.
     let tags: ColorTags
@@ -91,22 +91,41 @@ final class PictureDrawing {
         }
     }
 
+    /// A picture the GPU is at work on. Everything it needs stays alive until then, also if nobody waits.
+    struct Pending {
+        fileprivate let command: any MTLCommandBuffer
+
+        /// Blocks until the picture is there.
+        func wait() throws {
+            command.waitUntilCompleted()
+            guard command.status == .completed else { throw command.error ?? DrawingError.noMetal }
+        }
+
+        /// How long the GPU worked on it, once it is there.
+        var seconds: Double { command.gpuEndTime - command.gpuStartTime }
+    }
+
     /// - Parameter picture: as the decoder hands it out.
     /// - Parameter crop: in the displayed picture. It fills `result`.
-    func draw(_ picture: CVPixelBuffer, _ crop: Crop, into result: CVPixelBuffer) throws {
+    func draw(_ picture: CVPixelBuffer, _ crop: Crop, into result: CVPixelBuffer) throws { try start(picture, crop, into: result).wait() }
+
+    /// The same without waiting. The next picture can be started at once: the GPU draws them one after the other.
+    func start(_ picture: CVPixelBuffer, _ crop: Crop, into result: CVPixelBuffer) throws -> Pending {
         guard let target else { throw DrawingError.pixelFormat(CVPixelBufferGetPixelFormatType(result)) }
         let planes = try textures(of: result, target)
-        try draw(picture, crop, into: planes.map(\.texture), width: CVPixelBufferGetWidth(result), height: CVPixelBufferGetHeight(result))
-        withExtendedLifetime(planes) {}
         mark(result, like: picture)
+        return try start(picture, crop, into: planes.map(\.texture), planes.map(\.holder), width: CVPixelBufferGetWidth(result), height: CVPixelBufferGetHeight(result))
     }
 
     /// Fills a texture for the screen with the values of `tags` as RGB.
     func draw(_ picture: CVPixelBuffer, _ crop: Crop, onto screen: any MTLTexture) throws {
-        try draw(picture, crop, into: [screen], width: screen.width, height: screen.height)
+        try start(picture, crop, into: [screen], [], width: screen.width, height: screen.height).wait()
     }
 
-    private func draw(_ picture: CVPixelBuffer, _ crop: Crop, into to: [any MTLTexture], width: Int, height: Int) throws {
+    /// - Parameter holders: of the textures in `to`, if they belong to a pixel buffer.
+    private func start(
+        _ picture: CVPixelBuffer, _ crop: Crop, into to: [any MTLTexture], _ holders: [CVMetalTexture], width: Int, height: Int
+    ) throws -> Pending {
         guard let stored = PlaneFormat(CVPixelBufferGetPixelFormatType(picture)) else {
             throw DrawingError.pixelFormat(CVPixelBufferGetPixelFormatType(picture))
         }
@@ -137,10 +156,10 @@ final class PictureDrawing {
                 run(encoder, finish, width: to[plane].width, height: to[plane].height)
             }
         }
+        nonisolated(unsafe) let used = from.map(\.holder) + holders
+        command.addCompletedHandler { _ in withExtendedLifetime(used) {} }
         command.commit()
-        command.waitUntilCompleted()
-        withExtendedLifetime(from) {}
-        guard command.status == .completed else { throw command.error ?? DrawingError.noMetal }
+        return Pending(command: command)
     }
 
     // MARK: Where the samples lie
