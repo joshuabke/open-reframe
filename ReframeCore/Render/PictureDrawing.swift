@@ -21,6 +21,7 @@ enum DrawingError: Error {
 final class PictureDrawing {
     /// Tags of what is drawn.
     let tags: ColorTags
+    var device: any MTLDevice { kernels.device }
 
     private let facts: SourceFacts
     /// Nil for the screen.

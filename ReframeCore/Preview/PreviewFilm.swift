@@ -3,6 +3,8 @@
 import AVFoundation
 import os
 
+let previewLogger = Logger(subsystem: "ReframeCore", category: "Preview")
+
 /// When a frame of the Range is played. The first one is at zero.
 struct PreviewClock: Equatable, Sendable {
     let range: Range<Int>
@@ -52,13 +54,11 @@ public struct PreviewFilm: @unchecked Sendable {
         // The rules of the export. Sound that cannot be read must not keep anybody from the pictures.
         let times = CMTimeRange(start: source.timeline.time(of: range.lowerBound), end: source.timeline.time(of: range.upperBound))
         do { try await SoundPlan(source.asset, times)?.insert(into: composition) } catch is CancellationError { throw CancellationError() } catch {
-            Self.logger.error("no sound: \(error.logText, privacy: .public)")
+            previewLogger.error("no sound: \(error.logText, privacy: .public)")
         }
         guard let copy = composition.copy() as? AVComposition else { throw CocoaError(.featureUnsupported) }
         asset = copy
     }
-
-    private static let logger = Logger(subsystem: "ReframeCore", category: "Preview")
 
     /// One picture as it is displayed, without a Crop.
     /// - Parameter longSide: in pixels.

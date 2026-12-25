@@ -52,9 +52,8 @@ public struct Fingers: Sendable {
     public init() {}
 
     /// A third finger does not count.
-    /// - Returns: whether the gesture does something from now on.
-    @discardableResult public mutating func down(_ id: Int, at point: Point, time: Double) -> Bool {
-        guard places.count < 2 else { return isActive }
+    public mutating func down(_ id: Int, at point: Point, time: Double) {
+        guard places.count < 2 else { return }
         places.append((id, point))
         if places.count == 2 {
             (kind, isActive, before) = (.pinch, true, way)
@@ -63,7 +62,6 @@ public struct Fingers: Sendable {
             let isSecond = tap.map { time - $0.time < Self.tapTime && $0.at.distance(to: point) < Self.tapDistance } ?? false
             (kind, start, way, before) = (isSecond ? .thumb : .drag, point, Way(), Way())
         }
-        return isActive
     }
 
     /// Nil as long as the gesture does nothing, or nothing new.
