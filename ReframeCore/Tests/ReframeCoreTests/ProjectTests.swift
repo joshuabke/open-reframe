@@ -173,7 +173,7 @@ struct ProjectTests {
             let path = CropPath(start: KeyCrop(cx: values[0], cy: values[1], s: values[2]), end: KeyCrop(cx: values[3], cy: values[4], s: values[5]))
             project.shots = project.shots.withFraming(Framing(path: path), in: .movement, at: index)
         }
-        // True and 1 are different things too.
+        // Without a field from another version nothing is read a second time, by the way that has to keep the digits.
         project.unknown["new"] = .bool(true)
         let again = try Project(json: project.json())
         #expect(again == project)

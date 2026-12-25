@@ -1,6 +1,6 @@
 name: CI
 
-# Every pull request, and branches before their pull request exists. GitHub's own runners only: this repo is public.
+# Every pull request, and feat/ branches before their pull request exists. GitHub's own runners only: this repo is public.
 on:
   pull_request:
   push:
@@ -16,6 +16,8 @@ concurrency:
 jobs:
   core:
     name: ReframeCore
+    # A feat/ branch of this repo was already run when it was pushed.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'feat/')
     runs-on: macos-26
     timeout-minutes: 30
     defaults:
@@ -42,3 +44,53 @@ jobs:
           fi
       - name: Build for iOS
         run: xcodebuild build -quiet -scheme ReframeCore -destination generic/platform=iOS -derivedDataPath .build/ios
+
+  app:
+    name: App and UI tests
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'feat/')
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # One that the runner brings along, 390 by 844 points as in the mockups.
+      - name: Simulator
+        run: |
+          xcrun simctl list devices available | grep -E '^--|iPhone'
+          id=$(xcrun simctl list devices available | grep 'iPhone 17e' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id"
+      - name: Build
+        run: >
+          xcodebuild build-for-testing -quiet -project OpenReframe.xcodeproj -scheme OpenReframe
+          -destination "id=$SIMULATOR" -derivedDataPath .build/app CODE_SIGNING_ALLOWED=NO
+      # As it ships: optimised and without the switches for the tests.
+      - name: Release build for iOS
+        run: >
+          xcodebuild build -quiet -project OpenReframe.xcodeproj -scheme OpenReframe -configuration Release
+          -destination generic/platform=iOS -derivedDataPath .build/release CODE_SIGNING_ALLOWED=NO
+      # For the test that picks it there.
+      - name: Video in Photos
+        run: xcrun simctl addmedia "$SIMULATOR" "$PWD/ReframeCore/Tests/ReframeCoreTests/TestVideo/long-b-groups.mov"
+      - name: UI tests
+        run: >
+          xcodebuild test-without-building -quiet -project OpenReframe.xcodeproj -scheme OpenReframe
+          -destination "id=$SIMULATOR" -derivedDataPath .build/app -resultBundlePath .build/ui.xcresult
+      # Which test failed and why, and the pictures under their own names.
+      - name: Results
+        if: always()
+        run: |
+          xcrun xcresulttool get test-results summary --path .build/ui.xcresult
+          xcrun xcresulttool export attachments --path .build/ui.xcresult --output-path .build/attachments
+          mkdir .build/screens
+          jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' .build/attachments/manifest.json |
+            while IFS=$'\t' read -r file name; do
+              if [[ "$file" == *.png ]]; then cp ".build/attachments/$file" ".build/screens/${name%%_0_*}.png"; fi
+            done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens
+          path: .build/screens

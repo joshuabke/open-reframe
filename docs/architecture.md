@@ -18,6 +18,8 @@ ReframeCore/           Swift package for iOS and macOS, no SwiftUI
   Suggest/             Autoframe and suggestions for Movement
   Render/              the Metal drawing routine, export
   Projects/            files, autosave, undo
+  Pictures/            the small pictures of the Shots, and what the pass has found so far
+  Import/              picking a part of a long video, what errors mean, what the log may say
   reframe-tool         command line for macOS: cuts, suggestions, export and measurements without the app
   Tests/
 docs/
@@ -94,7 +96,7 @@ One folder per Project with a random id, in Application Support:
 | `project.json` | format version, display name, facts about the Source, Timeline, target ratio, highest speed, Shots, state, the part of the Range that has been searched for Cuts |
 | `source.<ext>` | the app's copy of the picked video |
 | `proxy/0000.mov`, `0000.json` … | the Proxy in pieces of 300 frames, each with the state of the search for Cuts at its end |
-| `thumbs/` | one picture per Shot |
+| `thumbs/` | one picture per Shot, named after its middle frame, and `cover.jpg` for the Library |
 | `export.mp4` | the last finished export |
 
 A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence with its Doubts, "movement possible", whether the Movement is only a suggestion, and changed by hand. The Shots always cover the whole Range without a gap, so the Range is not stored a second time; before the search for Cuts it is one Shot.
@@ -112,9 +114,13 @@ A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, C
 ## Import
 
 - From Photos with the system picker, which needs no permission, asked for the file as it is stored (`current`); from Files with the document picker. iOS still renders slow motion clips before handing them over. A video that is only in iCloud is loaded by the system first, so this step has its own progress and can be cancelled.
+- How far a video from iCloud is, Photos says, but not that it comes from there. For Files it is the other way round: iOS tells only apps with an iCloud folder of their own how far it is, so the bar moves without a number.
+- A video from Photos waits in a temporary folder until it is copied. Every start of the app deletes what an earlier one left there.
 - The video is copied into the Project. A reference would break as soon as the user deletes or moves the original. On the same volume the copy is a clone, which takes no extra space until the original is gone. So the copy is tried first; the free space is checked for what is written afterwards, at least 500 MB.
 - What iOS cannot decode is refused right after picking, with a message that says what helps. So is everything but H.264, HEVC and ProRes, even if iOS decodes it, as AV1 on newer iPhones: only for these three the depth of the pictures is known from the file. An alpha channel is ignored.
-- Up to 5 minutes the work starts by itself. For a longer Source the user picks the Range first and starts it.
+- Only damage or an unknown format counts as undecodable. If iOS takes the decoder away while a video is opened, as in the background, that says nothing about the video: it is tried again when the app is back on screen, and what Photos has loaded is kept for that. Nor does it say anything if the app itself breaks off the opening, because the user goes on to the search or comes back to the app.
+- Up to 5 minutes the work starts by itself, but never in the background. For a longer Source the user picks the Range first and starts it. The first minute is selected to begin with. The Project is in the Library by then, so the app can be closed while a part is picked.
+- Cancelling before the video is in the Library leaves nothing behind. Cancelling the search for Cuts keeps the Project and its finished pieces: opened again, it goes on there.
 
 ## One pass over the Source: Proxy and Cuts
 
@@ -141,6 +147,8 @@ iOS takes decoder and writer away when the app goes to the background, and the p
 - hits whose second check still needs frames that come later, each with the small picture from before it, in case it is a flash.
 
 A piece counts only when its film and its state are both completely written, the state last. The film is written first under a name of its own in every pass, and passes in the same folder run one after the other: one that was cancelled needs a moment to stop. If the disk is full, the finished pieces stay and the pass can go on later.
+
+The pass itself reports only the number of finished frames. The Shots found so far are read from the state of the last finished piece, and their pictures from its film. The last Shot has no picture yet, because its end is not known.
 
 ## Suggestions
 
