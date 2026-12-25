@@ -69,8 +69,8 @@ final class FlowTests: AppCase {
         pieces(5)
         // The eighth goes on in the next piece, so it has a tile without a number and does not count yet.
         wait("the Shots of these pieces") { app.descendants(matching: .any)["progress"].firstMatch.label.contains("7 Shots gefunden") }
-        XCTAssert(app.descendants(matching: .any)["Shot 7"].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["Shot 8"].exists)
+        XCTAssert(app.descendants(matching: .any)["Shot 7"].exists, "no Shot 7")
+        XCTAssertFalse(app.descendants(matching: .any)["Shot 8"].exists, "the open Shot has a number")
         sleep(1)
         picture("suche-dark")
         searching()

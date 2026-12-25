@@ -14,8 +14,21 @@ struct ShotTile: View {
     var showsLength = false
     var isChangedByHand = false
 
+    private var length: Double { project.project.timeline.rate.seconds(of: frames.count) }
+
     var body: some View {
-        let length = project.project.timeline.rate.seconds(of: frames.count)
+        // An element with a name stays in the tree for VoiceOver, even if it is hidden. So the open one gets none.
+        if isOpen {
+            tile.accessibilityHidden(true)
+        } else {
+            tile
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Shot \(number)")
+                .accessibilityValue(value)
+        }
+    }
+
+    private var tile: some View {
         VStack(alignment: .leading, spacing: 5) {
             ShotPicture(project: project, frames: frames, framing: framing)
                 .overlay(alignment: .bottomLeading) {
@@ -36,13 +49,9 @@ struct ShotTile: View {
                 .minimumScaleFactor(0.7)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Shot \(number)")
-        .accessibilityValue(value(length))
-        .accessibilityHidden(isOpen)
     }
 
-    private func value(_ length: Double) -> Text {
+    private var value: Text {
         guard showsLength else { return Text(verbatim: "") }
         let length = Text(Duration.seconds(length), format: .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: 1)))
         return isChangedByHand ? length + Text(", einzeln geändert") : length
