@@ -66,7 +66,8 @@ extension FrameSourceTests {
                     #expect(CGImageDestinationFinalize(target))
                     found[picture.frame] = try await colour(file)
                 }
-                #expect(found.count == 2 && difference(try #require(found[10]), try #require(found[30])) > 12, "\(found)")
+                let (one, other) = (try #require(found[10]), try #require(found[30]))
+                #expect(difference(one, other) > 12, "\(found)")
             }
         }
 

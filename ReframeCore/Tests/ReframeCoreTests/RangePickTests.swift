@@ -67,7 +67,9 @@ struct RangePickTests {
 extension FrameSourceTests {
     /// The shortest there is goes all the way: search, player and film. The last one is a second of a longer Source.
     @Test(.needs(.h264), .needs(.metal), arguments: [(1, 0 ..< 1), (2, 0 ..< 2), (40, 15 ..< 40)]) func theShortestParts(_ length: Int, _ part: Range<Int>) async throws {
-        try await TestVideo.constant((25, 1), timescale: 600, count: length).use { url in
+        var video = TestVideo.constant((25, 1), timescale: 600, count: length)
+        video.isNumbered = false
+        try await video.use { url in
             let folder = url.deletingLastPathComponent()
             let project = try await Library(folder: folder.appending(path: "Projects")).create(from: url, name: "Film.mov", targetRatio: .portrait).project
             var editor = ProjectEditor(project)
