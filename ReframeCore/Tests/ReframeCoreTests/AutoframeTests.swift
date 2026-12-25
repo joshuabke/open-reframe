@@ -154,7 +154,7 @@ extension TestVideo {
         #expect(Autoframe.samples(of: 0 ..< 1200, FrameRate(120)).count == 31)
     }
 
-    /// Eyes and mouth of schnitt-a are around 0.55, those of schnitt-b around 0.5. The Shots reach over the border of two
+    /// Eyes and mouth are around 0.55 in both pictures. A 4:5 Crop holds the whole face. The Shots reach over the border of two
     /// pieces.
     @Test(arguments: [0, 90, 180, 270]) func facesInAnyDirection(_ rotation: Int) async throws {
         let scenes = [Scene(length: 280, still: .init(name: "schnitt-a")), Scene(length: 60, still: .init(name: "schnitt-b"))]
