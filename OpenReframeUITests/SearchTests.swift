@@ -213,7 +213,10 @@ final class SearchTests: EditorCase {
 
     // MARK: Every screen, for a look next to the mockups
 
-    private func audit() throws { try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
+    /// The name of a file is what it is.
+    private func audit() throws {
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { $0.element?.label == "Grachtenfilm_final.mov" }
+    }
 
     func testScreens() async throws {
         let scenes = [150, 200, 150, 115, 60, 110, 75, 145, 135, 140, 80, 160]

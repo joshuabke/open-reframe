@@ -37,7 +37,7 @@ struct SearchProblemMessage: View {
             .buttonStyle(.tap)
         }
         .lettering(.message)
-        .padding(.leading, 12).padding(.trailing, 4)
+        .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 3)
         .foregroundStyle(.overPicture)
         .background(.message, in: .rect(cornerRadius: 10))
         .padding(.horizontal, 14)
