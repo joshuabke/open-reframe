@@ -79,7 +79,7 @@ struct CropChoice {
         Double(track.seen.count { spot in
             let place = place(spot)
             let span = spot.head.box[axis].length <= place.size ? spot.head.box[axis] : spot.head.core[axis]
-            return visible(span, place.centre, place.size) * min(1, place.size / span.length) > 0.95
+            return visible(span, place.centre, place.size) * min(1, place.size / span.length) > 0.9
         }) / Double(track.seen.count)
     }
 
@@ -106,7 +106,7 @@ struct CropChoice {
         var doubts: [(Doubt, Double)] = []
         let grouped = group.reduce(0) { $0 + weights[$1] }
         let stay = group.reduce(0) { $0 + weights[$1] * inside(subjects[$1]) { _ in (centre, size) } } / grouped
-        doubts.append((.subjectLeaves, max(0.25, stay * stay)))
+        doubts.append((.subjectLeaves, max(0.25, stay * stay * stay)))
         let outside = subjects.indices.filter { !group.contains($0) }.map { subjects[$0] } + others.filter { cover($0, centre) < 0.5 }
         let rival = (outside.map(weight).max() ?? 0) / weights[main]
         doubts.append((.onlyOneFits, rival < 0.35 ? 1 : 1 - 0.6 * min(1, rival)))

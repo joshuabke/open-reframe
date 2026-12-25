@@ -72,8 +72,8 @@ struct CropChoiceTests {
 
     @Test func aCutHeadIsNotCertain() {
         // Two places: the face is always inside, but the hair would need a wider Crop.
-        let hair = choice { index in Sighting(frame: 0, faces: [face(index < 5 ? 0.4 : 0.595, width: 0.1)]) }
-        #expect(holds(hair.crop, 0.4, width: 0.1) && holds(hair.crop, 0.595, width: 0.1))
+        let hair = choice { index in Sighting(frame: 0, faces: [face(index < 5 ? 0.42 : 0.62, width: 0.1, gaze: 0.9)]) }
+        #expect(holds(hair.crop, 0.42, width: 0.09) && holds(hair.crop, 0.61, width: 0.09))
         #expect(hair.confidence < Suggestion.unsureBelow && hair.doubts == [.subjectLeaves])
         // Larger than the Crop: hair may be cut, the face may not.
         let close = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: 0.3)]) }
