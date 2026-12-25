@@ -120,6 +120,16 @@ struct SuggestionTests {
         #expect(editor.project == project && !editor.canUndo)
     }
 
+    /// The app says how many there are, also when the user has split or joined some of them while Autoframe was at work.
+    @Test func onlyShotsThatAreStillThereCount() {
+        let none = list.map(\.frames)
+        #expect(list.countWithoutSubject(none) == 3)
+        #expect(list.split(at: 40).countWithoutSubject(none) == 2)
+        #expect(list.joinedWithNext(1).countWithoutSubject(none) == 1)
+        #expect(list.dragged(0, x: 0.1, y: 0, with: formula).countWithoutSubject(none) == 2)
+        #expect(list.withSuggestions([suggestion(0 ..< 30)], since: list).countWithoutSubject(none) == 2)
+    }
+
     @Test func withoutASubjectTheUserComesFirst() {
         let first = list.withSuggestions([suggestion(0 ..< 30, movement: path), suggestion(30 ..< 60, movement: path)], since: list)
         let nobody = AutoframeResult(withoutSubject: [0 ..< 30, 30 ..< 60])

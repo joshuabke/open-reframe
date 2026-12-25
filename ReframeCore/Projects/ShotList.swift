@@ -224,6 +224,12 @@ extension ShotList {
         for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion() } }
         return result
     }
+
+    /// How many of the Shots in which a run found no Subject are still there and still as Autoframe left them. The user may
+    /// have split, joined or changed them, and as long as Cuts are searched the last one grows.
+    public func countWithoutSubject(_ found: [Range<Int>]) -> Int {
+        found.count { index(of: $0).map { shots[$0].mode != .autoframe && !shots[$0].isChangedByHand } ?? false }
+    }
 }
 
 extension Shot {

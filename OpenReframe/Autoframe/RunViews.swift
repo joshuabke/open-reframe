@@ -107,10 +107,7 @@ struct OverviewWords: View {
         if let words = note?.words { return Text(verbatim: words) }
         let set = shots.count { $0.mode == .autoframe }
         var none = 0
-        if case .found(let withoutSubject, _)? = note {
-            // Those that are still as they were.
-            none = withoutSubject.count { shots.index(of: $0).map { shots[$0].mode != .autoframe && !shots[$0].isChangedByHand } ?? false }
-        }
+        if case .found(let withoutSubject, _)? = note { none = shots.countWithoutSubject(withoutSubject) }
         guard set > 0 else {
             if none > 0 { return Text(verbatim: Texts.autoframe(set: 0, unsure: 0, withoutSubject: none)) }
             return shots.contains(where: \.isChangedByHand) || !shots.allSatisfy { $0.framing == .centred }

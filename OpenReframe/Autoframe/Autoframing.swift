@@ -108,7 +108,7 @@ final class Autoframing {
             note = .found(withoutSubject: found.withoutSubject, before: before)
             let shots = project.project.shots
             let set = found.suggestions.compactMap { shots.index(of: $0.shot) }.filter { shots[$0].mode == .autoframe }
-            project.say(Texts.autoframe(set: set.count, unsure: set.count { shots[$0].isUnsure }, withoutSubject: found.withoutSubject.count))
+            project.say(Texts.autoframe(set: set.count, unsure: set.count { shots[$0].isUnsure }, withoutSubject: shots.countWithoutSubject(found.withoutSubject)))
         case .shot(let frames):
             // What the user did meanwhile counts more, and he knows it.
             guard let index = before.index(of: frames), start.index(of: frames).map({ start[$0] }) == before[index] else { return }
