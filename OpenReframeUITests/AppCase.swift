@@ -100,6 +100,12 @@ class AppCase: XCTestCase {
     /// The first piece is there, so the editor has opened by itself. From there to the overview once the search is over.
     func overview(_ count: Int, line: UInt = #line) {
         tap("Alle Shots", timeout: 180, line: line)
+        // Right after the app is back on screen the simulator may lose a tap. The picture tells when that happened.
+        let button = app.buttons["Alle Shots"].firstMatch
+        if !hasFailed, !button.waitForNonExistence(timeout: 5) {
+            picture("tipp-verloren")
+            button.tap()
+        }
         wait("the end of the search", timeout: 180, line: line) { app.staticTexts["\(count) Shots"].exists && !isSearching }
     }
 
