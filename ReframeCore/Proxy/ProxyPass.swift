@@ -1,6 +1,24 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
+import Synchronization
+
+/// Makes a pass wait before its next frame and go on there, without losing the piece it is working on. For when playing
+/// and dragging need the decoder more.
+public final class PassBrake: Sendable {
+    private let state = Mutex(false)
+
+    public init() {}
+
+    public var isOn: Bool {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
+
+    fileprivate func waitWhileOn() async throws {
+        while isOn { try await Task.sleep(for: .milliseconds(20)) }
+    }
+}
 
 /// The one pass over the Source: it writes the Proxy in pieces and searches for Cuts on the way. If it is cancelled or
 /// fails, the same call goes on after the last finished piece.
@@ -33,22 +51,30 @@ public struct ProxyPass: Sendable {
 
     /// Two passes in one folder run one after the other, so a new one can be started while a cancelled one still stops.
     /// - Parameter progress: gets the number of frames that are done, after every frame.
-    public func run(progress: @Sendable (Int) -> Void = { _ in }) async throws -> Result {
+    /// - Parameter found: gets what has been found so far, with every piece that is finished. The first time that may be
+    ///   the work of an earlier pass.
+    public func run(
+        brake: PassBrake? = nil, progress: @Sendable (Int) -> Void = { _ in }, found: @Sendable (FoundShots) -> Void = { _ in }
+    ) async throws -> Result {
         let folder = ProxyFolder(url: folder)
-        return try await folder.alone { try await run(in: folder, progress: progress) }
+        return try await folder.alone { try await run(in: folder, brake, progress, found) }
     }
 
-    private func run(in folder: ProxyFolder, progress: @Sendable (Int) -> Void) async throws -> Result {
+    private func run(
+        in folder: ProxyFolder, _ brake: PassBrake?, _ progress: @Sendable (Int) -> Void, _ found: @Sendable (FoundShots) -> Void
+    ) async throws -> Result {
         let finished = folder.finished(plan)
         var piece = finished.count
         var state = finished.state ?? PieceState(plan: plan, search: CutSearch(first: plan.first, rate: plan.rate, sensitivity: plan.sensitivity))
         try folder.clear(from: piece)
+        if piece > 0 { found(FoundShots(state)) }
         var frames = source.frames(state.next ..< plan.end).makeAsyncIterator()
         while state.next < plan.end {
             do {
                 let writer = try PieceWriter(url: folder.draft(piece), facts: source.facts, rate: plan.rate, first: state.next)
                 do {
                     for _ in state.next ..< min(state.next + ProxyFolder.pieceLength, plan.end) {
+                        try await brake?.waitWhileOn()
                         guard let frame = try await frames.next() else { throw SourceError.readFailed(frame: state.next, underlying: nil) }
                         precondition(frame.number == state.next)
                         state.search.add(try await writer.append(frame))
@@ -66,6 +92,7 @@ public struct ProxyPass: Sendable {
                 throw error.isOutOfSpace ? ProxyError.diskFull : error
             }
             piece += 1
+            found(FoundShots(state))
         }
         return Result(cuts: state.search.result, replacedFrames: state.replacedFrames, films: (0 ..< piece).map(folder.film))
     }

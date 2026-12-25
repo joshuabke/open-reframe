@@ -292,5 +292,9 @@ struct ProjectEditorTests {
         editor.update { $0.startSearch(in: 20 ..< 250) }
         #expect(!editor.canUndo && !editor.canRedo)
         #expect(editor.project.shots.covers(20 ..< 250))
+        // A finger that is still down goes on from there.
+        editor.gesture { [formula] in $0.dragged(0, x: 0.1, y: 0, with: formula) }
+        editor.update { $0.startSearch(in: 30 ..< 250) }
+        #expect(!editor.canUndo && editor.project.shots.covers(30 ..< 250))
     }
 }

@@ -5,21 +5,52 @@
 ///
 /// Every edit is a function that returns a new list. One that changes nothing returns an equal list. A gesture always
 /// starts from the list it began with, as in `Framing`.
+///
+/// While the search for Cuts is running, the elements are the Shots it has found so far. The last one is open: it goes
+/// on until the next Cut is found. What lies behind it, the rest, has no Shots yet. It cannot be changed by itself, but
+/// everything for all Shots changes it too.
 public struct ShotList: Equatable, Sendable {
+    /// Never empty: before anything has been searched, it is the first part of the rest.
     private var shots: [Shot]
+    /// Unsearched frames, and between them Shots from an earlier search in another Range.
+    private var rest: [Shot] = []
 
     /// One Shot between every two Cuts, in Manual with the largest Crop in the centre. Cuts outside the Range do not count.
     public init(range: Range<Int>, cuts: [Int]) {
         precondition(!range.isEmpty)
-        shots = Self.tiles(range, cuts).map(Shot.init)
+        let starts = Set(cuts.filter(range.contains) + [range.lowerBound]).sorted()
+        shots = zip(starts, starts.dropFirst() + [range.upperBound]).map { Shot($0 ..< $1) }
     }
 
-    /// The frames all Shots cover together.
-    public var range: Range<Int> { shots[0].start ..< shots[shots.count - 1].end }
+    /// Before the search for Cuts.
+    init(unsearched range: Range<Int>) {
+        precondition(!range.isEmpty)
+        shots = [Shot(unsearched: range)]
+    }
 
-    /// The Shot this frame belongs to.
+    private var all: [Shot] {
+        get { shots + rest }
+        set {
+            let end = newValue[0].isUnsearched ? 1 : newValue.firstIndex(where: \.isUnsearched) ?? newValue.count
+            (shots, rest) = (Array(newValue[..<end]), Array(newValue[end...]))
+        }
+    }
+
+    /// The Range: the frames of all Shots and of the rest.
+    public var range: Range<Int> { shots[0].start ..< (rest.last ?? shots[shots.count - 1]).end }
+
+    /// The frames of the Shots that are there. The search for Cuts has been everywhere if this is the Range.
+    public var found: Range<Int> { shots[0].start ..< (shots[0].isUnsearched ? shots[0].start : shots[shots.count - 1].end) }
+
+    /// The Shot this frame belongs to. Nil outside the Range and in the rest.
     public func index(at frame: Int) -> Int? {
-        range.contains(frame) ? shots.partitioningIndex { $0.end > frame } : nil
+        shots[0].start <= frame && frame < shots[shots.count - 1].end ? shots.partitioningIndex { $0.end > frame } : nil
+    }
+
+    /// The Shot at a frame, or what stands for it in the rest. Outside the Range the nearest one.
+    func look(at frame: Int) -> Shot {
+        let list = frame < shots[shots.count - 1].end || rest.isEmpty ? shots : rest
+        return list[Swift.min(list.partitioningIndex { $0.end > frame }, list.count - 1)]
     }
 
     /// The Shot to look at after undo or redo: the one at `frame` if it is among those that are not the same in `old`,
@@ -28,11 +59,6 @@ public struct ShotList: Equatable, Sendable {
         let isChanged = { (shot: Shot) in old.index(at: shot.start).map { old[$0] != shot } ?? true }
         if let index = index(at: frame), isChanged(shots[index]) { return index }
         return shots.firstIndex(where: isChanged)
-    }
-
-    private static func tiles(_ range: Range<Int>, _ cuts: [Int]) -> [Range<Int>] {
-        let starts = Set(cuts.filter(range.contains) + [range.lowerBound]).sorted()
-        return zip(starts, starts.dropFirst() + [range.upperBound]).map { $0 ..< $1 }
     }
 }
 
@@ -46,7 +72,7 @@ extension ShotList: RandomAccessCollection {
 
 extension ShotList {
     /// A Shot cannot be split where it starts.
-    public func canSplit(at frame: Int) -> Bool { index(at: frame).map { shots[$0].start < frame } ?? false }
+    public func canSplit(at frame: Int) -> Bool { index(at: frame).map { shots[$0].start < frame && !shots[$0].isUnsearched } ?? false }
 
     /// A new Shot begins at `frame`. Both keep the Framing.
     public func split(at frame: Int) -> ShotList {
@@ -69,23 +95,117 @@ extension ShotList {
     }
 
     public func joinedWithPrevious(_ index: Int) -> ShotList { joinedWithNext(index - 1) }
+}
 
-    /// The list for another Range or for new Cuts. Shots within `kept` stay as they are, cut off at its ends; a Cut
-    /// there was found already, and the user may have removed it. Everything else is made from `cuts`. A Shot that
-    /// reaches out of `kept` keeps its Framing.
-    func fitted(to range: Range<Int>, keeping kept: Range<Int>?, cuts: [Int]) -> ShotList {
-        guard let kept else { return ShotList(range: range, cuts: cuts) }
-        let isInside = { (frame: Int) in kept.lowerBound < frame && frame < kept.upperBound }
-        let starts = cuts.filter { !isInside($0) } + shots.map(\.start).filter(isInside)
+// MARK: The search for Cuts
+
+extension ShotList {
+    /// The list for another Range. Shots stay as they are, cut off at its ends. The rest is what is new.
+    func fitted(to range: Range<Int>) -> ShotList {
+        var tiles = all.compactMap { shot in
+            let frames = shot.frames.clamped(to: range)
+            return frames.isEmpty ? nil : shot.with(frames)
+        }
+        let new = newShot(unsearched: true)
+        if let first = tiles.first, let last = tiles.last {
+            if range.lowerBound < first.start {
+                if first.isUnsearched { tiles[0].start = range.lowerBound } else { tiles.insert(new.with(range.lowerBound ..< first.start), at: 0) }
+            }
+            if last.end < range.upperBound {
+                if last.isUnsearched { tiles[tiles.count - 1].end = range.upperBound } else { tiles.append(new.with(last.end ..< range.upperBound)) }
+            }
+        } else {
+            tiles = [new.with(range)]
+        }
         var result = self
-        result.shots = Self.tiles(range, starts).map { frames in
-            let known = frames.clamped(to: kept)
-            guard !known.isEmpty, let index = index(at: known.lowerBound) else { return Shot(frames) }
-            var shot = shots[index]
-            (shot.start, shot.end) = (frames.lowerBound, frames.upperBound)
+        result.all = tiles
+        return result
+    }
+
+    /// The list after the search went on. No Shot loses its Framing: what starts at a new Cut looks like the rest, also
+    /// if the Cut lies in a Shot that is there already, and what is new before the first Cut goes on with the last Shot.
+    /// - Parameter cuts: only new ones, in order.
+    /// - Parameter end: the search has been up to here.
+    /// - Parameter settled: no Cut before this frame can still be found.
+    func adding(_ cuts: [Int], upTo end: Int, settled: Int) -> ShotList {
+        let (tiles, new) = (all, newShot(unsearched: false))
+        var result: [Shot] = []
+        for (index, tile) in tiles.enumerated() {
+            var known = tile.frames
+            if tile.isUnsearched {
+                // Shots of an earlier search follow. Whether there is a Cut before them has to be certain, so a frame stays.
+                let isOpen = index + 1 < tiles.count && settled <= tile.end
+                known = tile.start ..< Swift.max(tile.start, Swift.min(end, isOpen ? tile.end - 1 : tile.end))
+            }
+            if !known.isEmpty {
+                var shot = tile.with(known)
+                shot.isUnsearched = false
+                let first = cuts.partitioningIndex { $0 >= known.lowerBound }
+                let isCut = first < cuts.count && cuts[first] == known.lowerBound
+                // Between two Shots that are there already nothing changes.
+                let isBorder = index == 0 || !tile.isUnsearched && !tiles[index - 1].isUnsearched
+                if let last = result.last, !last.isUnsearched, !isCut, !isBorder, tile.isUnsearched || !(last.isChangedByHand && shot.isChangedByHand) {
+                    // The one the user has changed decides, otherwise the one that was there before.
+                    let look = tile.isUnsearched || last.isChangedByHand ? last : shot
+                    var longer = look.with(last.start ..< shot.end)
+                    longer.forgetMovement()
+                    result[result.count - 1] = longer
+                } else {
+                    result.append(shot)
+                }
+                for cut in cuts[(isCut ? first + 1 : first)...].prefix(while: { $0 < known.upperBound }) {
+                    result[result.count - 1].end = cut
+                    result.append(new.with(cut ..< known.upperBound))
+                }
+            }
+            if known.upperBound < tile.end { result.append(tile.with(known.upperBound ..< tile.end)) }
+        }
+        var list = self
+        list.all = result
+        return list
+    }
+
+    /// As new Shots look: in the centre, or where "All Shots" has put the rest.
+    private func newShot(unsearched: Bool) -> Shot {
+        var shot = shots[0].isUnsearched ? shots[0] : rest.first ?? Shot(range)
+        shot.isUnsearched = unsearched
+        return shot
+    }
+
+    /// For a file that does not say where the search has been, from before a search could be edited.
+    func marked(searched: [Range<Int>]) -> ShotList {
+        guard !all.contains(where: \.isUnsearched) else { return self }
+        var result = self
+        result.all = all.map { shot in
+            var shot = shot
+            shot.isUnsearched = !searched.contains { !$0.clamped(to: shot.frames).isEmpty }
             return shot
         }
         return result
+    }
+
+    /// Without a rest.
+    func allFound() -> ShotList {
+        var result = self
+        result.all = all.map { shot in
+            var shot = shot
+            shot.isUnsearched = false
+            return shot
+        }
+        return result
+    }
+}
+
+extension Shot {
+    fileprivate init(unsearched frames: Range<Int>) {
+        self.init(frames)
+        isUnsearched = true
+    }
+
+    fileprivate func with(_ frames: Range<Int>) -> Shot {
+        var shot = self
+        (shot.start, shot.end) = (frames.lowerBound, frames.upperBound)
+        return shot
     }
 }
 
@@ -94,7 +214,7 @@ extension ShotList {
 extension ShotList {
     /// Marks the Shot as changed by hand if the change does something.
     private func changed(_ index: Int, _ change: (inout Shot) -> Void) -> ShotList {
-        guard shots.indices.contains(index) else { return self }
+        guard shots.indices.contains(index), !shots[index].isUnsearched else { return self }
         var result = self
         change(&result.shots[index])
         if result.shots[index] != shots[index] { result.shots[index].isChangedByHand = true }
@@ -138,7 +258,7 @@ extension ShotList {
 
     /// Back to Manual with the largest Crop in the centre, as after the search for Cuts: "All Shots" moves it again.
     public func centred(_ index: Int) -> ShotList {
-        guard shots.indices.contains(index) else { return self }
+        guard shots.indices.contains(index), !shots[index].isUnsearched else { return self }
         var result = self
         result.shots[index].set(.centred, in: .manual, unknown: nil)
         result.shots[index].isChangedByHand = false
@@ -149,10 +269,12 @@ extension ShotList {
 // MARK: All Shots
 
 extension ShotList {
-    /// Shots that were changed one by one stay, and nothing here sets that mark.
+    /// Shots that were changed one by one stay, and nothing here sets that mark. The rest takes part, so Shots that are
+    /// found later are no exception.
     private func allChanged(_ change: (inout Shot) -> Void) -> ShotList {
         var result = self
         for index in shots.indices where !shots[index].isChangedByHand { change(&result.shots[index]) }
+        for index in rest.indices where !rest[index].isChangedByHand { change(&result.rest[index]) }
         return result
     }
 
@@ -162,7 +284,7 @@ extension ShotList {
     }
 
     /// The zoom a gesture for all Shots starts with. Nil if every Shot was changed one by one.
-    public var zoomOfAll: Double? { shots.first { !$0.isChangedByHand }?.framing.zoom }
+    public var zoomOfAll: Double? { (shots.first { !$0.isChangedByHand } ?? rest.first { !$0.isChangedByHand })?.framing.zoom }
 
     /// One Zoom Factor for all.
     public func allZoomed(to value: Double) -> ShotList {
@@ -185,7 +307,7 @@ extension ShotList {
 
 extension ShotList {
     /// The Shots Autoframe may change when it runs for all.
-    public var forAutoframe: [Range<Int>] { filter { !$0.isChangedByHand }.map(\.frames) }
+    public var forAutoframe: [Range<Int>] { filter { !$0.isChangedByHand && !$0.isUnsearched }.map(\.frames) }
 
     /// Switches the Shots to Autoframe, in one step. Whatever the user does while Autoframe is at work comes first: a Shot
     /// that is no longer as it was stays, and so does one that was changed by hand before.
@@ -195,7 +317,7 @@ extension ShotList {
     public func withSuggestions(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> ShotList {
         var result = self
         let change = { (frames: Range<Int>, change: (inout Shot) -> Void) in
-            guard let index = index(at: frames.lowerBound), shots[index].frames == frames,
+            guard let index = index(at: frames.lowerBound), shots[index].frames == frames, !shots[index].isUnsearched,
                   let before = start.index(at: frames.lowerBound), start[before] == shots[index],
                   !shots[index].isChangedByHand || frames == asked else { return }
             change(&result.shots[index])
@@ -226,16 +348,21 @@ extension ShotList: Codable {
               zip(shots, shots.dropFirst()).allSatisfy({ $0.end == $1.start }) else {
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "Shots with a gap")
         }
+        all = shots
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
-        try container.encode(shots)
+        try container.encode(all)
     }
 
     /// What another version stored in every Shot.
     var unknown: [JSONValue] {
-        get { shots.map { .object($0.unknown) } }
-        set { for (index, value) in zip(shots.indices, newValue) { shots[index].unknown = value.members ?? [:] } }
+        get { all.map { .object($0.unknown) } }
+        set {
+            var changed = all
+            for (index, value) in zip(changed.indices, newValue) { changed[index].unknown = value.members ?? [:] }
+            all = changed
+        }
     }
 }
