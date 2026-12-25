@@ -86,6 +86,34 @@ extension FrameSourceTests {
             }
         }
 
+        /// Proxy, search and export read the same frames, also if the decoder leaves out the last picture of a Shot or the
+        /// first of the next one.
+        @Test func whatTheDecoderLeavesOutMovesNoCut() async throws {
+            let missing = [0, 49, 50, 99]
+            for isNumbered in [true, false] {
+                var video = video([50, 50])
+                video.isNumbered = isNumbered
+                try await video.use { url in
+                    let (source, folder) = (try await Source(url: url), url.deletingLastPathComponent())
+                    let pass = try ProxyPass(source, folder: folder.appendingPathComponent("proxy"))
+                    let leftOut = LeftOut(missing)
+                    let result = try await FrameSource.$isLeftOut.withValue(leftOut.once) { try await pass.run() }
+                    #expect(leftOut.isEmpty)
+                    #expect(result.replacedFrames == 0)
+                    guard isNumbered else {
+                        #expect(result.cuts == [50])
+                        return
+                    }
+                    #expect(try await result.numbers(FrameRate(25)) == Array(0 ..< 100))
+                    let film = folder.appendingPathComponent("film.mp4")
+                    let shot = Export.Shot(frames: 0 ..< 100, framing: Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1))))
+                    let export = try Export(source, shots: [shot], targetRatio: 16.0 / 9, size: .maximum)
+                    _ = try await FrameSource.$isLeftOut.withValue(LeftOut(missing).once) { try await export.run(to: film) }
+                    #expect(try await Source(url: film).frames().numbers() == Array(0 ..< 100))
+                }
+            }
+        }
+
         @Test func anInterruptedPassHasTheSameFrames() async throws {
             var video = TestVideo.constant((25, 1), timescale: 600, count: 610)
             video.scenes = [Scene(length: 300, look: 1), Scene(length: 310, look: 2)]
