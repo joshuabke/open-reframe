@@ -3,7 +3,7 @@
 import ReframeCore
 import SwiftUI
 
-/// All Shots in one row, "Alle" first, with an arrow at each end. Only the tiles on screen have their pictures.
+/// All Shots in one row, with an arrow at each end. Only the tiles on screen have their pictures.
 struct ShotStrip: View {
     let project: OpenProject
     let editing: Editing
@@ -11,23 +11,18 @@ struct ShotStrip: View {
     @State private var isPushed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Of "Alle", in front of all numbers.
-    private static let all = -1
-
     var body: some View {
         let (shots, tile) = (project.project.shots, Self.tile(project.project.targetRatio))
-        let selected = editing.isAll ? Self.all : editing.index
+        let selected = editing.index
         HStack(spacing: 0) {
-            arrow(.iconLeft, "Vorheriger Shot") { editing.select(editing.index - 1) }
-                .disabled(editing.isAll || editing.index == 0)
+            arrow(.iconLeft, "Vorheriger Shot") { editing.select(editing.index - 1) }.disabled(selected == 0)
             ScrollViewReader { strip in
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 8) {
-                        all(tile).id(Self.all).padding(.trailing, 3)
                         ForEach(Array(shots.enumerated()), id: \.offset) { index, shot in
                             Button { editing.select(index) } label: {
                                 picture(shot, number: index + 1).frame(width: tile.width, height: tile.height)
-                                    .modifier(Selection(isOn: index == selected))
+                                    .modifier(PickedPicture(isPicked: index == selected))
                             }
                             .buttonStyle(.tap)
                             .accessibilityLabel("Shot \(index + 1)")
@@ -55,8 +50,8 @@ struct ShotStrip: View {
             if project.isUnfinished {
                 SearchTile(project: project).frame(width: max(tile.width, 42), height: tile.height).padding(EdgeInsets(top: 5, leading: 2, bottom: 9, trailing: 0))
             }
-            arrow(.iconRight, "Nächster Shot") { editing.select(editing.isAll ? 0 : editing.index + 1) }
-                .disabled(!editing.isAll && editing.index == shots.count - 1 && !project.isUnfinished)
+            arrow(.iconRight, "Nächster Shot") { editing.select(editing.index + 1) }
+                .disabled(selected == shots.count - 1 && !project.isUnfinished)
         }
         .frame(height: tile.height + 14)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -85,30 +80,6 @@ struct ShotStrip: View {
                 if let sign = shot.sign { Icon(sign, size: 14).foregroundStyle(.overPicture).padding(3) }
             }
             .overlay(alignment: .topTrailing) { if shot.isUnsure { PenMark(kind: .unsure, size: 19).padding(2) } }
-    }
-
-    private func all(_ tile: CGSize) -> some View {
-        Button(action: editing.selectAll) {
-            VStack(spacing: 5) {
-                Icon(.iconAll)
-                Text("Alle").lettering(.stripAll)
-            }
-            .minimumScaleFactor(0.7)
-            .frame(width: max(tile.width, 42), height: tile.height)
-            .background(.raised, in: .rect(cornerRadius: 4))
-            .modifier(Selection(isOn: editing.isAll))
-        }
-        .buttonStyle(.tap)
-        .accessibilityLabel("Alle Shots zusammen")
-        .accessibilityAddTraits(editing.isAll ? .isSelected : [])
-    }
-
-    private struct Selection: ViewModifier {
-        let isOn: Bool
-
-        func body(content: Content) -> some View {
-            content.overlay { if isOn { RoundedRectangle(cornerRadius: 7).inset(by: -3.25).stroke(.strong, lineWidth: 2.5) } }
-        }
     }
 
     private func arrow(_ icon: ImageResource, _ name: LocalizedStringKey, action: @escaping () -> Void) -> some View {

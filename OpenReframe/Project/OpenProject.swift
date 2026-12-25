@@ -14,7 +14,7 @@ import Synchronization
 final class OpenProject {
     enum Step { case pickRange, search, shots, editor(Editing), export(Exporting), problem(Problem) }
     /// Where the editor begins.
-    enum Entry { case shot(Int), all, start }
+    enum Entry { case shot(Int), start }
 
     private let file: ProjectFile
     private var editor: ProjectEditor
@@ -45,6 +45,8 @@ final class OpenProject {
     private enum Place { case overview, editor, export }
     /// Kept while the overview is on screen, so that a tap leads there at once. An export needs its decoder and memory.
     private(set) var editing: Editing?
+    /// While the overview moves the Crops. Otherwise a tap on a Shot leads into the editor.
+    private(set) var moving: Moving?
     private var opening: Task<PreviewFilm, any Error>?
     private var exporting: Exporting?
     private var isStopped = false
@@ -174,18 +176,30 @@ final class OpenProject {
         autoframing.goOn()
         switch entry {
         case .shot: editing.select(project.shots.index(at: start) ?? 0)
-        case .all: editing.selectAll()
         case .start:
             editing.select(0)
             editing.play()
         }
+        stopMoving()
         place = .editor
+    }
+
+    /// In the overview. Begins with the Shot that was looked at last.
+    func startMoving() {
+        autoframing.goOn()
+        moving = Moving(self, at: editing?.shot.start ?? project.range.lowerBound)
+    }
+
+    func stopMoving() {
+        moving?.dropDragging()
+        moving = nil
     }
 
     func showOverview() {
         editing?.dropDragging()
         endGesture()
         editing?.pause()
+        stopMoving()
         (place, exporting) = (.overview, nil)
     }
 
@@ -282,6 +296,7 @@ final class OpenProject {
             isPaused = true
             searching?.cancel()
         }
+        moving?.dropDragging()
         endGesture()
         editing?.pause()
         exporting?.interrupt()

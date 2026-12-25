@@ -13,10 +13,34 @@ class EditorCase: AppCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
+    // MARK: Moving in the overview
+
+    var allMoving: XCUIElement { app.descendants(matching: .any)["moving-all"].firstMatch }
+    var oneMoving: XCUIElement { app.descendants(matching: .any)["moving-one"].firstMatch }
+
+    /// In the overview, whether it can be tapped or not.
+    func tile(_ number: Int) -> XCUIElement {
+        app.scrollViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Shot \(number)")).firstMatch
+    }
+
+    func startMoving(line: UInt = #line) {
+        tap("Verschieben, Alle zusammen oder einzeln", line: line)
+        guard !hasFailed else { return }
+        XCTAssert(allMoving.waitForExistence(timeout: 10), line: line)
+    }
+
+    /// From the middle of a tile or a picture, slowly enough that no list rolls on afterwards.
+    func push(_ element: XCUIElement, _ x: CGFloat, _ y: CGFloat = 0) {
+        guard !hasFailed else { return }
+        let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+
     struct Placed: Equatable {
         var cx: Double
         var zoom: Double
         var isChangedByHand: Bool
+        var cy = 0.5
     }
 
     /// Of every Shot, as it is on the disk.
@@ -25,7 +49,7 @@ class EditorCase: AppCase {
             try shots.map { shot in
                 let framing = try XCTUnwrap((shot["framings"] as? [String: Any])?["manual"] as? [String: Any])
                 let start = try XCTUnwrap((framing["path"] as? [String: Any])?["start"] as? [String: Any])
-                return Placed(cx: try XCTUnwrap(start["cx"] as? Double), zoom: try XCTUnwrap(framing["zoom"] as? Double), isChangedByHand: shot["changedByHand"] as? Bool ?? false)
+                return Placed(cx: try XCTUnwrap(start["cx"] as? Double), zoom: try XCTUnwrap(framing["zoom"] as? Double), isChangedByHand: shot["changedByHand"] as? Bool ?? false, cy: try XCTUnwrap(start["cy"] as? Double))
             }
         }
     }

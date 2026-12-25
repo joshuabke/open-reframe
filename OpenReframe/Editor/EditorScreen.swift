@@ -3,7 +3,8 @@
 import ReframeCore
 import SwiftUI
 
-/// One Shot after the other, or all at once, with the picture as large as possible.
+/// One Shot after the other, with the picture as large as possible. What is used all the time is at the bottom, where the
+/// thumb reaches it.
 struct EditorScreen: View {
     let project: OpenProject
     let editing: Editing
@@ -17,13 +18,9 @@ struct EditorScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             Header(icon: .iconGrid, name: "Alle Shots", back: project.showOverview) {
-                if editing.isAll {
-                    Text("Alle Shots").lettering(.header)
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text("Shot \(editing.index + 1)").lettering(.header)
-                        ShotCount(project: project).lettering(.headerDetail).foregroundStyle(.muted)
-                    }
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("Shot \(editing.index + 1)").lettering(.header)
+                    ShotCount(project: project).lettering(.headerDetail).foregroundStyle(.muted)
                 }
             } buttons: {
                 HeaderButton(icon: .iconUndo, name: "Rückgängig", action: editing.undo).disabled(!project.canUndo)
@@ -31,9 +28,9 @@ struct EditorScreen: View {
                 HeaderButton(icon: .iconMore, name: "Mehr") { open(.more) }
                 Pill(name: "Export", isWaiting: project.isUnfinished, action: project.openExport)
             }
-            ShotStrip(project: project, editing: editing)
             picture
-            ModeRow(editing: editing)
+            ShotStrip(project: project, editing: editing).padding(.top, 4)
+            ModeRow(editing: editing) { open(.cut) }
         }
         .foregroundStyle(.text)
         .background(.ground)
@@ -48,9 +45,8 @@ struct EditorScreen: View {
     }
 
     private func open(_ sheet: Sheet) {
-        if sheet == .more, editing.isAll { return editing.say("Wähle dafür einen einzelnen Shot.") }
         editing.pause()
-        editing.selectCurrent()
+        editing.dropDragging()
         self.sheet = sheet
     }
 
@@ -60,16 +56,10 @@ struct EditorScreen: View {
         ZStack {
             Color.stage
             PictureView(editing: editing, project: project.project, look: editing.look, isDragging: editing.isDragging)
-                .accessibilityElement()
-                .accessibilityLabel(editing.isAll ? "Ausschnitt aller Shots" : "Ausschnitt von Shot \(editing.index + 1)")
-                .accessibilityValue("Zoom \(Texts.zoom(editing.zoom)), \(place)")
-                .accessibilityHint("Streiche nach oben oder unten für den Zoom. Verschieben geht über die Aktionen.")
-                .accessibilityAdjustableAction { editing.zoom(by: $0 == .increment ? 0.1 : -0.1) }
-                .accessibilityAction(named: "Nach links") { editing.move(x: -0.05, y: 0) }
-                .accessibilityAction(named: "Nach rechts") { editing.move(x: 0.05, y: 0) }
-                .accessibilityAction(named: "Nach oben") { editing.move(x: 0, y: -0.05) }
-                .accessibilityAction(named: "Nach unten") { editing.move(x: 0, y: 0.05) }
-                .accessibilityAction(named: "Zoom zurücksetzen") { editing.resetZoom() }
+                .modifier(CropByVoice(
+                    name: "Ausschnitt von Shot \(editing.index + 1)", zoom: editing.zoom, crop: project.project.crop(at: editing.shot.start),
+                    move: editing.move, zoomBy: editing.zoom(by:), reset: editing.resetZoom
+                ))
                 .accessibilityIdentifier("picture")
         }
         .overlay(alignment: .topLeading) { zoomChip }
@@ -83,16 +73,10 @@ struct EditorScreen: View {
                 if let run = project.autoframing.run {
                     RunMessage(project: project, run: run).dynamicTypeSize(...DynamicTypeSize.accessibility1).modifier(HiddenWhileDragging(editing: editing))
                 }
-                PlayBar(editing: editing) { open(.cut) }.modifier(HiddenWhileDragging(editing: editing))
+                PlayBar(editing: editing).modifier(HiddenWhileDragging(editing: editing))
             }
         }
         .overlay { if editing.player.isBroken { broken } }
-    }
-
-    /// In words, for VoiceOver.
-    private var place: String {
-        let crop = project.project.crop(at: editing.shot.start)
-        return "Mitte bei \(Texts.percent(crop.cx)) von links und \(Texts.percent(crop.cy)) von oben"
     }
 
     /// The zoom in numbers, as soon as there is some. A tap sets it back.
@@ -140,10 +124,6 @@ struct EditorScreen: View {
                 case .soft(let pixels, let wanted):
                     Icon(.iconPixels, size: 18)
                     Text("Wird weicher: \(String(pixels)) statt \(String(wanted)) Pixel breit")
-                case .all:
-                    Text("Verschiebt den Ausschnitt im ganzen Video. Shots, die du einzeln geändert hast, bleiben.")
-                case .stays(let number):
-                    Text("Shot \(number) hast du einzeln geändert, er bleibt so.")
                 case .unsure(let reason):
                     PenMark(kind: .unsure, size: 19)
                     Text(verbatim: reason).accessibilityLabel("Autoframe war hier unsicher: \(reason)")

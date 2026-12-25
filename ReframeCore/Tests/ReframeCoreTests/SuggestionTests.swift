@@ -147,8 +147,8 @@ struct SuggestionTests {
         // His own Movement stays, and so does a suggested one that is switched on.
         let own = first.withMode(.movement, at: 0).dragged(0, x: 0.05, y: 0, of: .start, with: formula).withMode(.autoframe, at: 0)
         #expect(own.withSuggestions(nobody, since: own, asked: 0 ..< 30)[0].framing(in: .movement) == own[0].framing(in: .movement))
-        let on = first.allWithMode(.movement)
-        let still = on.withSuggestions(nobody, since: on)
+        let on = first.withMode(.movement, at: 0)
+        let still = on.withSuggestions(nobody, since: on, asked: 0 ..< 30)
         #expect(still[0].mode == .movement && still[0].framing == on[0].framing && still[0].confidence == nil)
     }
 

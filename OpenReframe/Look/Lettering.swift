@@ -38,13 +38,17 @@ struct Lettering {
     static var sheetText: Lettering { Lettering(size: 15, growsLike: .subheadline) }
     static var sheetRow: Lettering { Lettering(size: 16.5, weight: 500) }
     static var message: Lettering { Lettering(size: 14, weight: 500, lineHeight: 1.3, growsLike: .footnote) }
-    static var time: Lettering { Lettering(size: 13, width: 85, growsLike: .footnote) }
+    static var time: Lettering { Lettering(size: 13, weight: 600, width: 85, growsLike: .footnote) }
     static var actionTitle: Lettering { Lettering(size: 15.5, weight: 600, width: 94) }
     static var actionDetail: Lettering { Lettering(size: 13.5, lineHeight: 1.25, growsLike: .footnote) }
-    static var mode: Lettering { Lettering(size: 15, weight: 500, growsLike: .subheadline) }
-    static var chosenMode: Lettering { Lettering(size: 15, weight: 600, growsLike: .subheadline) }
+    static var mode: Lettering { Lettering(size: 14.5, weight: 500, width: 92, growsLike: .subheadline) }
+    static var chosenMode: Lettering { Lettering(size: 14.5, weight: 600, width: 92, growsLike: .subheadline) }
     static var stripNumber: Lettering { Lettering(size: 12.5, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }
-    static var stripAll: Lettering { Lettering(size: 12.5, weight: 600, width: 85, lineHeight: 1, growsLike: .caption1) }
+    static var switched: Lettering { Lettering(size: 15, weight: 500, growsLike: .subheadline) }
+    static var chosenSwitched: Lettering { Lettering(size: 15, weight: 600, growsLike: .subheadline) }
+    static var help: Lettering { Lettering(size: 14.5, lineHeight: 1.3, growsLike: .subheadline) }
+    static var strongHelp: Lettering { Lettering(size: 14.5, weight: 600, lineHeight: 1.3, growsLike: .subheadline) }
+    static var pictureTag: Lettering { Lettering(size: 12.5, weight: 600, lineHeight: 1, growsLike: .caption1) }
     static var shotNumber: Lettering { Lettering(size: 12, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }
     static var shotLength: Lettering { Lettering(size: 12, width: 80, lineHeight: 1, growsLike: .caption1) }
 
