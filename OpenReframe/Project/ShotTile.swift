@@ -3,16 +3,13 @@
 import ReframeCore
 import SwiftUI
 
-/// The picture of a Shot in the target ratio, with its number and, if there is room, its length.
+/// The picture of a Shot in the target ratio, with its number and its length.
 struct ShotTile: View {
     let project: OpenProject
-    let frames: Range<Int>
-    let framing: Framing
+    let shot: Shot
     let number: Int
-    var showsLength = false
-    var isChangedByHand = false
 
-    private var length: Double { project.project.timeline.rate.seconds(of: frames.count) }
+    private var length: Double { project.project.timeline.rate.seconds(of: shot.frames.count) }
 
     var body: some View {
         tile
@@ -23,19 +20,18 @@ struct ShotTile: View {
 
     private var tile: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ShotPicture(project: project, frames: frames, framing: framing)
+            ShotPicture(project: project, frames: shot.frames, framing: shot.framing)
                 .overlay(alignment: .bottomLeading) {
-                    if isChangedByHand {
-                        Icon(.iconMove, size: 14).foregroundStyle(.overPicture).frame(width: 20, height: 20)
+                    if let sign = shot.sign {
+                        Icon(sign, size: 14).foregroundStyle(.overPicture).frame(width: 20, height: 20)
                             .background(.stage.opacity(0.6), in: .rect(cornerRadius: 5)).padding(3)
                     }
                 }
+                .overlay(alignment: .topTrailing) { if shot.isUnsure { PenMark(kind: .unsure).padding(2) } }
             HStack(spacing: 4) {
                 Text(verbatim: "\(number)").lettering(.shotNumber)
-                if showsLength {
-                    Spacer(minLength: 0)
-                    Text(verbatim: Texts.length(length)).lettering(.shotLength).foregroundStyle(.muted)
-                }
+                Spacer(minLength: 0)
+                Text(verbatim: Texts.length(length)).lettering(.shotLength).foregroundStyle(.muted)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -43,9 +39,9 @@ struct ShotTile: View {
     }
 
     private var value: Text {
-        guard showsLength else { return Text(verbatim: "") }
         let length = Text(Duration.seconds(length), format: .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: 1)))
-        return isChangedByHand ? length + Text(", einzeln geändert") : length
+        let signs = shot.signsInWords
+        return signs.isEmpty ? length : length + Text(verbatim: ", " + signs)
     }
 }
 

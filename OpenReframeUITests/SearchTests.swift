@@ -89,7 +89,7 @@ final class SearchTests: EditorCase {
         XCTAssert(app.buttons["Pause"].exists)
         XCTAssert(app.buttons["Shot 3"].isSelected)
         try goOnSearching()
-        wait("the next Shot", timeout: 60) { app.buttons["Shot 4"].isSelected }
+        wait("the next Shot", timeout: 60) { app.buttons["Shot 4"].exists && app.buttons["Shot 4"].isSelected }
         XCTAssertFalse(has(waiting))
         wait("the end of the video", timeout: 90) { app.buttons["Abspielen"].exists }
         XCTAssert(app.buttons["Shot 6"].isSelected)

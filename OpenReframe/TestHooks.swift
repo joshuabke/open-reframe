@@ -106,6 +106,12 @@ enum TestHooks {
         while !Task.isCancelled { usleep(20000) }
     }
 
+    /// Autoframe stands still after so many Shots until it is cancelled or there is a file at this place.
+    static func holdAutoframe(after shots: Int) {
+        guard let hold = value("HOLD_AUTOFRAME").flatMap(Int.init), shots == hold, let sign = value("AUTOFRAME_GO_ON") else { return }
+        while !Task.isCancelled, !FileManager.default.fileExists(atPath: sign) { usleep(20000) }
+    }
+
     /// Time to go on to the export.
     static func openPreviewSlowly() async {
         if value("STALL") == "preview" { try? await Task.sleep(for: .seconds(5)) }

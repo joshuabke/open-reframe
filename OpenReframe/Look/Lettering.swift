@@ -41,6 +41,8 @@ struct Lettering {
     static var time: Lettering { Lettering(size: 13, width: 85, growsLike: .footnote) }
     static var actionTitle: Lettering { Lettering(size: 15.5, weight: 600, width: 94) }
     static var actionDetail: Lettering { Lettering(size: 13.5, lineHeight: 1.25, growsLike: .footnote) }
+    static var mode: Lettering { Lettering(size: 15, weight: 500, growsLike: .subheadline) }
+    static var chosenMode: Lettering { Lettering(size: 15, weight: 600, growsLike: .subheadline) }
     static var stripNumber: Lettering { Lettering(size: 12.5, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }
     static var stripAll: Lettering { Lettering(size: 12.5, weight: 600, width: 85, lineHeight: 1, growsLike: .caption1) }
     static var shotNumber: Lettering { Lettering(size: 12, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }
@@ -50,6 +52,9 @@ struct Lettering {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
         return UIFontMetrics(forTextStyle: growsLike).scaledValue(for: self.size, compatibleWith: traits)
     }
+
+    /// For a few words in a text of another kind.
+    func font(for size: DynamicTypeSize) -> Font { font(size: scaled(for: size), isBold: false) }
 
     /// Instrument Sans is one file with two axes. All digits are equally wide, so numbers that change do not jump.
     fileprivate func font(size: CGFloat, isBold: Bool) -> Font {

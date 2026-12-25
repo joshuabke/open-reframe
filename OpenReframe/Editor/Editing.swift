@@ -16,6 +16,7 @@ final class Editing {
         case soft(pixels: Int, wanted: Int)
         case all
         case stays(number: Int)
+        case unsure(String)
         /// The video has caught up with the search.
         case waiting
     }
@@ -38,8 +39,9 @@ final class Editing {
     /// The frames that can be seen: the Range, or its beginning as long as the search is running.
     private(set) var there: Range<Int>
 
-    /// The Crop a gesture began with, and the frame its Shot starts with. Its index may change when Cuts are found.
-    @ObservationIgnored private var start: (crop: Crop, shot: Int)?
+    /// The Crop a gesture began with, the frame its Shot starts with and the one that was seen. The index of the Shot may
+    /// change when Cuts are found.
+    @ObservationIgnored private var start: (crop: Crop, shot: Int, frame: Int)?
     /// Something else was done while the finger was down. What it still does counts for nothing until it is lifted.
     @ObservationIgnored private var isDropped = false
     /// What the bar runs over while a finger is on it, and whether it goes on afterwards.
@@ -59,7 +61,7 @@ final class Editing {
         PlayerSound.end()
     }
 
-    private var shots: ShotList { project.project.shots }
+    var shots: ShotList { project.project.shots }
     var shot: Shot { shots[min(index, shots.count - 1)] }
 
     // MARK: The search behind
@@ -198,7 +200,7 @@ final class Editing {
         guard !isDropped, size.width > 0, size.height > 0 else { return }
         let project = project.project, formula = project.formula
         if start == nil {
-            start = (project.crop(at: player.frame), shot.start)
+            start = (project.crop(at: player.frame), shot.start, player.frame)
             isDragging = true
             follow()
         }
@@ -206,7 +208,7 @@ final class Editing {
         var way = (x: way.x / size.width, y: way.y / size.height, scale: way.scale)
         if look == .finished { (way.x, way.y) = start.crop.shift(draggingPictureX: way.x, y: way.y) }
         self.project.gesture { [isAll] shots in
-            if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allPinched(by: way.scale) }
+            if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allPinched(by: way.scale, seenAt: start.frame) }
             let index = shots.index(at: start.shot) ?? 0
             return shots.dragged(index, x: way.x, y: way.y, with: formula).pinched(index, by: way.scale)
         }
@@ -249,7 +251,7 @@ final class Editing {
         change { [isAll, index] in isAll ? $0.allZoomed(to: zoom) : $0.zoomed(index, to: zoom) }
     }
 
-    var zoom: Double { isAll ? shots.zoomOfAll ?? 1 : shot.framing.zoom }
+    var zoom: Double { isAll ? shots.zoomOfAll(seenAt: shot.start) ?? 1 : shot.framing.zoom }
 
     func resetZoom() {
         guard abs(zoom - 1) > 0.001 else { return }
@@ -261,13 +263,14 @@ final class Editing {
         if isHeldBack { return .edge }
         if player.isWaiting { return .waiting }
         if isAll { return isDragging ? nil : shot.isChangedByHand ? .stays(number: index + 1) : .all }
+        if shot.isUnsure { return isDragging ? nil : .unsure(shot.doubtInWords) }
         let (pixels, wanted) = (project.project.pixelsAcross(shot), project.project.film(.social).width)
         return pixels < wanted && shot.framing.zoom > 1.05 ? .soft(pixels: pixels, wanted: wanted) : nil
     }
 
     // MARK: Edits
 
-    private func change(_ edit: (ShotList) -> ShotList) {
+    func change(_ edit: (ShotList) -> ShotList) {
         dropDragging()
         project.edit(edit)
         follow()

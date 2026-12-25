@@ -48,6 +48,8 @@ final class OpenProject {
     private var opening: Task<PreviewFilm, any Error>?
     private var exporting: Exporting?
     private var isStopped = false
+    @ObservationIgnored private(set) lazy var autoframing = Autoframing(self)
+    @ObservationIgnored private(set) lazy var looks = ShotLooks(self)
     let notice = Notice()
 
     private var searching: Task<Void, Never>?
@@ -82,6 +84,9 @@ final class OpenProject {
     /// Not all Shots are found yet, whether the search is running or not.
     var isUnfinished: Bool { project.state != .ready }
 
+    /// The end of this Shot is not found yet: it is the last one, and more of the video is to be searched.
+    func isOpen(_ shot: Range<Int>) -> Bool { isUnfinished && shot.upperBound == project.shots.found.upperBound }
+
     /// Behind any screen. If only the preview could not be opened, the search goes on.
     private var isSearching: Bool {
         project.state == .searchingForCuts && searchProblem == nil && (problem == nil || problem == .preview) && !isPickingAgain
@@ -96,9 +101,9 @@ final class OpenProject {
     var isWorking: Bool {
         switch step {
         case .search: true
-        case .editor(let editing): isSearching || editing.player.isPlaying
+        case .editor(let editing): isSearching || editing.player.isPlaying || autoframing.run != nil
         case .export(let exporting): exporting.isRunning
-        case .shots: isSearching
+        case .shots: isSearching || autoframing.run != nil
         case .pickRange, .problem: false
         }
     }
@@ -111,12 +116,20 @@ final class OpenProject {
     var canRedo: Bool { editor.canRedo }
 
     func edit(_ change: (ShotList) -> ShotList) { saving { $0.edit(change) } }
-    func undo() { saving { $0.undo() } }
+    func undo() {
+        saving { $0.undo() }
+        autoframing.wasUndone()
+    }
+
     func redo() { saving { $0.redo() } }
 
     /// For every movement of the fingers, see `ProjectEditor`. Saved once, at its end.
     func gesture(_ change: (ShotList) -> ShotList) { editor.gesture(change) }
     func endGesture() { saving { $0.endGesture() } }
+    var isInGesture: Bool { editor.isInGesture }
+
+    /// Finds Crops and similar Shots for the Project as it is now.
+    var autoframe: Autoframe { Autoframe(project, proxy: file.folder.proxy) }
 
     private func saving(_ change: (inout ProjectEditor) -> Void) {
         let old = project.shots.map(\.frames)
@@ -158,6 +171,7 @@ final class OpenProject {
         let start = if case .shot(let index) = entry, project.shots.indices.contains(index) { project.shots[index].start } else { project.range.lowerBound }
         await prepareEditor()
         guard let editing, place == .overview else { return }
+        autoframing.goOn()
         switch entry {
         case .shot: editing.select(project.shots.index(at: start) ?? 0)
         case .all: editing.selectAll()
@@ -175,9 +189,12 @@ final class OpenProject {
         (place, exporting) = (.overview, nil)
     }
 
+    /// The export makes its film from the Shots as they are now, so Autoframe does not change them any more.
     func openExport() {
         guard !isUnfinished else { return notice.say("Exportieren geht, sobald alle Schnitte gefunden sind.") }
+        editing?.dropDragging()
         endGesture()
+        autoframing.interrupt()
         closeEditor()
         exporting = Exporting(self, to: file.folder.export)
         place = .export
@@ -240,6 +257,7 @@ final class OpenProject {
     func tryAgain() {
         // Pieces of the Proxy that are missing are made again. The Shots stay as they are.
         if problem == .preview {
+            autoframing.interrupt()
             (done, finished, place) = (0, 0, .editor)
             change { $0.failSearch() }
         }
@@ -267,6 +285,7 @@ final class OpenProject {
         endGesture()
         editing?.pause()
         exporting?.interrupt()
+        autoframing.interrupt(isLeaving: true)
         #if DEBUG
         TestHooks.holdNothingMore()
         #endif
@@ -274,6 +293,7 @@ final class OpenProject {
         Task {
             if isPaused { await searching?.value }
             await exporting?.ended()
+            await autoframing.ended()
             do { try await file.saved() } catch { Logger.app.error("save: \(error.logText, privacy: .public)") }
             UIApplication.shared.endBackgroundTask(time)
         }
@@ -286,6 +306,7 @@ final class OpenProject {
         drawShots()
         // Not after a look at the control centre: there the video goes on.
         if wasInBackground { editing?.player.reload() }
+        autoframing.returned()
         wasInBackground = false
         guard isPaused else { return }
         isPaused = false
@@ -298,9 +319,11 @@ final class OpenProject {
         endGesture()
         closeEditor()
         exporting?.cancel()
+        autoframing.cancel()
         searching?.cancel()
         drawing?.cancel()
         await exporting?.ended()
+        await autoframing.ended()
         await searching?.value
         await drawing?.value
     }
@@ -422,7 +445,7 @@ final class OpenProject {
     /// The frames a Shot has its picture from: all of them. The middle of a Shot whose end is not found yet would be
     /// another one with every piece, so there it is the first ten seconds or so.
     func framesOfPicture(_ shot: Range<Int>) -> Range<Int> {
-        isUnfinished && shot.upperBound == project.shots.found.upperBound ? shot.prefix(ProxyPass.pieceLength) : shot
+        isOpen(shot) ? shot.prefix(ProxyPass.pieceLength) : shot
     }
 
     /// Makes what is missing, for example because the app was closed right after the search.

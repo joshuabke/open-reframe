@@ -15,6 +15,9 @@ public struct ProjectEditor: Sendable {
     public var canUndo: Bool { !past.isEmpty || gestureStart.map { $0 != project.shots } ?? false }
     public var canRedo: Bool { !future.isEmpty }
 
+    /// A finger is on a Shot. An edit from elsewhere would end the gesture, and the rest of it would begin anew.
+    public var isInGesture: Bool { gestureStart != nil }
+
     /// One step for undo, or none if nothing changes: `editor.edit { $0.split(at: 120) }`.
     public mutating func edit(_ change: (ShotList) -> ShotList) {
         endGesture()
