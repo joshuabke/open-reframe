@@ -27,11 +27,13 @@ public struct PreviewPicture: @unchecked Sendable {
     /// The film cannot be played on this device any more. `reload` tries again.
     public private(set) var isBroken = false
     /// Played again and again, as far as the film has it. Without it the film runs to the end and stops there.
+    ///
+    /// A player that is running does not notice that this changes, unless it is outside. Every change of its item, also of
+    /// the time where it ends, throws away what it has decoded ahead, and that is seen and heard. So `nextPicture` looks
+    /// for the end.
     public var repeated: Range<Int>? {
         didSet {
             guard repeated != oldValue else { return }
-            limit()
-            if goal <= end { dropNext() }
             guard isPlaying, let loop, isWaiting || !loop.contains(frame) else { return prepare() }
             isWaiting = false
             frame = loop.lowerBound
@@ -68,7 +70,6 @@ public struct PreviewPicture: @unchecked Sendable {
         close()
         isBroken = false
         deck = open()
-        limit()
         ask()
     }
 
@@ -85,7 +86,6 @@ public struct PreviewPicture: @unchecked Sendable {
         let old = self.film.range
         guard film.range.lowerBound == old.lowerBound, film.range.upperBound > old.upperBound else { return }
         self.film = film
-        limit()
         if isWaiting {
             isWaiting = false
             frame = old.upperBound
@@ -142,13 +142,14 @@ public struct PreviewPicture: @unchecked Sendable {
     /// The picture that belongs on the screen, if it is another than before.
     /// - Parameter time: when it will be seen, by the clock of the screen.
     public func nextPicture(at time: CFTimeInterval) -> PreviewPicture? {
+        if isPlaying, !isWaiting, !isSeeking, let loop, deck?.hasReached(loop.upperBound, at: time) == true { goBack(to: loop) }
         if let nextStart, time >= nextStart { change() }
         guard let deck else { return nil }
         let isMoving = isPlaying && !isWaiting
         if !isMoving && !isSeeking && last != frame { patience -= 1 }
         guard let picture = deck.picture(at: time) else { return nil }
         if isMoving {
-            // The first picture behind the end may come before the player stops or goes back.
+            // Those behind the end may still come while the player goes back.
             guard bounds.contains(picture.frame) else { return nil }
             if !isSeeking {
                 frame = picture.frame
@@ -176,9 +177,11 @@ public struct PreviewPicture: @unchecked Sendable {
     /// The end of the deck is close, and the film goes on behind it. Three seconds are enough to get another one ready.
     private var isBehind: Bool { goal > end && Double(end - frame) < 3 * film.clock.rate.framesPerSecond }
 
-    /// The first frame behind the last repeated one is not to be seen.
-    private func limit() {
-        for deck in [deck, next] { if let deck { deck.stop(at: goal < deck.film.range.upperBound ? goal : nil) } }
+    private func goBack(to loop: Range<Int>) {
+        // Or what follows is heard until the first frame is found.
+        deck?.player.pause()
+        frame = loop.lowerBound
+        ask()
     }
 
     // MARK: The decks
@@ -213,7 +216,6 @@ public struct PreviewPicture: @unchecked Sendable {
                 // Nothing is heard now, so another deck may simply take its place.
                 deck?.close()
                 (deck, next, nextStart) = (next ?? open(), nil, nil)
-                limit()
             } else {
                 dropNext()
             }
@@ -234,7 +236,6 @@ public struct PreviewPicture: @unchecked Sendable {
         guard isPlaying, !isWaiting, !isSeeking, isBehind, next == nil, let deck, deck !== alone else { return }
         let next = open()
         self.next = next
-        limit()
         Task {
             let start = await next.follow(deck)
             // Without a start it takes over when the first one has ended, a moment later.
@@ -280,15 +281,14 @@ public struct PreviewPicture: @unchecked Sendable {
     func stopFromOutside() { deck?.player.pause() }
 
     private func ended() {
-        if nextStart != nil {
+        if nextStart != nil, goal > end {
             change()
             dropPrevious()
         } else if goal > end {
             frame = end
             ask()
         } else if let loop {
-            frame = loop.lowerBound
-            ask()
+            goBack(to: loop)
         } else if film.isWhole {
             isPlaying = false
             show(film.range.upperBound - 1)
