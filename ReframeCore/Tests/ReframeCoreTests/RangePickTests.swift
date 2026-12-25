@@ -52,6 +52,16 @@ struct RangePickTests {
         #expect(pick.range == 0 ..< 10_000)
     }
 
+    /// The screen says a second for the shortest part and a minute for the first one, whatever the rate.
+    @Test(arguments: FrameRate.standard + [FrameRate(72, 5), FrameRate(5)]) func timesInWords(_ rate: FrameRate) {
+        var pick = RangePick(length: rate.frames(in: 600), rate: rate)
+        #expect(rate.wholeSeconds(of: pick.range.count) == 60)
+        pick.step(.start, seconds: 1)
+        #expect(rate.wholeSeconds(of: pick.range.lowerBound) == 1)
+        pick.move(.end, to: 0)
+        #expect(rate.wholeSeconds(of: pick.range.count) == 1)
+    }
+
     /// Up to a second: nothing to pick, and no crash.
     @Test(arguments: [1, 5, 30]) func aVeryShortSource(_ length: Int) {
         var pick = RangePick(length: length, rate: rate)

@@ -20,7 +20,6 @@ struct RangeScreen: View {
     }
 
     var body: some View {
-        let seconds = { (frames: Int) in pick.rate.seconds(of: frames) }
         Page(spacing: 14) { height in
             VStack(alignment: .leading, spacing: 8) {
                 Title(pick.isLong ? "Welchen Teil brauchst du?" : "Alles oder nur ein Teil?")
@@ -31,8 +30,8 @@ struct RangeScreen: View {
             FilmStrip(pick: $pick, pictures: strip, count: Self.stripCount) { player?.show(frame(at: $0)) }
                 .padding(.horizontal, 10)
             HStack(spacing: 8) {
-                time("Anfang", .start, seconds(pick.range.lowerBound))
-                time("Ende", .end, seconds(pick.range.upperBound))
+                time("Anfang", .start, pick.range.lowerBound)
+                time("Ende", .end, pick.range.upperBound)
             }
         } bottom: {
             Note(pick.isWhole && !pick.isLong ? "Ausgewählt: das ganze Video" : "Ausgewählt: \(clock(pick.range.count))")
@@ -64,8 +63,8 @@ struct RangeScreen: View {
     }
 
     private func clock(_ frames: Int) -> String {
-        let seconds = pick.rate.seconds(of: frames)
-        return "\(Texts.clock(seconds)) \(seconds < 3600 ? "Minuten" : "Stunden")"
+        let seconds = pick.rate.wholeSeconds(of: frames)
+        return "\(Texts.clock(Double(seconds))) \(seconds < 3600 ? "Minuten" : "Stunden")"
     }
 
     /// The first or the last picture of the part.
@@ -93,12 +92,12 @@ struct RangeScreen: View {
         .clipShape(.rect(cornerRadius: 8))
     }
 
-    private func time(_ name: LocalizedStringKey, _ edge: RangePick.Edge, _ seconds: Double) -> some View {
+    private func time(_ name: LocalizedStringKey, _ edge: RangePick.Edge, _ frame: Int) -> some View {
         HStack(spacing: 0) {
             step(.iconLeft, edge, -1).accessibilityLabel(edge == .start ? "Anfang eine Sekunde früher" : "Ende eine Sekunde früher")
             VStack(spacing: 0) {
                 Text(name).lettering(.fieldName).foregroundStyle(.muted)
-                Text(verbatim: Texts.clock(seconds)).lettering(.fieldValue)
+                Text(verbatim: Texts.clock(Double(pick.rate.wholeSeconds(of: frame)))).lettering(.fieldValue)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.5)

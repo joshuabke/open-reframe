@@ -59,7 +59,7 @@ struct FilmStrip: View {
             .padding(.vertical, -3)
             .accessibilityElement()
             .accessibilityLabel(edge == .start ? "Anfang des Teils" : "Ende des Teils")
-            .accessibilityValue(Texts.clock(pick.rate.seconds(of: edge == .start ? pick.range.lowerBound : pick.range.upperBound)))
+            .accessibilityValue(Texts.clock(Double(pick.rate.wholeSeconds(of: edge == .start ? pick.range.lowerBound : pick.range.upperBound))))
             .accessibilityAdjustableAction { direction in
                 pick.step(edge, seconds: direction == .increment ? 10 : -10)
                 moved(edge)

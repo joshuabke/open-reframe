@@ -56,6 +56,10 @@ extension FrameRate {
         Int((2 * Int64(seconds) * Int64(numerator) + Int64(denominator)) / (2 * Int64(denominator)))
     }
 
+    /// Closest number of seconds, the way back from `frames(in:)`. A second of 14.4 frames is 14 of them, and cut off it
+    /// would read as none.
+    public func wholeSeconds(of frames: Int) -> Int { Int(seconds(of: frames).rounded()) }
+
     /// For texts and bars. Positions are compared as frames.
     public func seconds(of frames: Int) -> Double { Double(frames) * Double(denominator) / Double(numerator) }
 }
