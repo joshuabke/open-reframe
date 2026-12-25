@@ -354,7 +354,7 @@ final class AutoframeTests: AppCase {
         try audit()
         tap("Abbrechen")
         tap("Alle Shots")
-        XCTAssert(app.buttons["Den unsicheren ansehen"].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Die 2 unsicheren ansehen"].waitForExistence(timeout: 10))
         try audit()
     }
 }
