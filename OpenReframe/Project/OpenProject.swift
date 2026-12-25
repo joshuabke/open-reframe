@@ -54,9 +54,14 @@ final class OpenProject {
         file.save(project)
     }
 
-    /// Opens the video for the screen that picks a part.
+    /// Opens the video for the screen that picks a part. An error says something about the video only if this was not
+    /// broken off, by a search that has started or because the app came back, and if the app is active. Otherwise the
+    /// screen is gone, or `returns` lets it open the video again.
     func open() async {
-        do { _ = try await openSource() } catch { if UIApplication.shared.applicationState != .background { fail(error) } }
+        do { _ = try await openSource() } catch {
+            guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+            fail(error)
+        }
     }
 
     private func openSource() async throws -> Source {
@@ -82,6 +87,8 @@ final class OpenProject {
     /// After a problem.
     func tryAgain() {
         problem = nil
+        // The screen that picks a part opens the video again. A search would run behind it.
+        guard !isPickingAgain else { return }
         if project.state == .failed { change { $0.startSearch(in: $0.range) } }
         if project.state == .searchingForCuts { search() }
     }

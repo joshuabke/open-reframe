@@ -47,7 +47,7 @@ struct RangeScreen: View {
         }
         .task(id: project.returns) {
             await project.open()
-            guard let source = project.source else { return }
+            guard !Task.isCancelled, let source = project.source else { return }
             if player == nil { player = PartPlayer(source, frame: pick.range.lowerBound) }
             let places = (0 ..< Self.stripCount).filter { strip[$0] == nil }
             let frames = places.map { (2 * $0 + 1) * pick.length / (2 * Self.stripCount) }
