@@ -16,13 +16,19 @@ public struct Suggestion: Equatable, Sendable {
     public static let unsureBelow = 0.5
 }
 
+/// What a run of Autoframe gives back.
+public struct AutoframeResult: Equatable, Sendable {
+    public var suggestions: [Suggestion] = []
+    /// No face, no person and nothing that clearly moves in one place. These Shots stay as they are, and the app tells how
+    /// many there are.
+    public var withoutSubject: [Range<Int>] = []
+}
+
 /// A reason for a low Confidence. Stored as text, so one from a newer version does no harm.
 public struct Doubt: RawRepresentable, Codable, Hashable, Sendable {
     public let rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
 
-    /// No face, no person and nothing that moves.
-    public static let nothingFound = Doubt(rawValue: "nothingFound")
     /// Two subjects, and only one fits into the Crop.
     public static let onlyOneFits = Doubt(rawValue: "onlyOneFits")
     /// The subject does not stay inside a still Crop.

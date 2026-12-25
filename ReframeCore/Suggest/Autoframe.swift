@@ -6,7 +6,9 @@ import Foundation
 ///
 ///     let start = project.shots
 ///     let found = try await Autoframe(project, proxy: folder.proxy).run(start.forAutoframe) { … }
-///     editor.edit { $0.withSuggestions(found, since: start) }
+///     editor.edit { $0.withSuggestions(found.suggestions, since: start) }
+///
+/// Shots without a Subject are listed in `withoutSubject` and stay as they are.
 ///
 /// A cancelled run throws before it gives back anything, so the Project stays as it is. Another target ratio needs another
 /// run.
@@ -28,21 +30,24 @@ public struct Autoframe: Sendable {
 
     /// - Parameter shots: their frames.
     /// - Parameter progress: gets the number of Shots that are done, after every Shot.
-    public func run(_ shots: [Range<Int>], progress: @Sendable (Int) -> Void = { _ in }) async throws -> [Suggestion] {
+    public func run(_ shots: [Range<Int>], progress: @Sendable (Int) -> Void = { _ in }) async throws -> AutoframeResult {
         var pictures = ProxyPictures(proxy: proxy, range: range, rate: formula.rate)
         let study = PictureStudy()
-        var found: [Suggestion] = []
-        for shot in shots {
+        var found = AutoframeResult()
+        for (index, shot) in shots.enumerated() {
             precondition(!shot.isEmpty && shot.clamped(to: range) == shot)
             var sightings: [Sighting] = []
             try await pictures.visit(Self.samples(of: shot, formula.rate)) { number, frame, turn in
                 sightings.append(try await study.sight(frame, number: number - shot.lowerBound, turn: turn))
             }
-            let result = CropChoice(formula: formula, sourceRatio: sourceRatio, count: shot.count, sightings: sightings).result()
-            found.append(Suggestion(
-                shot: shot, crop: result.crop, confidence: result.confidence, doubts: result.doubts, movement: result.movement
-            ))
-            progress(found.count)
+            if let choice = CropChoice(formula: formula, sourceRatio: sourceRatio, count: shot.count, sightings: sightings).result() {
+                found.suggestions.append(Suggestion(
+                    shot: shot, crop: choice.crop, confidence: choice.confidence, doubts: choice.doubts, movement: choice.movement
+                ))
+            } else {
+                found.withoutSubject.append(shot)
+            }
+            progress(index + 1)
         }
         try Task.checkCancellation()
         return found

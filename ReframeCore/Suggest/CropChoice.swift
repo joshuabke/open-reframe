@@ -23,6 +23,7 @@ struct CropChoice {
     }
 
     struct Result: Equatable {
+        /// The centre, where there is nothing to choose.
         var crop = KeyCrop(cx: 0.5, cy: 0.5, s: 1)
         var confidence: Double
         var doubts: [Doubt] = []
@@ -32,15 +33,17 @@ struct CropChoice {
     /// Less than this is no choice: both ratios are the same.
     private static let leastRoom = 0.002
 
-    func result() -> Result {
+    /// Nil if there is no Subject. Then no place is better than another.
+    func result() -> Result? {
         guard 1 - size > Self.leastRoom else { return Result(confidence: 1) }
         let tracks = Track.follow(sightings, sourceRatio: sourceRatio)
         let lasting = tracks.filter { isLasting($0.seen.count) }
         let faces = lasting.filter { isLasting($0.seen.count { $0.head.isFace }) }
         let others = lasting.filter { !isLasting($0.seen.count { $0.head.isFace }) }
-        var result = if !faces.isEmpty { choose(faces, beside: others, certainty: 0.95) }
+        let choice = if !faces.isEmpty { choose(faces, beside: others, certainty: 0.95) }
             else if !lasting.isEmpty { choose(lasting, beside: [], certainty: 0.75) }
-            else { chooseByMovement(hasGlimpse: !tracks.isEmpty) }
+            else { chooseByMovement() }
+        guard var result = choice else { return nil }
         // The less a Crop cuts off, the less it can be wrong.
         result.confidence = 1 - (1 - result.confidence) * min(1, (1 - size) / 0.25)
         return result
@@ -54,8 +57,8 @@ struct CropChoice {
     }
 
     /// Large before small, lasting before short.
-    private func weight(_ track: Track) -> Double {
-        let size = track.seen.reduce(0) { $0 + $1.head.core.x.length } / Double(track.seen.count)
+    private func weight(_ track: Track, by part: KeyPath<Track.Head, Box> = \.core) -> Double {
+        let size = track.seen.reduce(0) { $0 + $1.head[keyPath: part].x.length } / Double(track.seen.count)
         return pow(size, 1.5) * pow(Double(track.seen.count) / Double(sightings.count), 2)
     }
 
@@ -73,22 +76,21 @@ struct CropChoice {
         } / Double(track.seen.count)
     }
 
-    /// Share of the pictures in which the whole head is inside, hair and all. Of a head that is larger than the Crop the
-    /// hair may be cut, but not the face.
+    /// Share of the pictures in which the face is inside, or as much of it as this Crop can hold. Hair that is cut is no
+    /// reason to look for a better place: `cover` has already found the one that shows most of it.
     private func inside(_ track: Track, _ place: (Track.Spot) -> (centre: Double, size: Double)) -> Double {
         Double(track.seen.count { spot in
             let place = place(spot)
-            let span = spot.head.box[axis].length <= place.size ? spot.head.box[axis] : spot.head.core[axis]
-            return visible(span, place.centre, place.size) * min(1, place.size / span.length) > 0.9
+            return visible(spot.head.core[axis], place.centre, place.size) > 0.9
         }) / Double(track.seen.count)
     }
 
     /// - Parameter others: people without a face. The Crop is not for them, but they may be as important.
     private func choose(_ tracks: [Track], beside others: [Track], certainty: Double) -> Result {
-        let most = tracks.map(weight).max()!
+        let most = tracks.map { weight($0) }.max()!
         // Whoever is less than half as large belongs to the background.
         let subjects = tracks.filter { weight($0) >= 0.35 * most }
-        let weights = subjects.map(weight)
+        let weights = subjects.map { weight($0) }
         // The most important one comes first. The others count only as long as he stays as visible as he can be.
         let main = weights.firstIndex(of: weights.max()!)!
         let need = 0.99 * best { cover(subjects[main], $0) }.highest
@@ -107,13 +109,15 @@ struct CropChoice {
         let grouped = group.reduce(0) { $0 + weights[$1] }
         let stay = group.reduce(0) { $0 + weights[$1] * inside(subjects[$1]) { _ in (centre, size) } } / grouped
         doubts.append((.subjectLeaves, max(0.25, stay * stay * stay)))
-        let outside = subjects.indices.filter { !group.contains($0) }.map { subjects[$0] } + others.filter { cover($0, centre) < 0.5 }
-        let rival = (outside.map(weight).max() ?? 0) / weights[main]
+        // Without a face only the whole head can be compared.
+        let rivals = subjects.indices.filter { !group.contains($0) }.map { weights[$0] / weights[main] }
+            + others.filter { cover($0, centre) < 0.5 }.map { weight($0, by: \.box) / weight(subjects[main], by: \.box) }
+        let rival = rivals.max() ?? 0
         doubts.append((.onlyOneFits, rival < 0.35 ? 1 : 1 - 0.6 * min(1, rival)))
         let seen = Double(Set(spots.map(\.sample)).count) / Double(sightings.count)
         doubts.append((.seldomSeen, min(1, seen / 0.85)))
         // A face says where it is in every picture, whatever the camera does. Shoulders are less exact.
-        if camera.isFast, !spots.contains(where: \.head.isFace) { doubts.append((.cameraMoves, 0.8)) }
+        if camera.isFast, !spots.contains(where: \.head.isFace) { doubts.append((.cameraMoves, 0.6)) }
         result.doubt(doubts)
         result.movement = movement(of: subjects[main], still: inside(subjects[main]) { _ in (centre, size) })
         return result
@@ -136,16 +140,12 @@ struct CropChoice {
 
     // MARK: Whatever moves
 
-    private func chooseByMovement(hasGlimpse: Bool) -> Result {
-        var nothing = Result(confidence: 0.1, doubts: [hasGlimpse ? .seldomSeen : .nothingFound])
-        if camera.isFast {
-            nothing.doubts.append(.cameraMoves)
-            return nothing
-        }
+    private func chooseByMovement() -> Result? {
+        guard !camera.isFast else { return nil }
         let changes = sightings.compactMap(\.change).filter { !$0.isLost }
         let cells = changes.reduce(0) { $0 + $1.columns * $1.rows }, moved = changes.reduce(0) { $0 + $1.moved.count }
         // Hardly anything, only now and then, or everywhere: then it is no subject.
-        guard 250 * moved >= cells, 2 * moved <= cells, 3 * changes.count(where: { !$0.moved.isEmpty }) >= changes.count, moved > 0 else { return nothing }
+        guard 250 * moved >= cells, 2 * moved <= cells, 3 * changes.count(where: { !$0.moved.isEmpty }) >= changes.count, moved > 0 else { return nil }
 
         // How much of the movement lies in each part of the axis.
         let parts = axis == .x ? changes[0].columns : changes[0].rows
@@ -164,7 +164,7 @@ struct CropChoice {
         let centre = best.closest(to: (span(low).lowerBound + span(high).upperBound) / 2)
         // Movement all over the picture gives as much as the Crop is large, and that says nothing.
         let concentration = (value(centre) - size) / (1 - size)
-        guard concentration > 0.7 else { return nothing }
+        guard concentration > 0.7 else { return nil }
         return Result(crop: key(centre), confidence: 0.7 * concentration + 0.02)
     }
 

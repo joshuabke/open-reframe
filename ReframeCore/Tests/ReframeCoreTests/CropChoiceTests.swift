@@ -17,9 +17,9 @@ private func change(_ cells: [Int] = [], shift: Double = 0, isLost: Bool = false
 }
 
 /// Three pictures a second at 24 frames per second, so every eighth frame.
-private func choice(
+private func search(
     _ count: Int = 10, source: Double = 16.0 / 9, target: Double = 9.0 / 16, _ sighting: (Int) -> Sighting
-) -> CropChoice.Result {
+) -> CropChoice.Result? {
     let sightings = (0 ..< count).map { index in
         var sighting = sighting(index)
         sighting.frame = 8 * index
@@ -28,6 +28,13 @@ private func choice(
     }
     let formula = CropFormula(sourceRatio: source, targetRatio: target, rate: FrameRate(24))
     return CropChoice(formula: formula, sourceRatio: source, count: 8 * (count - 1) + 1, sightings: sightings).result()
+}
+
+/// Where there is a Subject. Without one, nothing about the Confidence is true.
+private func choice(
+    _ count: Int = 10, source: Double = 16.0 / 9, target: Double = 9.0 / 16, _ sighting: (Int) -> Sighting
+) -> CropChoice.Result {
+    search(count, source: source, target: target, sighting) ?? .init(confidence: .nan)
 }
 
 struct CropChoiceTests {
@@ -70,16 +77,23 @@ struct CropChoiceTests {
         }
     }
 
-    @Test func aCutHeadIsNotCertain() {
+    @Test func cutHairIsNoDoubt() {
         // Two places: the face is always inside, but the hair would need a wider Crop.
         let hair = choice { index in Sighting(frame: 0, faces: [face(index < 5 ? 0.42 : 0.62, width: 0.1, gaze: 0.9)]) }
         #expect(holds(hair.crop, 0.42, width: 0.09) && holds(hair.crop, 0.61, width: 0.09))
-        #expect(hair.confidence < Suggestion.unsureBelow && hair.doubts == [.subjectLeaves])
-        // Larger than the Crop: hair may be cut, the face may not.
-        let close = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: 0.3)]) }
-        #expect(holds(close.crop, 0.5, width: 0.3) && close.confidence > 0.9)
-        let closer = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: 0.4)]) }
-        #expect(closer.confidence < Suggestion.unsureBelow && closer.doubts == [.subjectLeaves])
+        #expect(hair.confidence > 0.9 && hair.doubts.isEmpty)
+    }
+
+    @Test(arguments: [0.3, 0.4, 0.6]) func aFaceLargerThanTheCrop(_ width: Double) {
+        // Another place would not show more of it, so there is nothing to look at again.
+        let close = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: width)]) }
+        #expect(abs(close.crop.cx - 0.5) < 0.01 && close.confidence > 0.9 && close.doubts.isEmpty)
+        // At the edge of the picture, and it holds its head a little differently in every picture.
+        let edge = choice { index in Sighting(frame: 0, faces: [face(0.95 - width / 2 + 0.01 * Double(index % 3), width: width)]) }
+        #expect(edge.confidence > 0.9 && edge.doubts.isEmpty)
+        // But half of the time it is somewhere else, and only a Movement would help.
+        let leaves = choice { index in Sighting(frame: 0, faces: [face(index < 5 ? 0.3 : 0.7, width: width)]) }
+        #expect(width > 0.5 || leaves.confidence < Suggestion.unsureBelow && leaves.doubts == [.subjectLeaves])
     }
 
     @Test func theMainPersonComesFirst() {
@@ -88,11 +102,19 @@ struct CropChoiceTests {
         #expect(holds(result.crop, 0.2, width: 0.1) && result.doubts == [.onlyOneFits])
     }
 
-    @Test(arguments: [0.08, 0.2, 0.4]) func somebodyWithoutAFaceCountsToo(_ width: Double) {
-        // At the head of this person nobody was recognised, but the Shot shows two.
+    @Test(arguments: [0.24, 0.4]) func somebodyWithoutAFaceCountsToo(_ width: Double) {
+        // At the head of this person nobody was recognised, but the Shot shows two of the same size.
         let result = choice { _ in Sighting(frame: 0, faces: [face(0.15, width: 0.1)], people: [person(0.8, width: width)]) }
-        #expect(holds(result.crop, 0.15, width: 0.1))
-        #expect(width < 0.1 ? result.doubts.isEmpty : result.confidence < Suggestion.unsureBelow && result.doubts == [.onlyOneFits])
+        #expect(holds(result.crop, 0.15, width: 0.1) && result.confidence < Suggestion.unsureBelow && result.doubts == [.onlyOneFits])
+        // He goes after half of the Shot.
+        let short = choice { index in Sighting(frame: 0, faces: [face(0.15, width: 0.1)], people: index < 5 ? [person(0.8, width: 0.24)] : []) }
+        #expect(short.confidence > 0.8 && short.doubts.isEmpty)
+        // People in the background, however many there are.
+        let small = choice { _ in Sighting(frame: 0, faces: [face(0.15, width: 0.1)], people: [person(0.5, width: 0.08), person(0.7, width: 0.1), person(0.9, width: 0.1)]) }
+        #expect(small.confidence > 0.9 && small.doubts.isEmpty)
+        // Half as large as the head in front is not enough for a "?" either.
+        let behind = choice { _ in Sighting(frame: 0, faces: [face(0.15, width: 0.1)], people: [person(0.8, width: 0.17)]) }
+        #expect(behind.confidence > Suggestion.unsureBelow)
         // Next to the face, inside the same Crop, he is no rival.
         let beside = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: 0.06)], people: [person(0.6, width: 0.1)]) }
         #expect(beside.confidence > 0.9 && beside.doubts.isEmpty)
@@ -103,7 +125,8 @@ struct CropChoiceTests {
             let x = 0.6 - 0.05 * Double(index)
             return Sighting(frame: 0, faces: people ? [] : [face(x)], people: people ? [person(x)] : [], change: index > 0 ? change(shift: 0.05) : nil)
         }
-        #expect(choice(4) { picture($0, true) }.doubts == [.cameraMoves])
+        let people = choice(4) { picture($0, true) }
+        #expect(people.doubts == [.cameraMoves] && people.confidence < Suggestion.unsureBelow)
         #expect(choice(4) { picture($0, false) }.doubts.isEmpty)
     }
 
@@ -171,8 +194,11 @@ struct CropChoiceTests {
     }
 
     @Test func aFaceInOneOfTenPictures() {
-        let alone = choice { index in Sighting(frame: 0, faces: index == 4 ? [face(0.9)] : []) }
-        #expect(alone.crop == KeyCrop(cx: 0.5, cy: 0.5, s: 1) && alone.confidence < 0.2 && alone.doubts == [.seldomSeen])
+        // As good as nobody.
+        #expect(search { index in Sighting(frame: 0, faces: index == 4 ? [face(0.9)] : []) } == nil)
+        // Somebody who is there for a third of the Shot is a Subject, but it is worth a look.
+        let third = choice(12) { index in Sighting(frame: 0, faces: index < 4 ? [face(0.9)] : []) }
+        #expect(holds(third.crop, 0.9) && third.confidence < Suggestion.unsureBelow && third.doubts == [.seldomSeen])
         // And it does not win against somebody who is there all the time.
         let beside = choice { index in Sighting(frame: 0, faces: index == 4 ? [face(0.9, width: 0.2)] : [], people: [person(0.25)]) }
         #expect(holds(beside.crop, 0.25) && beside.confidence > Suggestion.unsureBelow)
@@ -197,8 +223,7 @@ struct CropChoiceTests {
     }
 
     @Test(arguments: [1, 2, 3, 40]) func nothingToSee(_ count: Int) {
-        let result = choice(count) { _ in Sighting(frame: 0) }
-        #expect(result.crop == KeyCrop(cx: 0.5, cy: 0.5, s: 1) && result.confidence < 0.2 && result.doubts == [.nothingFound] && result.movement == nil)
+        #expect(search(count) { _ in Sighting(frame: 0) } == nil)
     }
 
     @Test func aShotOfOneFrame() {
@@ -209,7 +234,8 @@ struct CropChoiceTests {
     @Test func theSameRatioNeedsNoChoice() {
         #expect(choice(target: 16.0 / 9) { _ in Sighting(frame: 0) } == .init(confidence: 1))
         // Hardly anything is cut off, so there is hardly anything to be wrong about.
-        #expect(choice(target: 1.7) { _ in Sighting(frame: 0) }.confidence > 0.8)
+        let twoAtTheEdges = { (_: Int) in Sighting(frame: 0, faces: [face(0.02, width: 0.04), face(0.98, width: 0.04)]) }
+        #expect(choice(target: 1.7, twoAtTheEdges).confidence > 0.8 && choice(target: 1, twoAtTheEdges).confidence < Suggestion.unsureBelow)
     }
 
     // MARK: What moves
@@ -219,13 +245,10 @@ struct CropChoiceTests {
         let result = choice { index in Sighting(frame: 0, change: index > 0 ? change(cells) : nil) }
         #expect(holds(result.crop, 7.0 / 32, width: 2.0 / 32) && result.confidence > Suggestion.unsureBelow && result.confidence < 0.75)
         // All over the picture.
-        let spread = choice { index in Sighting(frame: 0, change: index > 0 ? change(Array(stride(from: 0, to: 576, by: 5))) : nil) }
-        #expect(spread.crop == KeyCrop(cx: 0.5, cy: 0.5, s: 1) && spread.confidence < 0.2 && spread.doubts == [.nothingFound])
-        // Behind a fast camera nothing is certain.
-        let fast = choice { index in Sighting(frame: 0, change: index > 0 ? change(cells, shift: 0.1) : nil) }
-        #expect(fast.crop == KeyCrop(cx: 0.5, cy: 0.5, s: 1) && fast.confidence < 0.2 && fast.doubts == [.nothingFound, .cameraMoves])
-        let lost = choice { index in Sighting(frame: 0, change: index > 0 ? change(isLost: true) : nil) }
-        #expect(lost.confidence < 0.2 && lost.doubts.contains(.cameraMoves))
+        #expect(search { index in Sighting(frame: 0, change: index > 0 ? change(Array(stride(from: 0, to: 576, by: 5))) : nil) } == nil)
+        // Behind a fast camera nothing is clear.
+        #expect(search { index in Sighting(frame: 0, change: index > 0 ? change(cells, shift: 0.1) : nil) } == nil)
+        #expect(search { index in Sighting(frame: 0, change: index > 0 ? change(cells, isLost: true) : nil) } == nil)
     }
 
     // MARK: Movement possible

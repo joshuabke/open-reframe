@@ -154,13 +154,14 @@ extension TestVideo {
         #expect(Autoframe.samples(of: 0 ..< 1200, FrameRate(120)).count == 31)
     }
 
-    /// Eyes and mouth are around 0.55 in both pictures. A 4:5 Crop holds the whole face. The Shots reach over the border
+    /// Eyes and mouth are around 0.55 in both pictures. The faces are as wide as the Crop. The Shots reach over the border
     /// of two pieces.
     @Test(arguments: [0, 90, 180, 270]) func facesInAnyDirection(_ rotation: Int) async throws {
         let scenes = [Scene(length: 280, still: .init(name: "schnitt-a")), Scene(length: 60, still: .init(name: "schnitt-b"))]
         let (width, height) = rotation % 180 == 0 ? (640, 360) : (360, 640)
-        try await TestVideo.stills(scenes, width: width, height: height, rotation: rotation).suggest(TargetRatio(4, 5)!) { autoframe, _ in
-            let found = try await autoframe.run([250 ..< 280, 280 ..< 340, 339 ..< 340])
+        try await TestVideo.stills(scenes, width: width, height: height, rotation: rotation).suggest { autoframe, _ in
+            let found = try await autoframe.run([250 ..< 280, 280 ..< 340, 339 ..< 340]).suggestions
+            try #require(found.count == 3)
             #expect((0.48 ... 0.62).contains(found[0].crop.cx) && (0.48 ... 0.62).contains(found[1].crop.cx) && (0.48 ... 0.62).contains(found[2].crop.cx))
             #expect(found.allSatisfy { $0.confidence > 0.8 && $0.movement == nil && $0.crop.cy == 0.5 && $0.crop.s == 1 })
         }
@@ -170,8 +171,8 @@ extension TestVideo {
     @Test func pixelsThatAreNotSquare() async throws {
         var video = TestVideo.stills([Scene(length: 30, still: .init(name: "schnitt-a"))], width: 480)
         video.pixelAspect = (4, 3)
-        try await video.suggest(TargetRatio(4, 5)!) { autoframe, _ in
-            let found = try await autoframe.run([0 ..< 30])
+        try await video.suggest { autoframe, _ in
+            let found = try await autoframe.run([0 ..< 30]).suggestions
             #expect(abs(autoframe.sourceRatio - 16.0 / 9) < 0.01 && (0.48 ... 0.62).contains(found[0].crop.cx) && found[0].confidence > 0.8)
         }
     }
@@ -179,14 +180,15 @@ extension TestVideo {
     /// Now the Crop can only go up and down.
     @Test func aTargetWiderThanTheSource() async throws {
         try await TestVideo.stills([Scene(length: 30, still: .init(name: "k09"))], width: 480).suggest(TargetRatio(16, 9)!) { autoframe, _ in
-            let found = try await autoframe.run([0 ..< 30])
+            let found = try await autoframe.run([0 ..< 30]).suggestions
             #expect(found[0].crop.cx == 0.5 && found[0].crop.cy < 0.42 && found[0].confidence > 0.8)
         }
     }
 
     @Test func somethingThatMoves() async throws {
         try await TestVideo.stills([Scene(length: 60, look: 5, objects: .left), Scene(length: 60, look: 5, objects: .left, disturbances: [.flicker])]).suggest { autoframe, _ in
-            let found = try await autoframe.run([0 ..< 60, 60 ..< 120])
+            let found = try await autoframe.run([0 ..< 60, 60 ..< 120]).suggestions
+            try #require(found.count == 2)
             #expect((0.1 ... 0.3).contains(found[0].crop.cx) && (0.1 ... 0.3).contains(found[1].crop.cx))
             #expect(found.allSatisfy { $0.confidence > Suggestion.unsureBelow && $0.movement == nil })
         }
@@ -194,17 +196,27 @@ extension TestVideo {
 
     @Test func twoPeopleAreUnsure() async throws {
         try await TestVideo.stills([Scene(length: 30, still: .init(name: "k01"))]).suggest { autoframe, _ in
-            let found = try await autoframe.run([0 ..< 30])
+            let found = try await autoframe.run([0 ..< 30]).suggestions
             #expect(found[0].confidence < 0.6 && found[0].doubts.contains(.onlyOneFits))
         }
     }
 
     @Test func nothingButTheCamera() async throws {
-        // A slow pan, a still picture and black.
-        let scenes = [Scene(length: 50, look: 5, objects: .none, pan: 0.004), Scene(length: 50, look: 3, objects: .none), Scene(length: 50, look: 3, objects: .none, disturbances: [.blackout(at: 0, lasting: 50)])]
+        // A slow pan, a still picture and black, and then something that moves.
+        let scenes = [Scene(length: 50, look: 5, objects: .none, pan: 0.004), Scene(length: 50, look: 3, objects: .none), Scene(length: 50, look: 3, objects: .none, disturbances: [.blackout(at: 0, lasting: 50)]), Scene(length: 50, look: 5, objects: .left)]
         try await TestVideo.stills(scenes).suggest { autoframe, _ in
-            let found = try await autoframe.run([0 ..< 50, 50 ..< 100, 100 ..< 150])
-            #expect(found.allSatisfy { $0.crop == KeyCrop(cx: 0.5, cy: 0.5, s: 1) && $0.confidence < Suggestion.unsureBelow && $0.doubts.contains(.nothingFound) })
+            // The user has framed the second one himself and asks for it.
+            let start = ShotList(range: 0 ..< 200, cuts: [50, 100, 150]).zoomed(1, to: 2)
+            let done = Mutex<[Int]>([])
+            let found = try await autoframe.run(start.map(\.frames)) { number in done.withLock { $0.append(number) } }
+            #expect(found.withoutSubject == [0 ..< 50, 50 ..< 100, 100 ..< 150] && found.suggestions.map(\.shot) == [150 ..< 200])
+            #expect(done.withLock { $0 } == [1, 2, 3, 4])
+            // They stay as they are, without a "?".
+            let result = start.withSuggestions(found.suggestions, since: start)
+            #expect(Array(result.prefix(3)) == Array(start.prefix(3)) && result[3].mode == .autoframe && !result.contains(where: \.isUnsure))
+            let asked = try await autoframe.run([50 ..< 100])
+            #expect(asked == AutoframeResult(withoutSubject: [50 ..< 100]))
+            #expect(start.withSuggestions(asked.suggestions, since: start, asked: 50 ..< 100) == start)
         }
     }
 
@@ -242,7 +254,7 @@ extension TestVideo {
             let late = Task { try await autoframe.run([0 ..< 1]) { _ in withUnsafeCurrentTask { $0?.cancel() } } }
             await #expect(throws: CancellationError.self) { try await late.value }
             let whole = try await autoframe.run(shots)
-            #expect(whole.map(\.shot) == shots)
+            #expect((whole.suggestions.map(\.shot) + whole.withoutSubject).sorted { $0.lowerBound < $1.lowerBound } == shots)
 
             // The Proxy of another Range, shorter or just as long.
             for range in [0 ..< 700, 100 ..< 500] {
@@ -251,7 +263,8 @@ extension TestVideo {
             }
             // One that is still being made: the film of a piece is there before its state.
             try FileManager.default.removeItem(at: autoframe.proxy.appendingPathComponent("0001.json"))
-            #expect(try await autoframe.run([200 ..< 220]) == [whole[2]])
+            let third = try await autoframe.run([200 ..< 220])
+            #expect(third.suggestions == whole.suggestions.filter { $0.shot == shots[2] } && third.withoutSubject == whole.withoutSubject.filter { $0 == shots[2] })
             await #expect(throws: SuggestionError.self) { try await autoframe.run([310 ..< 330]) }
         }
     }

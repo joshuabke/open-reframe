@@ -71,6 +71,8 @@ struct Suggested: Encodable {
     var rate: FrameRate
     var seconds: Double
     var shots: [Shot]
+    /// First frame of every Shot in which there was nothing to keep inside. They stay as they are.
+    var withoutSubject: [Int]
 }
 
 func fail(_ message: String, code: Int32) -> Never {
@@ -123,7 +125,7 @@ func suggest(_ source: Source, _ ratio: TargetRatio, proxy folder: URL) async th
     let formula = CropFormula(sourceRatio: source.facts.aspectRatio, targetRatio: ratio.value, rate: source.timeline.rate)
     let autoframe = Autoframe(proxy: folder, range: shots.range, formula: formula, sourceRatio: source.facts.aspectRatio)
     let start = ContinuousClock.now
-    let suggestions = try await withQuietOutput {
+    let result = try await withQuietOutput {
         try await autoframe.run(shots.forAutoframe) { done in
             FileHandle.standardError.write(Data("\r\(done) of \(shots.count) Shots".utf8))
         }
@@ -131,14 +133,19 @@ func suggest(_ source: Source, _ ratio: TargetRatio, proxy folder: URL) async th
     let time = ContinuousClock.now - start
     FileHandle.standardError.write(Data("\n".utf8))
     let looks = try await withQuietOutput { try await autoframe.looks(of: shots.map(\.frames)) }
-    let result = shots.withSuggestions(suggestions, since: shots)
-    try printJSON(Suggested(ratio: ratio, rate: source.timeline.rate, seconds: time / .seconds(1), shots: suggestions.enumerated().map { index, found in
-        Suggested.Shot(
-            start: found.shot.lowerBound, end: found.shot.upperBound, crop: found.crop, confidence: found.confidence,
-            isUnsure: result[index].isUnsure, doubts: found.doubts, movement: found.movement,
-            similar: result.similar(to: index, looks).map { .init(start: $0.shot.lowerBound, distance: $0.distance) }
+    let framed = shots.withSuggestions(result.suggestions, since: shots)
+    let suggested = result.suggestions.map { suggestion in
+        let index = framed.index(at: suggestion.shot.lowerBound)!
+        return Suggested.Shot(
+            start: suggestion.shot.lowerBound, end: suggestion.shot.upperBound, crop: suggestion.crop, confidence: suggestion.confidence,
+            isUnsure: framed[index].isUnsure, doubts: suggestion.doubts, movement: suggestion.movement,
+            similar: framed.similar(to: index, looks).map { .init(start: $0.shot.lowerBound, distance: $0.distance) }
         )
-    }))
+    }
+    try printJSON(Suggested(
+        ratio: ratio, rate: source.timeline.rate, seconds: time / .seconds(1), shots: suggested,
+        withoutSubject: result.withoutSubject.map(\.lowerBound)
+    ))
 }
 
 /// The pass deletes pieces it cannot use. Nobody's own files may be among them.
