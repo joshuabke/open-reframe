@@ -1,8 +1,9 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 extension Export {
-    /// The film of a Project as it is now.
+    /// The film of a Project as it is now. The search for Cuts has to be over, or its end would be missing.
     public init(_ source: Source, _ project: Project, size: Size, codec: Codec) throws {
+        guard project.shots.found == project.range else { throw ExportError.invalidShots }
         try self.init(
             source, shots: project.shots.map { Shot(frames: $0.frames, framing: $0.framing) },
             targetRatio: project.targetRatio.value, vmax: project.highestSpeed, size: size, codec: codec

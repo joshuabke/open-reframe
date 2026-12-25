@@ -26,24 +26,48 @@ struct PreviewClock: Equatable, Sendable {
     }
 }
 
-/// What the editor plays: all pieces of the Proxy one behind the other, with the sound of the Source.
+/// What the editor plays: the finished pieces of the Proxy one behind the other, with the sound of the Source.
 public struct PreviewFilm: @unchecked Sendable {
+    /// The frames it has: the Range, or its beginning as long as the pass is running.
     public let range: Range<Int>
+    /// Nothing more comes behind it.
+    public var isWhole: Bool { range == whole }
+    private let whole: Range<Int>
+    private let source: Source
+    private let proxy: URL
     let clock: PreviewClock
     /// Never changed after it was put together.
     let asset: AVComposition
     /// Of the pictures as the decoder hands them out.
     let facts: SourceFacts
 
-    /// - Parameter proxy: the folder of a finished pass over `range`.
-    public init(_ source: Source, range: Range<Int>, proxy: URL) async throws {
+    /// - Parameter range: of the pass.
+    /// - Parameter done: frames that are finished, see `FoundShots`. All of them if there is none.
+    /// - Parameter proxy: the folder of the pass.
+    public init(_ source: Source, range: Range<Int>, done: Int? = nil, proxy: URL) async throws {
+        try await self.init(source, range, done ?? range.count, proxy, after: nil)
+    }
+
+    /// The same film with the pieces that were finished since.
+    public func grown(to done: Int) async throws -> PreviewFilm {
+        done > range.count ? try await PreviewFilm(source, whole, done, proxy, after: self) : self
+    }
+
+    private init(_ source: Source, _ whole: Range<Int>, _ done: Int, _ proxy: URL, after last: PreviewFilm?) async throws {
+        // Only whole pieces count.
+        let done = done < whole.count ? done / ProxyFolder.pieceLength * ProxyFolder.pieceLength : whole.count
+        guard done > 0 else { throw CocoaError(.fileReadNoSuchFile) }
+        let range = whole.lowerBound ..< whole.lowerBound + done
         let clock = PreviewClock(range: range, rate: source.timeline.rate)
-        (self.range, self.clock, facts) = (range, clock, source.facts.ofProxy)
-        let (films, composition) = (ProxyFolder(url: proxy), AVMutableComposition())
-        guard let pictures = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+        (self.range, self.whole, self.source, self.proxy, self.clock, facts) = (range, whole, source, proxy, clock, source.facts.ofProxy)
+        let films = ProxyFolder(url: proxy)
+        guard let composition = last.map({ $0.asset.mutableCopy() as? AVMutableComposition }) ?? AVMutableComposition(),
+              let pictures = composition.tracks(withMediaType: .video).first
+                  ?? composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw CocoaError(.featureUnsupported)
         }
-        for (index, first) in stride(from: range.lowerBound, to: range.upperBound, by: ProxyFolder.pieceLength).enumerated() {
+        for first in stride(from: last?.range.upperBound ?? range.lowerBound, to: range.upperBound, by: ProxyFolder.pieceLength) {
+            let index = (first - range.lowerBound) / ProxyFolder.pieceLength
             let piece = AVURLAsset(url: films.film(index), options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
             guard let track = try await piece.loadTracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }
             let (start, end) = (clock.time(of: first), clock.time(of: min(first + ProxyFolder.pieceLength, range.upperBound)))
@@ -51,6 +75,8 @@ public struct PreviewFilm: @unchecked Sendable {
             if index == 0 { pictures.preferredTransform = try await track.load(.preferredTransform) }
             try Task.checkCancellation()
         }
+        // Put in anew as a whole, so it has no seam where a piece begins.
+        composition.tracks(withMediaType: .audio).forEach(composition.removeTrack)
         // The rules of the export. Sound that cannot be read must not keep anybody from the pictures.
         let times = CMTimeRange(start: source.timeline.time(of: range.lowerBound), end: source.timeline.time(of: range.upperBound))
         do { try await SoundPlan(source.asset, times)?.insert(into: composition) } catch is CancellationError { throw CancellationError() } catch {

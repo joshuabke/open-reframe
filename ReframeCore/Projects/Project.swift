@@ -4,7 +4,7 @@
 public struct Project: Equatable, Sendable {
     /// Goes up when a field is added. A field never changes its meaning, a new meaning gets a new name: so an older
     /// version can open the file, and what it does not know survives.
-    public static let formatVersion = 1
+    public static let formatVersion = 2
 
     public enum State: String, Codable, Sendable {
         /// A long Source: the user picks the Range first.
@@ -33,10 +33,14 @@ public struct Project: Equatable, Sendable {
     /// In widths of the Crop per second, `vmax` in the Crop formula.
     public internal(set) var highestSpeed = 0.5
     public internal(set) var state: State
-    /// They always cover the whole Range, so before the search for Cuts it is one Shot.
+    /// Together with what is not searched yet they always cover the whole Range.
     public internal(set) var shots: ShotList
-    /// The part of the Range with a finished search for Cuts. The Shots in it may have been edited.
+    /// The part of the Range with a finished search for Cuts. The Shots in it may have been edited, so no Cut is added
+    /// there any more. It grows with the search and may end a little before the last Shot that was found: whether there
+    /// is a Cut in the last frames is only certain a few frames later.
     private var searched: Range<Int>?
+    /// More of them, behind that one: from a search in another Range, until the new search gets there.
+    private var searchedAhead: [Range<Int>] = []
     /// What another version stored.
     var unknown: [String: JSONValue] = [:]
 
@@ -51,7 +55,7 @@ public struct Project: Equatable, Sendable {
         self.targetRatio = targetRatio
         let isLong = timeline.length * Int(timeline.rate.denominator) > Self.longestWithoutRange * Int(timeline.rate.numerator)
         state = isLong ? .waitingForRange : .searchingForCuts
-        shots = ShotList(range: 0 ..< timeline.length, cuts: [])
+        shots = ShotList(unsearched: 0 ..< timeline.length)
     }
 
     /// The Range. It follows from the Shots, so the two cannot disagree.
@@ -64,7 +68,7 @@ public struct Project: Equatable, Sendable {
 
     /// What is seen in a frame of the Range.
     public func crop(at frame: Int) -> Crop {
-        let shot = shots[shots.index(at: frame) ?? (frame < range.lowerBound ? 0 : shots.count - 1)]
+        let shot = shots.look(at: frame)
         return shot.crop(at: min(max(frame, shot.start), shot.end - 1), with: formula)
     }
 
@@ -73,17 +77,42 @@ public struct Project: Equatable, Sendable {
     public mutating func startSearch(in part: Range<Int>) {
         let part = part.clamped(to: 0 ..< timeline.length)
         guard !part.isEmpty, part != range || state != .ready else { return }
-        let kept = searched.map { $0.clamped(to: part) }.flatMap { $0.isEmpty ? nil : $0 }
-        shots = shots.fitted(to: part, keeping: kept, cuts: kept.map { [$0.lowerBound, $0.upperBound] } ?? [])
-        searched = kept
+        parts = parts.map { $0.clamped(to: part) }.filter { !$0.isEmpty }
+        shots = shots.fitted(to: part)
         state = .searchingForCuts
     }
 
+    /// Takes over what the search has found so far. The same or less a second time changes nothing, and neither does what
+    /// was found in another Range. With an open `ProjectEditor` this goes through its function of the same name.
+    public mutating func add(_ news: FoundShots) { _ = adding(news) }
+
     /// - Parameter cuts: the first frame of every new Shot in the whole Range.
-    public mutating func finishSearch(cuts: [Int]) {
-        shots = shots.fitted(to: range, keeping: searched, cuts: cuts)
-        searched = range
-        state = .ready
+    public mutating func finishSearch(cuts: [Int]) { _ = finishing(cuts: cuts) }
+
+    mutating func finishing(cuts: [Int]) -> (ShotList) -> ShotList {
+        defer { state = .ready }
+        return adding(FoundShots(range: range, cuts: cuts, settled: range.upperBound, done: range.count))
+    }
+
+    /// - Returns: what has to happen to every other list of these Shots.
+    mutating func adding(_ news: FoundShots) -> (ShotList) -> ShotList {
+        guard news.range == range else { return { $0 } }
+        // A Cut the user has removed does not come back.
+        let cuts = news.cuts.filter { cut in !parts.contains { $0.lowerBound < cut && cut < $0.upperBound } }.sorted()
+        let change = { (shots: ShotList) in shots.adding(cuts, upTo: news.range.lowerBound + news.done, settled: news.settled) }
+        shots = change(shots)
+        var (front, ahead) = (range.lowerBound ..< max(range.lowerBound, news.settled), parts)
+        while let next = ahead.first, next.lowerBound < front.upperBound || next.lowerBound == front.lowerBound {
+            front = front.lowerBound ..< max(front.upperBound, next.upperBound)
+            ahead.removeFirst()
+        }
+        parts = (front.isEmpty ? [] : [front]) + ahead
+        return change
+    }
+
+    private var parts: [Range<Int>] {
+        get { (searched.map { [$0] } ?? []) + searchedAhead }
+        set { (searched, searchedAhead) = (newValue.first, Array(newValue.dropFirst())) }
     }
 
     public mutating func failSearch() { state = .failed }
@@ -91,7 +120,7 @@ public struct Project: Equatable, Sendable {
 
 extension Project: Codable {
     enum CodingKeys: String, CodingKey {
-        case version, name, fileExtension, source, timeline, targetRatio, highestSpeed, state, shots, searched
+        case version, name, fileExtension, source, timeline, targetRatio, highestSpeed, state, shots, searched, searchedAhead
     }
 
     public init(from decoder: Decoder) throws {
@@ -106,11 +135,13 @@ extension Project: Codable {
         state = try values.decode(State.self, forKey: .state)
         shots = try values.decode(ShotList.self, forKey: .shots)
         searched = try values.decodeIfPresent(Range<Int>.self, forKey: .searched)
+        searchedAhead = try values.decodeIfPresent([Range<Int>].self, forKey: .searchedAhead) ?? []
+        shots = state == .ready ? shots.allFound() : shots.marked(searched: parts)
 
         let isSafe = !fileExtension.isEmpty && fileExtension.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
         let hasPicture = [source.width, source.height, source.pixelWidth, source.pixelHeight].allSatisfy((1 ... 1_000_000).contains)
         guard isSafe, hasPicture, highestSpeed > 0, shots.range.upperBound <= timeline.length,
-              searched.map({ $0.clamped(to: shots.range) == $0 }) ?? true else {
+              parts.allSatisfy({ $0.clamped(to: shots.range) == $0 }), zip(parts, parts.dropFirst()).allSatisfy({ $0.upperBound <= $1.lowerBound }) else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "values that do not fit together"))
         }
     }

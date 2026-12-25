@@ -14,6 +14,8 @@ public struct Shot: Equatable, Sendable, Identifiable {
     public internal(set) var isMovementPossible = false
     /// Changed one by one. "All Shots" and suggestions for all leave this Shot alone.
     public internal(set) var isChangedByHand = false
+    /// No Shot yet, but frames the search for Cuts has not reached. The Framing is that of the Shots it will find there.
+    var isUnsearched = false
     /// What another version stored here. It moves with the Shot.
     var unknown: [String: JSONValue] = [:]
 
@@ -86,6 +88,7 @@ extension Shot: Codable {
         case start, end, mode, framings, confidence
         case isMovementPossible = "movementPossible"
         case isChangedByHand = "changedByHand"
+        case isUnsearched = "unsearched"
     }
 
     public init(from decoder: Decoder) throws {
@@ -97,6 +100,7 @@ extension Shot: Codable {
         confidence = try values.decodeIfPresent(Double.self, forKey: .confidence)
         isMovementPossible = try values.decode(Bool.self, forKey: .isMovementPossible)
         isChangedByHand = try values.decode(Bool.self, forKey: .isChangedByHand)
+        isUnsearched = try values.decodeIfPresent(Bool.self, forKey: .isUnsearched) ?? false
         guard framings[mode] != nil, Mode.allCases.allSatisfy({ framings[$0]?.isValid ?? true }) else {
             throw DecodingError.dataCorruptedError(forKey: .framings, in: values, debugDescription: "no Crop for this Mode")
         }

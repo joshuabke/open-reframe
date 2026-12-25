@@ -101,7 +101,7 @@ extension Project {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(self)
         // Almost always there is nothing to put back, and saving has to keep up with the fingers.
-        if unknown.isEmpty, shots.allSatisfy(\.unknown.isEmpty) { return data }
+        if unknown.isEmpty, shots.unknown.allSatisfy({ $0.members?.isEmpty == true }) { return data }
         let known = try JSONValue(json: data)
         var rest = unknown
         rest[CodingKeys.shots.rawValue] = .array(shots.unknown)
