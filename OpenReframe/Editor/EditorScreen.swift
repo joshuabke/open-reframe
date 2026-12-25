@@ -9,6 +9,7 @@ struct EditorScreen: View {
     let project: OpenProject
     let editing: Editing
     @State private var sheet: Sheet?
+    @State private var isChoosingOverlay = false
 
     private enum Sheet: String, Identifiable {
         case more, cut, similar
@@ -35,6 +36,7 @@ struct EditorScreen: View {
         .foregroundStyle(.text)
         .background(.ground)
         .accessibilityAction(.escape, project.showOverview)
+        .modifier(OverlayChoosing(editing: editing, isChoosing: $isChoosingOverlay))
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .more: MoreSheet(editing: editing, openScissors: { self.sheet = .cut }, openSimilar: { self.sheet = .similar })
@@ -66,7 +68,7 @@ struct EditorScreen: View {
         .overlay(alignment: .topTrailing) {
             VStack(spacing: 4) {
                 lookButton
-                if editing.canShowOverlay { OverlayButton(editing: editing) }
+                if editing.canShowOverlay { OverlayButton(editing: editing, isChoosing: $isChoosingOverlay) }
             }
             .padding(4)
             .modifier(HiddenWhileDragging(editing: editing))

@@ -47,6 +47,15 @@ final class OverlayTests: EditorCase {
         saved("undo") { $0[0].cx == 0.5 }
 
         let project = try Data(contentsOf: XCTUnwrap(projectFolder).appending(path: "project.json"))
+        // A tap somewhere else closes the choice, and does nothing but that.
+        let elsewhere = app.buttons["Shot 2"].frame
+        button.tap()
+        XCTAssert(app.buttons["TikTok"].waitForExistence(timeout: 10))
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: elsewhere.midX, dy: elsewhere.midY)).tap()
+        XCTAssert(app.buttons["TikTok"].waitForNonExistence(timeout: 5))
+        XCTAssert(app.buttons["Shot 1"].isSelected)
+        XCTAssertEqual(button.value as? String, "Aus")
+
         choose("TikTok")
         wait("the drawing", timeout: 10) { drawings() == 1 }
         sleep(1)
@@ -110,10 +119,15 @@ final class OverlayTests: EditorCase {
             launch(look: look)
             openFirstProject()
             openShot(1)
+            let edge = button.frame.minX
             button.tap()
             XCTAssert(app.buttons["TikTok"].waitForExistence(timeout: 10))
             XCTAssert(app.buttons["Aus"].isSelected)
             sleep(1)
+            for name in ["Aus"] + apps {
+                let row = app.buttons[name].frame
+                XCTAssert(row.minX >= 0 && row.maxX <= edge && row.width > 150, "\(name) at \(row)")
+            }
             picture("vergleich-auswahl-\(look)")
             if look == .dark { try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
             tap("Aus")
@@ -122,7 +136,10 @@ final class OverlayTests: EditorCase {
                 sleep(1)
                 picture("vergleich-\(name.split(separator: " ")[0].lowercased())-\(look)")
             }
-            if look == .dark { try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
+            if look == .dark {
+                try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])
+                pictureMeanwhile("vergleich-beim-ziehen") { hold(movedBy: -110) }
+            }
             choose("Aus")
         }
     }

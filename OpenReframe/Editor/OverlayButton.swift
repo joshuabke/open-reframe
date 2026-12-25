@@ -23,22 +23,46 @@ struct PictureButton: View {
     }
 }
 
-/// Which app's interface lies over the picture.
+/// Which app's interface lies over the picture. The choice opens next to it, see `OverlayChoosing`.
 struct OverlayButton: View {
     let editing: Editing
-    @State private var isChoosing = false
+    @Binding var isChoosing: Bool
 
     var body: some View {
         PictureButton(icon: .iconOverlay, isOn: editing.overlay != nil) { isChoosing = true }
             .accessibilityLabel("Oberfläche einer App über dem Bild")
             .accessibilityValue(editing.overlay?.name ?? "Aus")
             .accessibilityIdentifier("overlay")
-            .popover(isPresented: $isChoosing, arrowEdge: .leading) {
-                OverlayChoice(chosen: editing.overlay) { overlay in
-                    editing.overlay = overlay
-                    isChoosing = false
+            .anchorPreference(key: Place.self, value: .bounds) { $0 }
+    }
+
+    fileprivate struct Place: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>? { nil }
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+    }
+}
+
+/// The choice to the left of the button. Until it is closed, a tap anywhere else on the screen does nothing but that.
+struct OverlayChoosing: ViewModifier {
+    let editing: Editing
+    @Binding var isChoosing: Bool
+
+    func body(content: Content) -> some View {
+        content.overlayPreferenceValue(OverlayButton.Place.self) { place in
+            if isChoosing, let place {
+                GeometryReader { space in
+                    let button = space[place]
+                    Color.clear.contentShape(.rect).onTapGesture { isChoosing = false }.accessibilityHidden(true)
+                    OverlayChoice(chosen: editing.overlay) { overlay in
+                        editing.overlay = overlay
+                        isChoosing = false
+                    }
+                    .accessibilityAction(.escape) { isChoosing = false }
+                    .padding(EdgeInsets(top: button.minY, leading: 8, bottom: 8, trailing: space.size.width - button.minX + 4))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
             }
+        }
     }
 }
 
@@ -46,6 +70,7 @@ private struct OverlayChoice: View {
     let chosen: AppOverlay?
     let choose: (AppOverlay?) -> Void
     @ScaledMetric private var width: CGFloat = 206
+    @AccessibilityFocusState private var isRead: Bool
 
     var body: some View {
         // Scrolls only if there is not enough room, with very large text.
@@ -55,8 +80,12 @@ private struct OverlayChoice: View {
         }
         .frame(width: min(width, 300))
         .foregroundStyle(.text)
-        .presentationCompactAdaptation(.popover)
-        .presentationBackground(.panel)
+        .background(.panel, in: .rect(cornerRadius: Look.radius))
+        .clipShape(.rect(cornerRadius: Look.radius))
+        .shadow(color: .stage.opacity(0.5), radius: 12, y: 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .onAppear { isRead = true }
     }
 
     private var rows: some View {
@@ -66,6 +95,7 @@ private struct OverlayChoice: View {
                 .foregroundStyle(.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(EdgeInsets(top: 6, leading: 14, bottom: 4, trailing: 14))
+                .accessibilityFocused($isRead)
             row("Aus", nil)
             ForEach(AppOverlay.allCases, id: \.self) { row($0.name, $0) }
         }

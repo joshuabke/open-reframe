@@ -60,6 +60,10 @@ final class OverlayLayer {
                     .font: Lettering(size: size, weight: isBold ? 600 : 400).fixedFont, .foregroundColor: tone.colour,
                 ])
                 let space = text.size()
+                canvas.saveGState()
+                defer { canvas.restoreGState() }
+                // Dark text is on something light, where a shadow only blurs it.
+                if tone == .dark { canvas.setShadow(offset: .zero, blur: 0, color: nil) }
                 text.draw(at: CGPoint(x: isCentred ? x - space.width / 2 : x, y: y - space.height / 2))
             case .box(let x, let y, let width, let height, let radius, let fill):
                 let box = CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
