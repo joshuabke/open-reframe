@@ -8,6 +8,12 @@ private func suggestion(_ shot: Range<Int>, _ cx: Double = 0.7, movement: CropPa
     Suggestion(shot: shot, crop: KeyCrop(cx: cx, cy: 0.5, s: 1), confidence: 0.3, doubts: [.onlyOneFits, .cameraMoves], movement: movement)
 }
 
+extension ShotList {
+    fileprivate func withSuggestions(_ suggestions: [Suggestion], since start: ShotList, asked: Range<Int>? = nil) -> ShotList {
+        withSuggestions(AutoframeResult(suggestions: suggestions), since: start, asked: asked)
+    }
+}
+
 /// What suggestions do to a Project.
 struct SuggestionTests {
     let formula = CropFormula(sourceRatio: 16.0 / 9, targetRatio: 9.0 / 16, rate: FrameRate(25))
@@ -77,6 +83,52 @@ struct SuggestionTests {
         project.shots = split
         let read = try Project(json: project.json()).shots
         #expect(read.withSuggestions([suggestion(0 ..< 15)], since: read, asked: 0 ..< 15)[0].framing(in: .movement) == nil)
+    }
+
+    @Test func withoutASubjectNothingOldStays() throws {
+        // A Cut was missing: somebody is there only in the first part. The user splits the Shot and runs Autoframe again.
+        let first = list.withSuggestions([suggestion(0 ..< 30, movement: path)], since: list)
+        let split = first.split(at: 10)
+        #expect(split[0].isUnsure && split[1].isUnsure && split[1].isMovementPossible)
+        let found = AutoframeResult(suggestions: [suggestion(0 ..< 10)], withoutSubject: [10 ..< 30, 30 ..< 60])
+        let result = split.withSuggestions(found, since: split)
+        #expect(result[0].isUnsure && !result[1].isUnsure && result[1].confidence == nil && result[1].doubts.isEmpty)
+        #expect(!result[1].isMovementPossible && result[1].framing(in: .movement) == nil)
+        // Mode and Crop stay, and a Shot that never had a suggestion does not change at all.
+        #expect(result[1].mode == .autoframe && result[1].framing == split[1].framing && !result[1].isChangedByHand && result[2] == split[2])
+
+        // One step for undo, together with the suggestions.
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        project.shots = split
+        var editor = ProjectEditor(project)
+        editor.edit { $0.withSuggestions(found, since: split) }
+        #expect(editor.project.shots == result)
+        #expect(try Project(json: editor.project.json()) == editor.project)
+        editor.undo()
+        #expect(editor.project == project && !editor.canUndo)
+    }
+
+    @Test func withoutASubjectTheUserComesFirst() {
+        let first = list.withSuggestions([suggestion(0 ..< 30, movement: path), suggestion(30 ..< 60, movement: path)], since: list)
+        let nobody = AutoframeResult(withoutSubject: [0 ..< 30, 30 ..< 60])
+        // Moved by hand, before or while Autoframe was at work.
+        let moved = first.dragged(0, x: 0.05, y: 0, with: formula)
+        for start in [moved, first] {
+            let result = moved.withSuggestions(nobody, since: start)
+            #expect(result[0] == moved[0] && result[1].confidence == nil)
+        }
+        // He asks for this Shot: only what was suggested goes.
+        let asked = moved.withSuggestions(AutoframeResult(withoutSubject: [0 ..< 30]), since: moved, asked: 0 ..< 30)
+        #expect(asked[0].confidence == nil && asked[0].framing(in: .movement) == nil && asked[0].framing == moved[0].framing && asked[0].isChangedByHand)
+        #expect(asked[1] == moved[1])
+        #expect(moved.withSuggestions(nobody, since: first, asked: 0 ..< 30)[0] == moved[0])
+        // His own Movement stays, and so does a suggested one that is switched on.
+        let own = first.withMode(.movement, at: 0).dragged(0, x: 0.05, y: 0, of: .start, with: formula).withMode(.autoframe, at: 0)
+        #expect(own.withSuggestions(nobody, since: own, asked: 0 ..< 30)[0].framing(in: .movement) == own[0].framing(in: .movement))
+        let on = first.allWithMode(.movement)
+        let still = on.withSuggestions(nobody, since: on)
+        #expect(still[0].mode == .movement && still[0].framing == on[0].framing && still[0].confidence == nil)
     }
 
     @Test func shotsThatChangedMeanwhile() {

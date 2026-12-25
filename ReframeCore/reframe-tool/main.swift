@@ -71,7 +71,7 @@ struct Suggested: Encodable {
     var rate: FrameRate
     var seconds: Double
     var shots: [Shot]
-    /// First frame of every Shot in which there was nothing to keep inside. They stay as they are.
+    /// First frame of every Shot in which there was nothing to keep inside. They keep their Crop.
     var withoutSubject: [Int]
 }
 
@@ -133,7 +133,7 @@ func suggest(_ source: Source, _ ratio: TargetRatio, proxy folder: URL) async th
     let time = ContinuousClock.now - start
     FileHandle.standardError.write(Data("\n".utf8))
     let looks = try await withQuietOutput { try await autoframe.looks(of: shots.map(\.frames)) }
-    let framed = shots.withSuggestions(result.suggestions, since: shots)
+    let framed = shots.withSuggestions(result, since: shots)
     let suggested = result.suggestions.map { suggestion in
         let index = framed.index(at: suggestion.shot.lowerBound)!
         return Suggested.Shot(

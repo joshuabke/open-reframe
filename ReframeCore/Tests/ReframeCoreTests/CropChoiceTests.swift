@@ -27,7 +27,8 @@ private func search(
         return sighting
     }
     let formula = CropFormula(sourceRatio: source, targetRatio: target, rate: FrameRate(24))
-    return CropChoice(formula: formula, sourceRatio: source, count: 8 * (count - 1) + 1, sightings: sightings).result()
+    // It throws only when it is cancelled.
+    return try? CropChoice(formula: formula, sourceRatio: source, count: 8 * (count - 1) + 1, sightings: sightings).result()
 }
 
 /// Where there is a Subject. Without one, nothing about the Confidence is true.
@@ -155,7 +156,7 @@ struct CropChoiceTests {
         let sightings = pictures.enumerated().map { index, places in
             Sighting(frame: 8 * index, faces: places.map { face($0, width: width) }, change: index > 0 ? change() : nil)
         }
-        return Track.follow(sightings, sourceRatio: 16.0 / 9).map { $0.seen.map { ($0.head.core.x.middle * 1000).rounded() / 1000 } }.sorted { $0[0] < $1[0] }
+        return try! Track.follow(sightings, sourceRatio: 16.0 / 9).map { $0.seen.map { ($0.head.core.x.middle * 1000).rounded() / 1000 } }.sorted { $0[0] < $1[0] }
     }
 
     @Test func twoPeopleStayTwo() {
@@ -170,6 +171,25 @@ struct CropChoiceTests {
         let left: [Double] = right.reversed()
         let found = tracks([[left[0], right[0]], [left[1], right[1]], [left[2], right[2]], [right[3]], [left[4], right[4]], [left[5], right[5]], [left[6], right[6]]])
         #expect(found.map { [$0[0], $0[$0.count - 1]] } == [[0.3, 0.6], [0.6, 0.3]])
+    }
+
+    @Test func nobodyIsExpectedForEver() {
+        // Four seconds behind something, and then five and a bit.
+        #expect(tracks((0 ..< 14).map { $0 == 0 || $0 == 13 ? [0.5] : [] }) == [[0.5, 0.5]])
+        #expect(tracks((0 ..< 18).map { $0 == 0 || $0 == 17 ? [0.5] : [] }) == [[0.5], [0.5]])
+        // Back in the same place he is inside again, as if he had been followed.
+        let result = choice(80) { index in Sighting(frame: 0, faces: index % 40 < 20 ? [] : [face(0.2)]) }
+        let always = choice(80) { index in Sighting(frame: 0, faces: index % 2 == 0 ? [] : [face(0.2)]) }
+        #expect(holds(result.crop, 0.2) && abs(result.confidence - always.confidence) < 0.01)
+    }
+
+    @Test func itStopsWhenItIsCancelled() async {
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            let sightings = (0 ..< 3).map { Sighting(frame: 8 * $0, faces: [face(0.2)]) }
+            _ = try CropChoice(formula: CropFormula(sourceRatio: 2, targetRatio: 1, rate: FrameRate(24)), sourceRatio: 2, count: 17, sightings: sightings).result()
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
     }
 
     @Test func twoPeopleWhoFitTogether() {
@@ -188,6 +208,15 @@ struct CropChoiceTests {
         #expect(holds(clear.crop, 0.1, width: 0.12) && clear.confidence > 0.8)
     }
 
+    @Test func aLittleSmallerDecidesNothing() {
+        // The second face gets narrower and narrower, from as wide as the first one to a third of it.
+        let sure = stride(from: 1.0, through: 0.33, by: -0.01).map { share in
+            choice { _ in Sighting(frame: 0, faces: [face(0.15, width: 0.1), face(0.85, width: 0.1 * share)]) }.confidence
+        }
+        #expect(sure[0] < 0.4 && sure[15] < Suggestion.unsureBelow && sure.last! > 0.9)
+        for (one, next) in zip(sure, sure.dropFirst()) { #expect(next >= one - 1e-9 && next - one < 0.03) }
+    }
+
     @Test func lastingBeforeShort() {
         let result = choice(12) { index in Sighting(frame: 0, faces: [face(0.2)] + (index < 4 ? [face(0.85, width: 0.09)] : [])) }
         #expect(holds(result.crop, 0.2))
@@ -202,6 +231,47 @@ struct CropChoiceTests {
         // And it does not win against somebody who is there all the time.
         let beside = choice { index in Sighting(frame: 0, faces: index == 4 ? [face(0.9, width: 0.2)] : [], people: [person(0.25)]) }
         #expect(holds(beside.crop, 0.25) && beside.confidence > Suggestion.unsureBelow)
+    }
+
+    @Test func aFifthOfThePicturesIsEnough() {
+        // Too far apart to be followed.
+        #expect(search(12) { index in Sighting(frame: 0, faces: index == 3 || index == 4 ? [face(index == 3 ? 0.1 : 0.9)] : []) } == nil)
+        let result = search(10) { index in Sighting(frame: 0, faces: index == 3 || index == 4 ? [face(index == 3 ? 0.1 : 0.9)] : []) }
+        #expect(result?.confidence ?? 1 < Suggestion.unsureBelow)
+        #expect(search(5) { index in Sighting(frame: 0, faces: index == 3 ? [face(0.9)] : []) }?.confidence ?? 1 < Suggestion.unsureBelow)
+    }
+
+    /// Somebody with a head this wide, seen from the front or only by the shoulders.
+    private func somebody(_ x: Double, _ width: Double, hasFace: Bool) -> Sighting {
+        Sighting(frame: 0, faces: hasFace ? [face(x, width: width)] : [], people: hasFace ? [] : [person(x, width: width / 0.55)])
+    }
+
+    @Test(arguments: [true, false], [0.07, 0.16]) func runningThroughThePicture(_ hasFace: Bool, _ step: Double) throws {
+        // Three and a half heads further in every picture, or eight. Nobody knows that it is the same head.
+        let count = step < 0.1 ? 12 : 6
+        let result = try #require(search(count) { somebody(0.1 + step * Double($0), 0.02, hasFace: hasFace) })
+        #expect(result.confidence < Suggestion.unsureBelow && result.doubts.first == .subjectLeaves)
+        // Somebody small who stands behind does not hide him.
+        let front = try #require(search(count) { index in
+            var sighting = somebody(0.1 + step * Double(index), 0.02, hasFace: hasFace)
+            sighting.faces.append(face(0.93, width: 0.006))
+            return sighting
+        })
+        #expect(front.confidence < Suggestion.unsureBelow)
+    }
+
+    @Test(arguments: [true, false]) func standingAndThenRunningOut(_ hasFace: Bool) throws {
+        let result = choice(12) { somebody(0.2 + 0.09 * Double(max(0, $0 - 5)), 0.02, hasFace: hasFace) }
+        #expect(holds(result.crop, 0.2, width: 0.02) && result.confidence < Suggestion.unsureBelow && result.doubts.first == .subjectLeaves)
+        #expect(!result.doubts.contains(.onlyOneFits), "it is the same one")
+        // He is gone after three quarters. The last quarter counts, although most of the time he was inside.
+        let late = choice(12) { somebody(0.2 + 0.12 * Double(max(0, $0 - 8)), 0.02, hasFace: hasFace) }
+        #expect(late.doubts.contains(.subjectLeaves))
+        // Running about inside the Crop is no reason to look again, and neither is somebody small far behind.
+        let inside = choice(12) { somebody($0 < 6 ? 0.2 : $0 % 2 == 0 ? 0.13 : 0.27, 0.02, hasFace: hasFace) }
+        #expect(holds(inside.crop, 0.2, width: 0.02) && inside.confidence > (hasFace ? 0.9 : 0.7) && inside.doubts.isEmpty)
+        let behind = choice(12) { $0 < 9 ? somebody(0.2, 0.05, hasFace: hasFace) : somebody(0.9, 0.02, hasFace: hasFace) }
+        #expect(!behind.doubts.contains(.subjectLeaves))
     }
 
     @Test func aPersonWhoTurnsAwayIsStillTheSame() {

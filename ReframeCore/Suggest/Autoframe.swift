@@ -6,9 +6,9 @@ import Foundation
 ///
 ///     let start = project.shots
 ///     let found = try await Autoframe(project, proxy: folder.proxy).run(start.forAutoframe) { … }
-///     editor.edit { $0.withSuggestions(found.suggestions, since: start) }
+///     editor.edit { $0.withSuggestions(found, since: start) }
 ///
-/// Shots without a Subject are listed in `withoutSubject` and stay as they are.
+/// Shots without a Subject are listed in `withoutSubject`. They keep their Mode and their Crop.
 ///
 /// A cancelled run throws before it gives back anything, so the Project stays as it is. Another target ratio needs another
 /// run.
@@ -40,7 +40,7 @@ public struct Autoframe: Sendable {
             try await pictures.visit(Self.samples(of: shot, formula.rate)) { number, frame, turn in
                 sightings.append(try await study.sight(frame, number: number - shot.lowerBound, turn: turn))
             }
-            if let choice = CropChoice(formula: formula, sourceRatio: sourceRatio, count: shot.count, sightings: sightings).result() {
+            if let choice = try CropChoice(formula: formula, sourceRatio: sourceRatio, count: shot.count, sightings: sightings).result() {
                 found.suggestions.append(Suggestion(
                     shot: shot, crop: choice.crop, confidence: choice.confidence, doubts: choice.doubts, movement: choice.movement
                 ))

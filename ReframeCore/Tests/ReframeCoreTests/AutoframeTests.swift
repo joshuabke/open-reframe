@@ -212,11 +212,11 @@ extension TestVideo {
             #expect(found.withoutSubject == [0 ..< 50, 50 ..< 100, 100 ..< 150] && found.suggestions.map(\.shot) == [150 ..< 200])
             #expect(done.withLock { $0 } == [1, 2, 3, 4])
             // They stay as they are, without a "?".
-            let result = start.withSuggestions(found.suggestions, since: start)
+            let result = start.withSuggestions(found, since: start)
             #expect(Array(result.prefix(3)) == Array(start.prefix(3)) && result[3].mode == .autoframe && !result.contains(where: \.isUnsure))
             let asked = try await autoframe.run([50 ..< 100])
             #expect(asked == AutoframeResult(withoutSubject: [50 ..< 100]))
-            #expect(start.withSuggestions(asked.suggestions, since: start, asked: 50 ..< 100) == start)
+            #expect(start.withSuggestions(asked, since: start, asked: 50 ..< 100) == start)
         }
     }
 

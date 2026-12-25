@@ -33,16 +33,25 @@ struct CropChoice {
     /// Less than this is no choice: both ratios are the same.
     private static let leastRoom = 0.002
 
-    /// Nil if there is no Subject. Then no place is better than another.
-    func result() -> Result? {
+    /// Nil if there is no Subject. Then no place is better than another. In a long Shot with many people this takes a
+    /// moment, so it stops when its task is cancelled.
+    func result() throws -> Result? {
         guard 1 - size > Self.leastRoom else { return Result(confidence: 1) }
-        let tracks = Track.follow(sightings, sourceRatio: sourceRatio)
+        let tracks = try Track.follow(sightings, sourceRatio: sourceRatio)
         let lasting = tracks.filter { isLasting($0.seen.count) }
-        let faces = lasting.filter { isLasting($0.seen.count { $0.head.isFace }) }
-        let others = lasting.filter { !isLasting($0.seen.count { $0.head.isFace }) }
-        let choice = if !faces.isEmpty { choose(faces, beside: others, certainty: 0.95) }
-            else if !lasting.isEmpty { choose(lasting, beside: [], certainty: 0.75) }
-            else { chooseByMovement() }
+        let hasFace = { (track: Track) in isLasting(track.seen.count { $0.head.isFace }) }
+        var faces = lasting.filter(hasFace), others = lasting.filter { !hasFace($0) }
+        // Whoever runs through the picture is somebody new in every one of them. All of these together are one more person.
+        let runner = Track.unfollowed(tracks.filter { !isLasting($0.seen.count) })
+        if lasting.isEmpty ? 5 * runner.seen.count >= sightings.count : isLasting(runner.seen.count) {
+            // They may also be mistakes, so they come before somebody who was followed only if they are worth more.
+            let isFirst = lasting.allSatisfy { weight($0, by: \.box) < weight(runner, by: \.box) }
+            if isFirst, hasFace(runner) { faces.append(runner) } else { others.append(runner) }
+        }
+        let heads = tracks.flatMap(\.seen)
+        let choice = if !faces.isEmpty { try choose(faces, beside: others, among: heads, certainty: 0.95) }
+            else if !others.isEmpty { try choose(others, beside: [], among: heads, certainty: 0.75) }
+            else { try chooseByMovement() }
         guard var result = choice else { return nil }
         // The less a Crop cuts off, the less it can be wrong.
         result.confidence = 1 - (1 - result.confidence) * min(1, (1 - size) / 0.25)
@@ -62,6 +71,14 @@ struct CropChoice {
         return pow(size, 1.5) * pow(Double(track.seen.count) / Double(sightings.count), 2)
     }
 
+    /// Up to this weight, compared with the main person, somebody belongs to the background: half as wide, seen as long.
+    private static let background = 0.35
+
+    /// How much somebody counts beside the main person, 0 to 1, by his weight compared with that one's. A head that turns
+    /// or is one step behind measures up to a fifth less in width and still counts in full. From there it goes down
+    /// evenly to the background, so a hair's breadth in width never decides about a "?".
+    private func rank(_ weight: Double) -> Double { min(1, max(0, (weight - Self.background) / 0.35)) }
+
     /// The share of a span that is visible. A head that is larger than the Crop can fill it at most.
     private func visible(_ span: ClosedRange<Double>, _ centre: Double, _ size: Double) -> Double {
         let overlap = min(span.upperBound, centre + size / 2) - max(span.lowerBound, centre - size / 2)
@@ -79,22 +96,40 @@ struct CropChoice {
     /// Share of the pictures in which the face is inside, or as much of it as this Crop can hold. Hair that is cut is no
     /// reason to look for a better place: `cover` has already found the one that shows most of it.
     private func inside(_ track: Track, _ place: (Track.Spot) -> (centre: Double, size: Double)) -> Double {
-        Double(track.seen.count { spot in
-            let place = place(spot)
-            return visible(spot.head.core[axis], place.centre, place.size) > 0.9
-        }) / Double(track.seen.count)
+        Double(track.seen.count { isInside($0, place($0)) }) / Double(track.seen.count)
+    }
+
+    private func isInside(_ spot: Track.Spot, _ place: (centre: Double, size: Double)) -> Bool {
+        visible(spot.head.core[axis], place.centre, place.size) > 0.9
+    }
+
+    /// The pictures in which nobody of the group was found, but somebody of the size of the main person: inside this Crop, or
+    /// only outside. Most likely it is the same one, who went too fast to be followed.
+    private func elsewhere(_ heads: [Track.Spot], than group: Set<Int>, like main: Track, _ centre: Double) -> (inside: Double, outside: Double) {
+        let width = main.seen.reduce(0) { $0 + $1.head.box.x.length } / Double(main.seen.count)
+        var inside: [Int: Double] = [:], outside: [Int: Double] = [:]
+        for spot in heads where !group.contains(spot.sample) {
+            let rank = rank(pow(spot.head.box.x.length / width, 1.5))
+            if isInside(spot, (centre, size)) {
+                inside[spot.sample] = max(rank, inside[spot.sample] ?? 0)
+            } else {
+                outside[spot.sample] = max(rank, outside[spot.sample] ?? 0)
+            }
+        }
+        return (inside.values.reduce(0, +), outside.reduce(0) { $0 + max(0, $1.value - (inside[$1.key] ?? 0)) })
     }
 
     /// - Parameter others: people without a face. The Crop is not for them, but they may be as important.
-    private func choose(_ tracks: [Track], beside others: [Track], certainty: Double) -> Result {
+    /// - Parameter heads: all that were seen, whether they could be followed or not.
+    private func choose(_ tracks: [Track], beside others: [Track], among heads: [Track.Spot], certainty: Double) throws -> Result {
         let most = tracks.map { weight($0) }.max()!
         // Whoever is less than half as large belongs to the background.
-        let subjects = tracks.filter { weight($0) >= 0.35 * most }
+        let subjects = tracks.filter { weight($0) >= Self.background * most }
         let weights = subjects.map { weight($0) }
         // The most important one comes first. The others count only as long as he stays as visible as he can be.
         let main = weights.firstIndex(of: weights.max()!)!
-        let need = 0.99 * best { cover(subjects[main], $0) }.highest
-        let best = best { centre in
+        let need = try 0.99 * best { cover(subjects[main], $0) }.highest
+        let best = try best { centre in
             cover(subjects[main], centre) < need ? 0 : zip(subjects, weights).reduce(0) { $0 + $1.1 * cover($1.0, centre) }
         }
         // The group that this Crop is for, and the others.
@@ -107,15 +142,18 @@ struct CropChoice {
         var result = Result(crop: key(centre), confidence: certainty)
         var doubts: [(Doubt, Double)] = []
         let grouped = group.reduce(0) { $0 + weights[$1] }
-        let stay = group.reduce(0) { $0 + weights[$1] * inside(subjects[$1]) { _ in (centre, size) } } / grouped
+        let pictures = Set(spots.map(\.sample)), found = Double(pictures.count)
+        let more = elsewhere(heads, than: pictures, like: subjects[main], centre)
+        let held = group.reduce(0) { $0 + weights[$1] * inside(subjects[$1]) { _ in (centre, size) } } / grouped
+        let stay = (held * found + more.inside) / (found + more.inside + more.outside)
         doubts.append((.subjectLeaves, max(0.25, stay * stay * stay)))
-        // Without a face only the whole head can be compared.
-        let rivals = subjects.indices.filter { !group.contains($0) }.map { weights[$0] / weights[main] }
-            + others.filter { cover($0, centre) < 0.5 }.map { weight($0, by: \.box) / weight(subjects[main], by: \.box) }
-        let rival = rivals.max() ?? 0
-        doubts.append((.onlyOneFits, rival < 0.35 ? 1 : 1 - 0.6 * min(1, rival)))
-        let seen = Double(Set(spots.map(\.sample)).count) / Double(sightings.count)
-        doubts.append((.seldomSeen, min(1, seen / 0.85)))
+        // Somebody who is never there together with the group has been counted already. Without a face only the whole head
+        // can be compared.
+        let isBeside = { (track: Track) in track.seen.contains { pictures.contains($0.sample) } }
+        let rivals = subjects.indices.filter { !group.contains($0) && isBeside(subjects[$0]) }.map { weights[$0] / weights[main] }
+            + others.filter { cover($0, centre) < 0.5 && isBeside($0) }.map { weight($0, by: \.box) / weight(subjects[main], by: \.box) }
+        doubts.append((.onlyOneFits, 1 - 0.6 * rank(rivals.max() ?? 0)))
+        doubts.append((.seldomSeen, min(1, (found + more.inside) / Double(sightings.count) / 0.85)))
         // A face says where it is in every picture, whatever the camera does. Shoulders are less exact.
         if camera.isFast, !spots.contains(where: \.head.isFace) { doubts.append((.cameraMoves, 0.6)) }
         result.doubt(doubts)
@@ -123,8 +161,8 @@ struct CropChoice {
         return result
     }
 
-    /// The middle of all places, with a little more room above a head and where a face looks. The room comes from what is
-    /// left over, so it never pushes the head out.
+    /// The middle of all places, with a little more room where a face looks and a little less above a head than below. The
+    /// room comes from what is left over, so it never pushes the head out.
     private func ideal(for spots: [Track.Spot], gaze: Double) -> Double {
         let reach = { (box: (Track.Head) -> Box) in
             let low = spots.map { box($0.head)[axis].lowerBound }.sorted(), high = spots.map { box($0.head)[axis].upperBound }.sorted()
@@ -140,7 +178,7 @@ struct CropChoice {
 
     // MARK: Whatever moves
 
-    private func chooseByMovement() -> Result? {
+    private func chooseByMovement() throws -> Result? {
         guard !camera.isFast else { return nil }
         let changes = sightings.compactMap(\.change).filter { !$0.isLost }
         let cells = changes.reduce(0) { $0 + $1.columns * $1.rows }, moved = changes.reduce(0) { $0 + $1.moved.count }
@@ -153,7 +191,7 @@ struct CropChoice {
         for change in changes { for cell in change.moved { share[axis == .x ? cell % change.columns : cell / change.columns] += 1 / Double(moved) } }
         let span = { (part: Int) in Double(part) / Double(parts) ... Double(part + 1) / Double(parts) }
         let value = { (centre: Double) in share.indices.reduce(0) { $0 + share[$1] * visible(span($1), centre, size) } }
-        let best = best(value)
+        let best = try best(value)
         // Where the tenth and the last tenth of it begin.
         var (sum, low, high) = (0.0, 0, parts - 1)
         for part in 0 ..< parts {
@@ -222,10 +260,13 @@ struct CropChoice {
         func closest(to ideal: Double) -> Double { good.min { abs($0 - ideal) < abs($1 - ideal) }! }
     }
 
-    private func best(_ value: (Double) -> Double) -> Best {
+    private func best(_ value: (Double) -> Double) throws -> Best {
         let steps = 400
-        let places = (0 ... steps).map { size / 2 + (1 - size) * Double($0) / Double(steps) }
-        let values = places.map(value)
+        let places = (0 ... steps).map { (step: Int) -> Double in size / 2 + (1 - size) * Double(step) / Double(steps) }
+        let values = try places.map { place in
+            try Task.checkCancellation()
+            return value(place)
+        }
         let highest = values.max()!
         let good = Set(places.indices.filter { values[$0] >= 0.995 * highest })
         // The good places next to the best one. Others, on the far side of a worse one, are another choice.
@@ -274,21 +315,41 @@ struct Track {
         return faces.isEmpty ? 0 : faces.reduce(0) { $0 + $1.head.gaze } / Double(faces.count)
     }
 
-    static func follow(_ sightings: [Sighting], sourceRatio: Double) -> [Track] {
+    /// After so many pictures, five seconds, nobody is expected any more. Without this a long Shot would compare every head
+    /// with everybody there ever was.
+    private static let longestGap = 15
+
+    static func follow(_ sightings: [Sighting], sourceRatio: Double) throws -> [Track] {
         var tracks: [Track] = []
+        // Those that may go on.
+        var open: [Int] = []
         var camera = SIMD2<Double>.zero
         for (sample, sighting) in sightings.enumerated() {
+            try Task.checkCancellation()
+            open.removeAll { sample - tracks[$0].seen.last!.sample > longestGap }
             if let change = sighting.change { camera += SIMD2(change.shift.x, change.shift.y) }
             let isLost = sighting.change?.isLost ?? false
             let spots = heads(in: sighting, sourceRatio: sourceRatio).map { head in
                 Spot(sample: sample, head: head, place: SIMD2(head.box.x.middle, head.box.y.middle / sourceRatio), camera: camera)
             }
-            let known = Matching.pairs(spots.map { spot in tracks.map { $0.way(to: spot, isLost: isLost) } })
+            let known = Matching.pairs(spots.map { spot in open.map { tracks[$0].way(to: spot, isLost: isLost) } })
             for (spot, index) in zip(spots, known) {
-                if let index { tracks[index].seen.append(spot) } else { tracks.append(Track(seen: [spot])) }
+                if let index {
+                    tracks[open[index]].seen.append(spot)
+                } else {
+                    open.append(tracks.count)
+                    tracks.append(Track(seen: [spot]))
+                }
             }
         }
         return tracks
+    }
+
+    /// The largest head of each picture, as if it were one person.
+    static func unfollowed(_ tracks: [Track]) -> Track {
+        var largest: [Int: Spot] = [:]
+        for spot in tracks.lazy.flatMap(\.seen) where spot.head.box.x.length > largest[spot.sample]?.head.box.x.length ?? 0 { largest[spot.sample] = spot }
+        return Track(seen: largest.values.sorted { $0.sample < $1.sample })
     }
 
     /// How far this head is from where the person should be by now, in widths of a head. Nil if it is somebody else.

@@ -87,6 +87,17 @@ public struct Shot: Equatable, Sendable, Identifiable {
         (confidence, doubts, isMovementPossible) = (suggestion.confidence, suggestion.doubts, suggestion.movement != nil)
     }
 
+    /// There is no Subject, so what an earlier suggestion said is not true here. Mode and Crop stay, and so does a suggested
+    /// Movement that the user has switched on: it is the Crop he sees.
+    mutating func forgetSuggestion() {
+        (confidence, doubts) = (nil, [])
+        guard mode != .movement else { return }
+        isMovementPossible = false
+        guard isMovementSuggested else { return }
+        (framings.movement, isMovementSuggested) = (nil, false)
+        setUnknown(nil, in: .movement)
+    }
+
     func unknown(in mode: Mode) -> JSONValue? { unknown[CodingKeys.framings.rawValue]?.members?[mode.rawValue] }
 }
 

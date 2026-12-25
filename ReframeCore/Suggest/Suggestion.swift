@@ -19,8 +19,8 @@ public struct Suggestion: Equatable, Sendable {
 /// What a run of Autoframe gives back.
 public struct AutoframeResult: Equatable, Sendable {
     public var suggestions: [Suggestion] = []
-    /// No face, no person and nothing that clearly moves in one place. These Shots stay as they are, and the app tells how
-    /// many there are.
+    /// No face, no person and nothing that clearly moves in one place. These Shots keep their Mode and their Crop, and the
+    /// app tells how many there are.
     public var withoutSubject: [Range<Int>] = []
 }
 
