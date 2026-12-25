@@ -84,7 +84,7 @@ final class ScreenTests: AppCase {
         text("Dein Video in einem anderen Format")
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])
         tap("Aus Dateien wählen")
-        text("2 Shots")
+        overview(2)
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])
         XCTAssert(app.descendants(matching: .any)["Shot 2"].exists)
         tap("Zurück")

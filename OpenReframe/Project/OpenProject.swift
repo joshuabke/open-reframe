@@ -345,12 +345,12 @@ final class OpenProject {
                 show((news.done, news))
             }
         } to: { (frames, found) in
-            #if DEBUG
-            try TestHooks.breakSearch(after: frames)
-            #endif
             done = frames
             onProgress()
             if let found { try await take(found) }
+            #if DEBUG
+            try TestHooks.breakSearch(after: frames)
+            #endif
         }
         try Task.checkCancellation()
         saving { $0.finishSearch(cuts: result.cuts) }
