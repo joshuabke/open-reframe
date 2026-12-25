@@ -180,10 +180,27 @@ struct CropChoiceTests {
         // Four seconds behind something, and then five and a bit.
         #expect(tracks((0 ..< 14).map { $0 == 0 || $0 == 13 ? [0.5] : [] }) == [[0.5, 0.5]])
         #expect(tracks((0 ..< 18).map { $0 == 0 || $0 == 17 ? [0.5] : [] }) == [[0.5], [0.5]])
+        // Somebody who was there for longer is.
+        #expect(tracks((0 ..< 28).map { $0 < 5 || $0 == 24 ? [0.5] : [] }).count == 1)
         // Back in the same place he is inside again, as if he had been followed.
         let result = choice(80) { index in Sighting(frame: 0, faces: index % 40 < 20 ? [] : [face(0.2)]) }
         let always = choice(80) { index in Sighting(frame: 0, faces: index % 2 == 0 ? [] : [face(0.2)]) }
         #expect(holds(result.crop, 0.2) && abs(result.confidence - always.confidence) < 0.01)
+    }
+
+    /// Three pictures a second. The main person is on the right and is not seen for a while.
+    @Test(arguments: [(120, 50 ..< 68, 0.05), (180, 60 ..< 122, 0.045)]) func awayForAWhile(_ count: Int, _ gone: Range<Int>, _ width: Double) {
+        let smaller = choice(count) { Sighting(frame: 0, faces: [face(0.2, width: width)] + (gone.contains($0) ? [] : [face(0.8, width: 0.07)])) }
+        #expect(smaller.confidence < Suggestion.unsureBelow && smaller.doubts.contains(.onlyOneFits))
+        #expect(gone.count > 20 || holds(smaller.crop, 0.8, width: 0.07))
+        // Two of the same size, with a face or without. The one who stays is not the only one.
+        for hasFace in [true, false] {
+            let equal = choice(count) { index in
+                let both = [0.1, 0.9].filter { $0 < 0.5 || !(50 ..< 68).contains(index) }.map { somebody($0, 0.08, hasFace: hasFace) }
+                return Sighting(frame: 0, faces: both.flatMap(\.faces), people: both.flatMap(\.people))
+            }
+            #expect(equal.confidence < Suggestion.unsureBelow && equal.doubts == [.onlyOneFits])
+        }
     }
 
     @Test func itStopsWhenItIsCancelled() async {
@@ -279,8 +296,20 @@ struct CropChoiceTests {
         // Running about inside the Crop is no reason to look again, and neither is somebody small far behind.
         let inside = choice(12) { somebody($0 < 6 ? 0.2 : $0 % 2 == 0 ? 0.13 : 0.27, 0.02, hasFace: hasFace) }
         #expect(holds(inside.crop, 0.2, width: 0.02) && inside.confidence > (hasFace ? 0.9 : 0.7) && inside.doubts.isEmpty)
+        // Now and then he is seen outside, but most of the time inside, in eight places that have nothing to do with each other.
+        let about = choice(20) { index in
+            let place = index - 10
+            return Sighting(frame: 0, faces: [index < 10 ? face(0.5, 0.5, width: 0.02) : place < 8 ? face(0.4 + 0.2 * Double(place % 2), 0.1 + 0.2 * Double(place / 2), width: 0.02) : face(place == 8 ? 0.05 : 0.95, width: 0.02)])
+        }
+        #expect(about.confidence > 0.6 && about.doubts == [.subjectLeaves])
         let behind = choice(12) { $0 < 9 ? somebody(0.2, 0.05, hasFace: hasFace) : somebody(0.9, 0.02, hasFace: hasFace) }
         #expect(!behind.doubts.contains(.subjectLeaves))
+    }
+
+    @Test func aFewSmallFacesAreNotTheSubject() {
+        // Vision sees a face here and there. Somebody is there all the time, but does not turn round.
+        let result = choice(12) { Sighting(frame: 0, faces: $0 % 3 == 0 ? [face(0.5 + 0.04 * Double($0), width: 0.02)] : [], people: [person(0.2)]) }
+        #expect(holds(result.crop, 0.2) && result.confidence > Suggestion.unsureBelow)
     }
 
     @Test func aPersonWhoTurnsAwayIsStillTheSame() {

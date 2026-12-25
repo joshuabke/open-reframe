@@ -319,9 +319,10 @@ struct Track {
         return faces.isEmpty ? 0 : faces.reduce(0) { $0 + $1.head.gaze } / Double(faces.count)
     }
 
-    /// After so many pictures, five seconds, nobody is expected any more. Without this a long Shot would compare every head
-    /// with everybody there ever was.
-    private static let longestGap = 15
+    /// For so many pictures, five seconds, everybody is expected to come back, and after that whoever was there long enough:
+    /// up to four times as long as he was seen. Who is gone for longer was there for less than a fifth of the time, too
+    /// short to last. Without a limit a long Shot would compare every head with everybody there ever was.
+    private var longestGap: Int { max(15, 4 * seen.count) }
 
     static func follow(_ sightings: [Sighting], sourceRatio: Double) throws -> [Track] {
         var tracks: [Track] = []
@@ -330,7 +331,7 @@ struct Track {
         var camera = SIMD2<Double>.zero
         for (sample, sighting) in sightings.enumerated() {
             try Task.checkCancellation()
-            open.removeAll { sample - tracks[$0].seen.last!.sample > longestGap }
+            open.removeAll { sample - tracks[$0].seen.last!.sample > tracks[$0].longestGap }
             if let change = sighting.change { camera += SIMD2(change.shift.x, change.shift.y) }
             let isLost = sighting.change?.isLost ?? false
             let spots = heads(in: sighting, sourceRatio: sourceRatio).map { head in
