@@ -1,6 +1,9 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
+import os
+
+private let logger = Logger(subsystem: "ReframeCore", category: "FrameSource")
 
 /// One frame of the Timeline. The picture is as stored in the file, without rotation and pixel aspect ratio.
 /// It must not be written to: with a variable rate two frames may share it.
@@ -25,6 +28,8 @@ public struct FrameSource: AsyncSequence, Sendable {
     @TaskLocal static var onStart: (@Sendable () throws -> Void)?
     /// Called before a picture is fetched from the decoder, which fails if this does. For tests.
     @TaskLocal static var onFetch: (@Sendable () throws -> Void)?
+    /// Whether the decoder leaves out the picture it has just decoded, by the time it has. For tests.
+    @TaskLocal static var isLeftOut: (@Sendable (CMTime) -> Bool)?
 
     public func makeAsyncIterator() -> Iterator { Iterator(self) }
 
@@ -123,7 +128,7 @@ public struct FrameSource: AsyncSequence, Sendable {
 
         /// What the running decoder hands out next. Nil at the end and if it gives up, which says little: it reads ahead,
         /// and good pictures that nobody has fetched by then are gone. Sometimes it leaves out damaged pictures at the
-        /// end and calls that a success.
+        /// end and calls that a success. On a busy device it now and then leaves out a good one and goes on.
         private mutating func pull() async throws -> Picture? {
             do {
                 if reader == nil {
@@ -143,15 +148,19 @@ public struct FrameSource: AsyncSequence, Sendable {
         /// alone, so nothing behind it can take it away.
         ///
         /// A picture counts as damaged only if it fails twice and the decoder works in between. Otherwise a moment in
-        /// which the decoder fails, as on a busy phone, would replace good pictures.
+        /// which the decoder fails, as on a busy phone, would replace good pictures. In long damage only the nearest get
+        /// the second attempt, so it does not take twice as long.
         private mutating func open(after previous: Int) async throws -> Picture? {
             let end = timeline.pictures.count
             var found = try await search(previous + 1 ..< end)
             while found?.picture.index != previous + 1 {
                 try await checkDecoder()
-                guard let earlier = try await search(previous + 1 ..< (found?.picture.index ?? end)) else { break }
+                guard let earlier = try await search(previous + 1 ..< (found?.picture.index ?? end), keyframes: Self.doubt) else { break }
                 found = earlier
             }
+            if let found, found.picture.index == previous + 1 { return take(found) }
+            // For whoever wonders why a picture stands still. The frames say it too.
+            logger.error("cannot be decoded: pictures \(previous + 1) to \((found?.picture.index ?? end) - 1)")
             if let found { return take(found) }
             guard previous >= 0, timeline.pictures[end - 1].end - timeline.pictures[previous].end <= Int64(timeline.timescale) else {
                 throw SourceError.noPictures
@@ -160,12 +169,12 @@ public struct FrameSource: AsyncSequence, Sendable {
         }
 
         /// The pictures get their turn one by one, and after the nearest ones only the keyframes.
-        private mutating func search(_ range: Range<Int>) async throws -> Good? {
+        private mutating func search(_ range: Range<Int>, keyframes: Int = .max) async throws -> Good? {
             guard let next = range.first else { return nil }
             // It follows a good one, so it needs no proof.
             if let picture = try await alone(next) { return (picture, nil) }
             let near = next + 1 ..< Swift.max(next + 1, Swift.min(next + Self.near, range.upperBound))
-            let entries = timeline.entries[timeline.entries.partitioningIndex { $0 >= near.upperBound }...].prefix { $0 < range.upperBound }
+            let entries = timeline.entries[timeline.entries.partitioningIndex { $0 >= near.upperBound }...].prefix { $0 < range.upperBound }.prefix(keyframes)
             return try await firstGood(of: [Array(near), Array(entries)].joined())
         }
 
@@ -307,7 +316,7 @@ actor PictureReader {
                     if decoder.reader.status == .failed { throw decoder.reader.error ?? CocoaError(.fileReadUnknown) }
                     return nil
                 }
-                if let buffer = sample.imageBuffer {
+                if let buffer = sample.imageBuffer, FrameSource.isLeftOut?(sample.presentationTimeStamp) != true {
                     return Decoded(time: sample.presentationTimeStamp, pixelBuffer: buffer)
                 }
             }
