@@ -51,18 +51,23 @@ struct HeaderButton: View {
 struct Pill: View {
     let name: LocalizedStringKey
     var isMain = false
+    /// It cannot do its work yet. A tap says why, so it is not disabled.
+    var isWaiting = false
     let action: () -> Void
 
     var body: some View {
+        let isMain = isMain && !isWaiting
         Button(action: action) {
             Text(name).lettering(.pill).padding(.horizontal, 13).frame(minHeight: 32)
-                .foregroundStyle(isMain ? .onStrong : .text)
+                .foregroundStyle(isMain ? .onStrong : isWaiting ? .muted : .text)
                 .background(isMain ? .strong : .raised, in: .capsule)
+                .opacity(isWaiting ? 0.75 : 1)
                 .frame(minHeight: 44)
                 .padding(.leading, 8)
                 .padding(.trailing, 6)
         }
         .buttonStyle(.tap)
+        .accessibilityHint(isWaiting ? "Geht, sobald alle Schnitte gefunden sind" : "")
     }
 }
 

@@ -71,11 +71,24 @@ enum TestHooks {
 
     @MainActor private static var wasOpeningHeld = false
 
-    /// The search stands still after so many frames until it is cancelled. That happens once in each start of the app.
+    /// The search stands still after so many frames until it is cancelled or there is a file at the place to go on. That
+    /// happens once in each start of the app.
     static func holdSearch(after frames: Int) {
         guard let hold = value("HOLD").flatMap(Int.init), frames >= hold, wasHeld.withLock({ held in defer { held = true }; return !held }) else { return }
-        while !Task.isCancelled { usleep(20000) }
+        while !Task.isCancelled, !(value("GO_ON").map(FileManager.default.fileExists) ?? false) { usleep(20000) }
     }
+
+    /// The video cannot be read after so many frames, once in each start of the app.
+    @MainActor static func breakSearch(after frames: Int) throws {
+        guard let end = value("BREAK").flatMap(Int.init), frames >= end, !wasBroken else { return }
+        wasBroken = true
+        throw SourceError.readFailed(frame: frames, underlying: nil)
+    }
+
+    @MainActor private static var wasBroken = false
+
+    /// As if this iPhone could not play and search at the same time.
+    static var brakesSearch: Bool { value("BRAKE") != nil }
 
     /// The export stands still after so many frames until it is cancelled, long enough before that to say how long it
     /// takes. That happens once in each start of the app.

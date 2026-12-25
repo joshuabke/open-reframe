@@ -7,6 +7,8 @@ import SwiftUI
 struct ShotStrip: View {
     let project: OpenProject
     let editing: Editing
+    /// By a finger, or it still rolls on. Then it does not go to the Shot that is played.
+    @State private var isPushed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Of "Alle", in front of all numbers.
@@ -37,7 +39,9 @@ struct ShotStrip: View {
                 }
                 .scrollIndicators(.hidden)
                 .onAppear { strip.scrollTo(selected, anchor: Self.anchor) }
+                .onScrollPhaseChange { _, phase in isPushed = [.tracking, .interacting, .decelerating].contains(phase) }
                 .onChange(of: selected) {
+                    guard !isPushed else { return }
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { strip.scrollTo(selected, anchor: Self.anchor) }
                 }
             }
@@ -47,8 +51,12 @@ struct ShotStrip: View {
                     LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 22)
                 }
             }
+            // Outside of the row, so that it is always seen and nothing moves when Shots are added.
+            if project.isUnfinished {
+                SearchTile(project: project).frame(width: max(tile.width, 42), height: tile.height).padding(EdgeInsets(top: 5, leading: 2, bottom: 9, trailing: 0))
+            }
             arrow(.iconRight, "Nächster Shot") { editing.select(editing.isAll ? 0 : editing.index + 1) }
-                .disabled(!editing.isAll && editing.index == shots.count - 1)
+                .disabled(!editing.isAll && editing.index == shots.count - 1 && !project.isUnfinished)
         }
         .frame(height: tile.height + 14)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -103,7 +111,11 @@ struct ShotStrip: View {
     }
 
     private func arrow(_ icon: ImageResource, _ name: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Arrow(icon: icon, action: action).accessibilityLabel(name)
+        Arrow(icon: icon) {
+            isPushed = false
+            action()
+        }
+        .accessibilityLabel(name)
     }
 
     private struct Arrow: View {

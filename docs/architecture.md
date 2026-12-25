@@ -128,7 +128,8 @@ A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, C
 - What iOS cannot decode is refused right after picking, with a message that says what helps. So is everything but H.264, HEVC and ProRes, even if iOS decodes it, as AV1 on newer iPhones: only for these three the depth of the pictures is known from the file. An alpha channel is ignored.
 - Only damage or an unknown format counts as undecodable. If iOS takes the decoder away while a video is opened, as in the background, that says nothing about the video: it is tried again when the app is back on screen, or after a second if it never left, up to three times. What Photos has loaded is kept for that. Nor does it say anything if the app itself breaks off the opening, because the user goes on to the search or comes back to the app.
 - Up to 5 minutes the work starts by itself, but never in the background. For a longer Source the user picks the Range first and starts it. The first minute is selected to begin with. The Project is in the Library by then, so the app can be closed while a part is picked.
-- Cancelling before the video is in the Library leaves nothing behind. Cancelling the search for Cuts keeps the Project and its finished pieces: opened again, it goes on there.
+- Cancelling before the video is in the Library leaves nothing behind. Cancelling while the first piece of the Proxy is made keeps the Project: opened again, it goes on there. A long Source goes back to picking the Range.
+- The screen after the import lasts only until the first piece is finished (300 frames). Then the editor opens at the first Shot, and the search goes on behind it, see Editor.
 
 ## One pass over the Source: Proxy and Cuts
 
@@ -156,9 +157,9 @@ iOS takes decoder and writer away when the app goes to the background, and the p
 
 A piece counts only when its film and its state are both completely written, the state last. The film is written first under a name of its own in every pass, and passes in the same folder run one after the other: one that was cancelled needs a moment to stop. If the disk is full, the finished pieces stay and the pass can go on later.
 
-After every frame the pass reports how many are finished, and after every piece the Cuts that are certain by then. They are also in the state of the last finished piece. The pictures of the Shots come from the films. The last Shot has no picture yet, because its end is not known.
+After every frame the pass reports how many are finished, and after every piece the Cuts that are certain by then. They are also in the state of the last finished piece. The pictures of the Shots come from the films. The last Shot has no end yet, and its middle would be another frame with every piece. So until then its picture comes from its first 300 frames.
 
-The pass can be told to wait. It stops before its next frame and goes on there, and the piece it is working on is not lost. So playing and dragging can come first if an iPhone cannot decode both; whether that is needed has to be measured.
+The pass can be told to wait. It stops before its next frame and goes on there, and the piece it is working on is not lost. So playing and dragging can come first if an iPhone cannot decode both. Whether that is needed has to be measured; until then `SearchPriority.playerNeedsBrake` in the app is off. It is the only switch. The brake is released while the player waits for the pass.
 
 ## Suggestions
 
@@ -194,6 +195,14 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 ## Editor
 
 - `OpenProject` holds the Shots. The editor knows only what is looked at: which picture, one Shot or all, Finished or Whole View.
+- **While the search is running**, `OpenProject` takes what every finished piece brings: first the new Shots, then the longer film for the player. This does not depend on the screen that is seen.
+  - A Project that is opened again before the search is over opens in the editor and goes on searching, also after a search that has failed.
+  - A tile behind the last Shot says how far the search is. In the strip it stands outside of the row, so nothing moves when Shots are added, and the strip does not follow the video while it is pushed. The count is "11+".
+  - The bar shows what can be seen as a line and the rest dashed: for all Shots the rest of the Range, for the last Shot a fixed part, because nobody knows its length.
+  - A finger keeps its Shot. If a Cut is found in front of the frame that is seen, the picture goes to the last frame of that Shot.
+  - Export waits until all Cuts are found. Its button is dimmed, not disabled, and says so when it is tapped.
+  - If the search fails, the Shots stay and can be edited, and a message offers to go on. The player does not wait then. Only without a finished piece the problem takes the whole screen.
+  - The screen stays on as long as the search is running, because iOS stops it in the background. Back in the app it goes on by itself.
 - A gesture starts from the Shots it began with, see `Framing`. It is one step for undo and is saved at its end, or when the app leaves the screen.
 - Undo goes to the Shot it changes if that one is out of sight.
 - The pictures of the Shots are read when they come on screen and dropped when they leave it.

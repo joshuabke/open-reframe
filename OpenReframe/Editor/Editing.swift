@@ -16,6 +16,8 @@ final class Editing {
         case soft(pixels: Int, wanted: Int)
         case all
         case stays(number: Int)
+        /// The video has caught up with the search.
+        case waiting
     }
 
     let project: OpenProject
@@ -33,19 +35,20 @@ final class Editing {
     private(set) var isDragging = false
     private(set) var isZooming = false
     private(set) var isHeldBack = false
-    private(set) var toast: String?
+    /// The frames that can be seen: the Range, or its beginning as long as the search is running.
+    private(set) var there: Range<Int>
 
-    /// The Crop a gesture began with, and its Shot.
-    @ObservationIgnored private var start: (crop: Crop, index: Int)?
+    /// The Crop a gesture began with, and the frame its Shot starts with. Its index may change when Cuts are found.
+    @ObservationIgnored private var start: (crop: Crop, shot: Int)?
     /// Something else was done while the finger was down. What it still does counts for nothing until it is lifted.
     @ObservationIgnored private var isDropped = false
     /// What the bar runs over while a finger is on it, and whether it goes on afterwards.
-    @ObservationIgnored private var scrubbing: (frames: Range<Int>, wasPlaying: Bool)?
-    @ObservationIgnored private var toasting: Task<Void, Never>?
+    private var scrubbing: (stretch: Stretch, wasPlaying: Bool)?
     @ObservationIgnored private var starting: Task<Void, Never>?
 
     init(_ project: OpenProject, _ film: PreviewFilm) throws {
         self.project = project
+        there = film.range
         screens = (try PreviewScreen(film), try PreviewScreen(film))
         player = PreviewPlayer(film)
     }
@@ -53,12 +56,26 @@ final class Editing {
     func close() {
         starting?.cancel()
         player.close()
-        toasting?.cancel()
         PlayerSound.end()
     }
 
     private var shots: ShotList { project.project.shots }
     var shot: Shot { shots[min(index, shots.count - 1)] }
+
+    // MARK: The search behind
+
+    /// There are more Shots, or the last one has another end.
+    func shotsChanged() { follow() }
+
+    /// More of the video can be seen. What it played or showed goes on.
+    func grow(to film: PreviewFilm) {
+        player.grow(to: film)
+        there = player.film.range
+        follow()
+    }
+
+    /// Something is seen that has to move smoothly.
+    var needsDecoder: Bool { player.isPlaying || isDragging || scrubbing != nil }
 
     // MARK: Playing
 
@@ -72,7 +89,13 @@ final class Editing {
 
     /// The Shot follows the frame, also after the Shots became others.
     private func follow() {
-        let now = shots.index(at: player.frame) ?? 0
+        // The search may be a frame behind the pictures, see `ShotList.adding`.
+        var now = shots.index(at: player.frame) ?? shots.count - 1
+        if !isAll, let start, let held = shots.index(at: start.shot), held != now {
+            // A Cut was found in the Shot the finger holds, in front of the frame that is seen. The finger keeps its Shot.
+            now = held
+            if !player.isPlaying { player.show(shots[held].end - 1) }
+        }
         if now != index { index = now }
         // While a finger holds a Shot, the video does not run out of it.
         let repeated = !isAll && (isRepeating || isDragging) ? shots[now].frames : nil
@@ -100,14 +123,27 @@ final class Editing {
         follow()
     }
 
-    /// The frames of the bar: the Shot, or everything.
-    var frames: Range<Int> { scrubbing?.frames ?? (isAll ? shots.range : shot.frames) }
+    /// What the bar runs over: the Shot, or everything.
+    struct Stretch {
+        /// Those that can be seen.
+        var frames: Range<Int>
+        /// They take so much of the bar, 0 to 1. The rest stands for what the search has not reached.
+        var share = 1.0
+    }
+
+    var stretch: Stretch {
+        if let scrubbing { return scrubbing.stretch }
+        if isAll { return Stretch(frames: there, share: Double(there.count) / Double(shots.range.count)) }
+        let frames = shot.frames.clamped(to: there)
+        // Nobody knows how long the last Shot will be.
+        return Stretch(frames: frames, share: shot.end >= there.upperBound && there.upperBound < shots.range.upperBound ? 0.78 : 1)
+    }
 
     /// - Parameter position: on the bar, 0 to 1.
     func scrub(to position: Double) {
-        if scrubbing == nil { scrubbing = (frames, player.isPlaying) }
-        let frames = frames
-        player.show(frames.lowerBound + Int((min(max(position, 0), 1) * Double(frames.count - 1)).rounded()))
+        if scrubbing == nil { scrubbing = (stretch, player.isPlaying) }
+        let stretch = stretch
+        player.show(stretch.frames.lowerBound + Int((min(max(position / stretch.share, 0), 1) * Double(stretch.frames.count - 1)).rounded()))
         follow()
     }
 
@@ -118,7 +154,7 @@ final class Editing {
     }
 
     func step(seconds: Int) {
-        let (frames, way) = (frames, Double(seconds) * project.project.timeline.rate.framesPerSecond)
+        let (frames, way) = (stretch.frames, Double(seconds) * project.project.timeline.rate.framesPerSecond)
         show(min(max(player.frame + Int(way.rounded()), frames.lowerBound), frames.upperBound - 1))
     }
 
@@ -132,7 +168,10 @@ final class Editing {
     // MARK: Which Shot
 
     func select(_ index: Int) {
-        guard shots.indices.contains(index) else { return }
+        guard shots.indices.contains(index), there.contains(shots[index].start) else {
+            if project.isUnfinished { project.notice.say("So weit ist die Suche noch nicht.") }
+            return
+        }
         dropDragging()
         isAll = false
         show(shots[index].start)
@@ -159,7 +198,7 @@ final class Editing {
         guard !isDropped, size.width > 0, size.height > 0 else { return }
         let project = project.project, formula = project.formula
         if start == nil {
-            start = (project.crop(at: player.frame), index)
+            start = (project.crop(at: player.frame), shot.start)
             isDragging = true
             follow()
         }
@@ -168,7 +207,8 @@ final class Editing {
         if look == .finished { (way.x, way.y) = start.crop.shift(draggingPictureX: way.x, y: way.y) }
         self.project.gesture { [isAll] shots in
             if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allPinched(by: way.scale) }
-            return shots.dragged(start.index, x: way.x, y: way.y, with: formula).pinched(start.index, by: way.scale)
+            let index = shots.index(at: start.shot) ?? 0
+            return shots.dragged(index, x: way.x, y: way.y, with: formula).pinched(index, by: way.scale)
         }
         if self.isZooming != isZooming { self.isZooming = isZooming }
         let isLeftOut = isAll && shot.isChangedByHand
@@ -219,6 +259,7 @@ final class Editing {
 
     var message: Message? {
         if isHeldBack { return .edge }
+        if player.isWaiting { return .waiting }
         if isAll { return isDragging ? nil : shot.isChangedByHand ? .stays(number: index + 1) : .all }
         let (pixels, wanted) = (project.project.pixelsAcross(shot), project.project.film(.social).width)
         return pixels < wanted && shot.framing.zoom > 1.05 ? .soft(pixels: pixels, wanted: wanted) : nil
@@ -267,16 +308,7 @@ final class Editing {
         say("Mit dem vorherigen Shot verbunden.")
     }
 
-    /// A short message that goes away by itself.
-    func say(_ text: String) {
-        toast = text
-        AccessibilityNotification.Announcement(text).post()
-        toasting?.cancel()
-        toasting = Task {
-            try? await Task.sleep(for: .seconds(2.4))
-            if !Task.isCancelled { toast = nil }
-        }
-    }
+    func say(_ text: String) { project.notice.say(text) }
 }
 
 /// The app is heard with the ringer switched off, like every video. Other apps go on playing until something is played
