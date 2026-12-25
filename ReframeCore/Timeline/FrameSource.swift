@@ -1,6 +1,9 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
+import os
+
+private let logger = Logger(subsystem: "ReframeCore", category: "FrameSource")
 
 /// One frame of the Timeline. The picture is as stored in the file, without rotation and pixel aspect ratio.
 /// It must not be written to: with a variable rate two frames may share it.
@@ -23,12 +26,18 @@ public struct FrameSource: AsyncSequence, Sendable {
 
     /// Called whenever a decoder starts, which fails if this does. For tests.
     @TaskLocal static var onStart: (@Sendable () throws -> Void)?
+    /// Called before a picture is fetched from the decoder, which fails if this does. For tests.
+    @TaskLocal static var onFetch: (@Sendable () throws -> Void)?
+    /// Whether the decoder leaves out the picture it has just decoded, by the time it has. For tests.
+    @TaskLocal static var isLeftOut: (@Sendable (CMTime) -> Bool)?
 
     public func makeAsyncIterator() -> Iterator { Iterator(self) }
 
     public struct Iterator: AsyncIteratorProtocol {
         /// A decoded picture and its index in the Timeline.
         private typealias Picture = (index: Int, buffer: CVPixelBuffer)
+        /// A picture behind a gap, and the one after it if that was needed as a proof.
+        private typealias Good = (picture: Picture, next: Picture?)
 
         /// So many pictures behind a gap are tried one by one. The decoder gives up at a damaged picture even if no other
         /// needs it, so up to the next keyframe only what is stored before it can come. H.264 and HEVC let at most 16
@@ -42,7 +51,10 @@ public struct FrameSource: AsyncSequence, Sendable {
         private var shown: Picture?
         /// Already decoded, but later than the frame. Two at most.
         private var ahead: [Picture] = []
+        /// Runs on from picture to picture. Nil if it has to be started behind the last one.
         private var reader: PictureReader?
+        /// It has not given a picture yet.
+        private var isFresh = true
         /// The last picture that came from the decoder.
         private var last = -1
         /// Nothing good comes any more, up to the end.
@@ -86,67 +98,121 @@ public struct FrameSource: AsyncSequence, Sendable {
         /// Finds the first picture. If the wanted one is damaged, this is a good one before it, and from there it goes on
         /// as if the frames before had been read. So every frame shows the same, wherever the decoder starts.
         private mutating func start(at wanted: Int) async throws {
-            shown = try await firstGood(of: wanted ..< wanted + 1)
+            last = wanted - 1
+            if let picture = try await pull(), picture.index == wanted {
+                if stands(alone: wanted) {
+                    shown = picture
+                } else if let next = try await pull(), next.index == wanted + 1 {
+                    (shown, ahead) = (picture, [next])
+                }
+            }
+            guard shown == nil else { return }
+            var found = try await firstGood(of: wanted ..< wanted + 1)
             var end = wanted + 1
-            for entry in timeline.entries.prefix(while: { $0 <= wanted }).reversed() where shown == nil {
-                shown = try await firstGood(of: entry ..< Swift.min(entry + Self.near, end))
+            for entry in timeline.entries.prefix(while: { $0 <= wanted }).reversed() where found == nil {
+                found = try await firstGood(of: entry ..< Swift.min(entry + Self.near, end))
                 end = entry
             }
-            // Nothing good before it.
-            if shown == nil { shown = try await open(after: -1) }
+            // Without a good one before it, the first good one at all.
+            if let found { shown = take(found) } else { shown = try await open(after: -1) }
         }
 
         /// The next picture that can be decoded. Nil if there is none up to the end.
         private mutating func decode() async throws -> Picture? {
             if !ahead.isEmpty { return ahead.removeFirst() }
             let previous = last
-            do {
-                if let picture = try await pull() {
-                    last = picture.index
-                    if picture.index == previous + 1 { return picture }
-                    if try await isProven(picture) { return picture }
-                }
-                // Sometimes the reader leaves out damaged pictures at the end and calls that a success.
-            } catch where error.isDamage {}
+            if let picture = try await pull(), picture.index == previous + 1 { return picture }
+            (reader, last) = (nil, previous)
             return try await open(after: previous)
         }
 
-        /// Starts the decoder again behind a picture. The reader gives up at the first damaged one, and with it go good
-        /// ones that it had decoded ahead. So the next pictures get their turn, one by one, and after them the keyframes.
+        /// What the running decoder hands out next. Nil at the end and if it gives up, which says little: it reads ahead,
+        /// and good pictures that nobody has fetched by then are gone. Sometimes it leaves out damaged pictures at the
+        /// end and calls that a success. On a busy device it now and then leaves out a good one and goes on.
+        private mutating func pull() async throws -> Picture? {
+            do {
+                if reader == nil {
+                    guard last + 1 < timeline.pictures.count else { return nil }
+                    (reader, isFresh) = (try reader(at: last + 1), true)
+                }
+                while let decoded = try await reader?.next() {
+                    guard let index = timeline.picture(shownAt: decoded.time, after: isFresh ? nil : last), index > last else { continue }
+                    (last, isFresh, failures) = (index, false, 0)
+                    return (index, decoded.pixelBuffer)
+                }
+            } catch where error.isDamage {}
+            return nil
+        }
+
+        /// The next good picture behind one after which the running decoder did not go on. Every picture is asked for
+        /// alone, so nothing behind it can take it away.
+        ///
+        /// A picture counts as damaged only if it fails twice and the decoder works in between. Otherwise a moment in
+        /// which the decoder fails, as on a busy phone, would replace good pictures. In long damage only the nearest get
+        /// the second attempt, so it does not take twice as long.
         private mutating func open(after previous: Int) async throws -> Picture? {
-            let next = previous + 1
-            if let picture = try await open(next) { return picture }
-            let near = next ..< Swift.min(next + Self.near, timeline.pictures.count)
-            let entries = timeline.entries[timeline.entries.partitioningIndex { $0 >= near.upperBound }...]
-            if let picture = try await firstGood(of: [Array(near.dropFirst()), Array(entries)].joined()) {
-                // If the first one comes now, the trouble was not in the file.
-                return try await open(next) ?? picture
+            let end = timeline.pictures.count
+            var found = try await search(previous + 1 ..< end)
+            while found?.picture.index != previous + 1 {
+                try await checkDecoder()
+                guard let earlier = try await search(previous + 1 ..< (found?.picture.index ?? end), keyframes: Self.doubt) else { break }
+                found = earlier
             }
-            try await checkDecoder()
-            guard previous >= 0, timeline.pictures[timeline.pictures.count - 1].end - timeline.pictures[previous].end <= Int64(timeline.timescale) else {
+            if let found, found.picture.index == previous + 1 { return take(found) }
+            // For whoever wonders why a picture stands still. The frames say it too.
+            logger.error("cannot be decoded: pictures \(previous + 1) to \((found?.picture.index ?? end) - 1)")
+            if let found { return take(found) }
+            guard previous >= 0, timeline.pictures[end - 1].end - timeline.pictures[previous].end <= Int64(timeline.timescale) else {
                 throw SourceError.noPictures
             }
             return nil
         }
 
+        /// The pictures get their turn one by one, and after the nearest ones only the keyframes.
+        private mutating func search(_ range: Range<Int>, keyframes: Int = .max) async throws -> Good? {
+            guard let next = range.first else { return nil }
+            // It follows a good one, so it needs no proof.
+            if let picture = try await alone(next) { return (picture, nil) }
+            let near = next + 1 ..< Swift.max(next + 1, Swift.min(next + Self.near, range.upperBound))
+            let entries = timeline.entries[timeline.entries.partitioningIndex { $0 >= near.upperBound }...].prefix { $0 < range.upperBound }.prefix(keyframes)
+            return try await firstGood(of: [Array(near), Array(entries)].joined())
+        }
+
         /// The first of these pictures that can be decoded and is not there by chance.
-        private mutating func firstGood(of pictures: some Sequence<Int>) async throws -> Picture? {
+        ///
+        /// Among pictures that depend on a damaged one the decoder now and then hands out one that it had finished before
+        /// it noticed. Whether it does is chance, so a picture behind a gap counts only if the next one comes too.
+        private mutating func firstGood(of pictures: some Sequence<Int>) async throws -> Good? {
             for index in pictures {
-                if let picture = try await open(index), try await isProven(picture) { return picture }
+                guard let picture = try await alone(index) else { continue }
+                if stands(alone: index) { return (picture, nil) }
+                if let next = try await alone(index + 1) { return (picture, next) }
             }
             return nil
         }
 
-        /// Starts the decoder at a picture. Nil if it does not come because of damage. Then nothing changes.
-        private mutating func open(_ index: Int) async throws -> Picture? {
-            guard index < timeline.pictures.count else { return nil }
+        /// Needs no picture before it, or has none behind it that could prove it.
+        private func stands(alone index: Int) -> Bool {
+            let entry = timeline.entries.partitioningIndex { $0 >= index }
+            return index == timeline.pictures.count - 1 || entry < timeline.entries.count && timeline.entries[entry] == index
+        }
+
+        /// The running decoder has to start again behind these.
+        private mutating func take(_ good: Good) -> Picture {
+            (reader, ahead) = (nil, good.next.map { [$0] } ?? [])
+            last = good.next?.index ?? good.picture.index
+            return good.picture
+        }
+
+        /// Decodes one picture and nothing behind it. Nil if it does not come because of damage.
+        private mutating func alone(_ index: Int) async throws -> Picture? {
             do {
-                let reader = try reader(at: index)
+                let reader = try reader(at: index, isAlone: true)
                 while let decoded = try await reader.next() {
                     guard let found = timeline.picture(shownAt: decoded.time, after: nil), found >= index else { continue }
                     guard found == index else { break }
-                    (self.reader, last, ahead, failures) = (reader, found, [], 0)
-                    return (found, decoded.pixelBuffer)
+                    failures = 0
+                    return (index, decoded.pixelBuffer)
                 }
             } catch where error.isDamage {}
             failures += 1
@@ -162,34 +228,15 @@ public struct FrameSource: AsyncSequence, Sendable {
                 if failures >= 1000 { throw SourceError.noPictures }
                 return
             }
-            guard try await reader(at: good).next() != nil else { throw SourceError.noPictures }
+            guard try await reader(at: good, isAlone: true).next() != nil else { throw SourceError.noPictures }
         }
 
-        private func reader(at index: Int) throws -> PictureReader {
+        private func reader(at index: Int, isAlone: Bool = false) throws -> PictureReader {
             try FrameSource.onStart?()
-            return PictureReader(asset: frames.source.asset, track: frames.source.trackID, start: timeline.entry(to: index), pixelFormat: frames.pixelFormat)
-        }
-
-        /// Among pictures that depend on a damaged one the decoder now and then hands out one that it had finished before
-        /// it noticed. Whether it does is chance, so a picture behind a gap counts only if the next one comes too.
-        private mutating func isProven(_ picture: Picture) async throws -> Bool {
-            let entry = timeline.entries.partitioningIndex { $0 >= picture.index }
-            if picture.index == timeline.pictures.count - 1 || entry < timeline.entries.count && timeline.entries[entry] == picture.index { return true }
-            do {
-                guard let next = try await pull(), next.index == picture.index + 1 else { return false }
-                (last, ahead) = (next.index, [next])
-                return true
-            } catch where error.isDamage {
-                return false
-            }
-        }
-
-        /// What the running decoder hands out next.
-        private func pull() async throws -> Picture? {
-            while let decoded = try await reader?.next() {
-                if let index = timeline.picture(shownAt: decoded.time, after: last) { return (index, decoded.pixelBuffer) }
-            }
-            return nil
+            let start = timeline.entry(to: index)
+            // As short as possible: the reader stops behind the picture that is shown then.
+            let end = isAlone ? start + CMTime(value: 1, timescale: timeline.timescale) : .positiveInfinity
+            return PictureReader(asset: frames.source.asset, track: frames.source.trackID, range: CMTimeRange(start: start, end: end), pixelFormat: frames.pixelFormat)
         }
     }
 }
@@ -243,14 +290,14 @@ actor PictureReader {
 
     private let asset: AVURLAsset
     private let track: CMPersistentTrackID
-    private let start: CMTime
+    private let range: CMTimeRange
     private let pixelFormat: OSType
     private var decoder: Decoder?
 
-    init(asset: AVURLAsset, track: CMPersistentTrackID, start: CMTime, pixelFormat: OSType) {
+    init(asset: AVURLAsset, track: CMPersistentTrackID, range: CMTimeRange, pixelFormat: OSType) {
         self.asset = asset
         self.track = track
-        self.start = start
+        self.range = range
         self.pixelFormat = pixelFormat
     }
 
@@ -259,16 +306,17 @@ actor PictureReader {
         do {
             if decoder == nil {
                 guard let track = try await asset.loadTrack(withTrackID: track) else { throw CocoaError(.fileReadCorruptFile) }
-                decoder = try Decoder(asset, track, start, pixelFormat)
+                decoder = try Decoder(asset, track, range, pixelFormat)
             }
             guard let decoder else { return nil }
             while true {
                 try Task.checkCancellation()
+                try FrameSource.onFetch?()
                 guard let sample = decoder.output.copyNextSampleBuffer() else {
                     if decoder.reader.status == .failed { throw decoder.reader.error ?? CocoaError(.fileReadUnknown) }
                     return nil
                 }
-                if let buffer = sample.imageBuffer {
+                if let buffer = sample.imageBuffer, FrameSource.isLeftOut?(sample.presentationTimeStamp) != true {
                     return Decoded(time: sample.presentationTimeStamp, pixelBuffer: buffer)
                 }
             }
@@ -282,7 +330,7 @@ actor PictureReader {
         let reader: AVAssetReader
         let output: AVAssetReaderTrackOutput
 
-        init(_ asset: AVAsset, _ track: AVAssetTrack, _ start: CMTime, _ pixelFormat: OSType) throws {
+        init(_ asset: AVAsset, _ track: AVAssetTrack, _ range: CMTimeRange, _ pixelFormat: OSType) throws {
             reader = try AVAssetReader(asset: asset)
             output = AVAssetReaderTrackOutput(track: track, outputSettings: [
                 kCVPixelBufferPixelFormatTypeKey as String: pixelFormat,
@@ -292,7 +340,7 @@ actor PictureReader {
             output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { throw CocoaError(.fileReadCorruptFile) }
             reader.add(output)
-            reader.timeRange = CMTimeRange(start: start, end: .positiveInfinity)
+            reader.timeRange = range
             guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
         }
 
