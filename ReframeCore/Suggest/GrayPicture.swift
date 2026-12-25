@@ -2,6 +2,7 @@
 
 import Accelerate
 import CoreVideo
+import ImageIO
 
 /// How a stored picture has to be turned for display, as in `SourceFacts`: first the flip, then the clockwise turn.
 struct PictureTurn: Equatable, Sendable {
