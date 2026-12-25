@@ -9,7 +9,7 @@ import AVFoundation
 
     let film: PreviewFilm
     let player: AVPlayer
-    private let item: AVPlayerItem
+    let item: AVPlayerItem
     private let output: AVPlayerItemVideoOutput
     private var observers: [any NSObjectProtocol] = []
     private var status: NSKeyValueObservation?
@@ -57,8 +57,11 @@ import AVFoundation
 
     var error: (any Error)? { item.error }
 
-    /// The first frame behind this one is not to be seen. Nil is the end of the film.
-    func stop(at end: Int?) { item.forwardPlaybackEndTime = end.map(film.clock.time) ?? .invalid }
+    /// Whether it is this frame's turn, or a later one's, at this time of the screen.
+    func hasReached(_ frame: Int, at time: CFTimeInterval) -> Bool {
+        let now = output.itemTime(forHostTime: time)
+        return now.isNumeric && now >= film.clock.time(of: frame)
+    }
 
     func seek(to frame: Int, done: @escaping @MainActor () -> Void) {
         player.seek(to: film.clock.middle(of: frame), toleranceBefore: .zero, toleranceAfter: .zero) { _ in Task { @MainActor in done() } }
