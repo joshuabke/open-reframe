@@ -3,27 +3,34 @@
 import ReframeCore
 import SwiftUI
 
-/// Below the picture: how the Crop is found. "Bewegung" follows with its editor.
+/// At the bottom of the editor: how the Crop is found, and the scissors, which are there in every Mode. "Bewegung" follows
+/// with its editor.
 struct ModeRow: View {
     let editing: Editing
+    let openScissors: () -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            button(.manual, .iconMove, "Manuell")
-            button(.autoframe, .iconAutoframe, "Autoframe")
+        HStack(spacing: 8) {
+            HStack(spacing: 0) {
+                button(.manual, .iconMove, "Manuell")
+                button(.autoframe, .iconAutoframe, "Autoframe")
+            }
+            .background(.panel, in: .rect(cornerRadius: Look.radius))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Bildmodus")
+            HeaderButton(icon: .iconScissors, name: "Shot teilen oder verbinden", action: openScissors)
+                .frame(minWidth: 48, maxHeight: .infinity)
+                .background(.panel, in: .rect(cornerRadius: Look.radius))
         }
-        .background(.panel, in: .rect(cornerRadius: Look.radius))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(EdgeInsets(top: 2, leading: 12, bottom: 6, trailing: 12))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Bildmodus")
     }
 
     private func button(_ mode: Mode, _ icon: ImageResource, _ name: LocalizedStringKey) -> some View {
         let isOn = editing.mode == mode, isWaiting = mode == .autoframe && editing.isWaitingForCuts
         return Button { editing.choose(mode) } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 Icon(icon, size: 20)
                 Text(name).lettering(isOn ? .chosenMode : .mode)
             }
@@ -34,6 +41,6 @@ struct ModeRow: View {
         }
         .buttonStyle(.tap)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityHint(!isWaiting ? "" : editing.isAll ? "Geht, sobald alle Schnitte gefunden sind" : "Geht, sobald das Ende dieses Shots gefunden ist")
+        .accessibilityHint(isWaiting ? "Geht, sobald das Ende dieses Shots gefunden ist" : "")
     }
 }

@@ -296,12 +296,15 @@ extension ShotList {
         allChanged { $0.touch(nil) { $0.dragged(x: x, y: y, of: $1, with: formula) } }
     }
 
-    /// The zoom a gesture for all Shots starts with: that of the Shot on screen, so that its picture does not jump, or of
-    /// another one if it was changed alone. Nil if all were.
-    public func zoomOfAll(seenAt frame: Int) -> Double? {
+    /// The Shot that leads a gesture for all Shots: the one under the finger, so that its picture follows the finger and
+    /// does not jump, or another one if it was changed alone. Nil if all were.
+    public func leader(seenAt frame: Int) -> Shot? {
         let seen = look(at: frame)
-        return (seen.isChangedByHand ? all.first { !$0.isChangedByHand } : seen)?.framing.zoom
+        return seen.isChangedByHand ? all.first { !$0.isChangedByHand } : seen
     }
+
+    /// The zoom a gesture for all Shots starts with.
+    public func zoomOfAll(seenAt frame: Int) -> Double? { leader(seenAt: frame)?.framing.zoom }
 
     /// One Zoom Factor for all.
     public func allZoomed(to value: Double) -> ShotList {
@@ -309,18 +312,23 @@ extension ShotList {
     }
 
     /// Two fingers for all Shots. As long as they do not zoom, every Shot keeps the Zoom Factor it has.
-    /// - Parameter frame: the one that was on screen when the gesture began.
+    /// - Parameter frame: of the Shot under the finger when the gesture began.
     public func allPinched(by scale: Double, seenAt frame: Int) -> ShotList {
         guard scale != 1, let zoom = zoomOfAll(seenAt: frame) else { return self }
         return allZoomed(to: zoom * scale)
     }
+}
 
-    /// What "All Shots" shows as its Mode. Autoframe leaves Shots without a Subject in Manual, so one is enough.
-    public var modeOfAll: Mode { contains { $0.mode == .autoframe && !$0.isChangedByHand } ? .autoframe : .manual }
+// MARK: The bar of the whole video
 
-    /// Only Shots that have a Framing for this Mode.
-    public func allWithMode(_ mode: Mode) -> ShotList {
-        allChanged { if $0.framing(in: mode) != nil { $0.mode = mode } }
+extension ShotList {
+    /// Where the Cuts lie on a bar that stands for the whole Range. None if they were closer than `distance` on average:
+    /// then the bar would be nothing but marks. A single short Shot does not take the marks away from all others.
+    /// - Parameter length: of the bar, in the unit of the result.
+    public func cutMarks(on length: Double, distance: Double = 4) -> [Double] {
+        let unit = length / Double(range.count)
+        guard Double(found.count) * unit >= distance * Double(shots.count) else { return [] }
+        return shots.dropFirst().map { Double($0.start - range.lowerBound) * unit }
     }
 }
 

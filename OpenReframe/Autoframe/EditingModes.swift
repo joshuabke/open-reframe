@@ -3,31 +3,31 @@
 import ReframeCore
 import SwiftUI
 
-/// The Modes in the editor, for the Shot at the picture or for all.
+/// The Modes in the editor.
 extension Editing {
-    var mode: Mode { isAll ? shots.modeOfAll : shot.mode }
+    var mode: Mode { shot.mode }
 
-    /// Autoframe is looking for what is selected.
+    /// Autoframe is looking at this Shot.
     var isBeingFramed: Bool { project.autoframing.run?.wish == wish }
 
     /// Autoframe cannot look yet, and there is no suggestion from before.
-    var isWaitingForCuts: Bool { project.autoframing.waits(for: wish) && (isAll || !shot.hasSuggestion) }
+    var isWaitingForCuts: Bool { project.autoframing.waits(for: wish) && !shot.hasSuggestion }
 
-    private var wish: Autoframing.Wish { isAll ? .all : .shot(shot.frames) }
+    private var wish: Autoframing.Wish { .shot(shot.frames) }
 
     func choose(_ mode: Mode) {
         switch mode {
-        case .autoframe where !isAll && shot.hasSuggestion: change { [index] in $0.withMode(.autoframe, at: index) }
+        case .autoframe where shot.hasSuggestion: change { [index] in $0.withMode(.autoframe, at: index) }
         case .autoframe: project.autoframing.start(wish)
         case .manual, .movement:
             // Who chooses another Mode does not want the suggestion any more.
             if isBeingFramed { project.autoframing.cancel() }
-            change { [isAll, index] in isAll ? $0.allWithMode(mode) : $0.withMode(mode, at: index) }
+            change { [index] in $0.withMode(mode, at: index) }
         }
     }
 
     /// Looks again, also if there is a suggestion or the user has changed the Shot.
-    func suggestAgain() { project.autoframing.start(.shot(shot.frames)) }
+    func suggestAgain() { project.autoframing.start(wish) }
 
     func apply(to others: [Range<Int>]) {
         change { [index] in $0.like(index, for: others) }

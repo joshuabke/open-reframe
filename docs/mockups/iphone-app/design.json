@@ -1,364 +1,419 @@
 {
- "version": 1,
- "title": "Open Reframe: iPhone-App",
- "kind": "prototype",
- "description": "iPhone-App (SwiftUI, App Store), bis 24.12. unter dem Namen Shotwise. Nach der Schnittsuche sitzt der Ausschnitt überall in der Mitte; Autoframe läuft nur auf Wunsch. Editor mit dem fertigen Bild als Standard, drei Modi, Dialoge und Export, alles auf dem Handy. Dazu ein klickbarer Editor mit echten Schnitten. Bildmaterial: Tears of Steel, (CC) Blender Foundation, mango.blender.org, CC BY 3.0.",
- "artboards": [
-  {
-   "id": "editor-b",
-   "title": "Fertiges Bild (Standard)",
-   "file": "editor-b.html",
-   "width": 390,
-   "height": 844,
-   "group": "Editor"
-  },
-  {
-   "id": "editor-a",
-   "title": "Ganzes Bild (umgeschaltet)",
-   "file": "editor-a.html",
-   "width": 390,
-   "height": 844,
-   "group": "Editor"
-  },
-  {
-   "width": 390,
-   "height": 844,
-   "id": "alle-verschieben",
-   "title": "Alle Shots auf einmal verschieben",
-   "file": "alle-verschieben.html",
-   "group": "Editor"
-  },
-  {
-   "id": "prototyp",
-   "title": "Klickbar: 9 echte Shots zum Ausprobieren",
-   "file": "prototyp.html",
-   "width": 390,
-   "height": 844,
-   "group": "Editor zum Ausprobieren"
-  },
-  {
-   "id": "start",
-   "title": "1 · Start",
-   "file": "start.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf"
-  },
-  {
-   "id": "fehler",
-   "title": "2 · Langes Video: Teil wählen",
-   "file": "fehler.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf"
-  },
-  {
-   "id": "upload",
-   "title": "3 · Vorbereiten (wenige Sekunden)",
-   "file": "upload.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf"
-  },
-  {
-   "id": "editor-suche",
-   "title": "4 · Editor, Suche läuft noch",
-   "file": "editor-suche.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf"
-  },
-  {
-   "id": "editor-suche-ende",
-   "title": "4 · Wiedergabe holt die Suche ein",
-   "file": "editor-suche-ende.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf"
-  },
-  {
-   "id": "uebersicht-suche",
-   "title": "4 · Übersicht, Suche läuft noch",
-   "file": "uebersicht-suche.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf"
-  },
-  {
-   "id": "uebersicht",
-   "title": "4 · Übersicht, alle Schnitte gefunden",
-   "file": "uebersicht.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf"
-  },
-  {
-   "width": 390,
-   "height": 844,
-   "id": "uebersicht-autoframe",
-   "title": "4 · Übersicht nach Autoframe (nur auf Wunsch)",
-   "file": "uebersicht-autoframe.html",
-   "group": "Ablauf"
-  },
-  {
-   "id": "start-wieder",
-   "title": "Deine Videos (ab dem zweiten Mal)",
-   "file": "start-wieder.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf: Mediathek und Fehler"
-  },
-  {
-   "id": "laden",
-   "title": "Video liegt noch in iCloud",
-   "file": "laden.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf: Mediathek und Fehler"
-  },
-  {
-   "id": "format-fehler",
-   "title": "Format geht nicht",
-   "file": "format-fehler.html",
-   "width": 390,
-   "height": 844,
-   "group": "Ablauf: Mediathek und Fehler"
-  },
-  {
-   "id": "modus-manuell",
-   "title": "Manuell, beim Ziehen",
-   "file": "modus-manuell.html",
-   "width": 390,
-   "height": 844,
-   "group": "Bildmodi"
-  },
-  {
-   "width": 390,
-   "height": 844,
-   "id": "zoom-finger",
-   "title": "Zoomen mit zwei Fingern",
-   "file": "zoom-finger.html",
-   "group": "Bildmodi"
-  },
-  {
-   "id": "modus-zoom",
-   "title": "Bewegung, Ende gewählt",
-   "file": "modus-zoom.html",
-   "width": 390,
-   "height": 844,
-   "group": "Bildmodi"
-  },
-  {
-   "id": "modus-schwenk",
-   "title": "Bewegung: Start- und Endbox verschieben",
-   "file": "modus-schwenk.html",
-   "width": 390,
-   "height": 844,
-   "group": "Bildmodi"
-  },
-  {
-   "id": "modus-schwenk-rand",
-   "title": "Bewegung, am Rand gekürzt",
-   "file": "modus-schwenk-rand.html",
-   "width": 390,
-   "height": 844,
-   "group": "Bildmodi"
-  },
-  {
-   "id": "ansicht-fertig",
-   "title": "Fertiges Bild in 4:5",
-   "file": "ansicht-fertig.html",
-   "width": 390,
-   "height": 844,
-   "group": "Bildmodi"
-  },
-  {
-   "id": "hinweis-unsicher",
-   "title": "Autoframe ist unsicher",
-   "file": "hinweis-unsicher.html",
-   "width": 390,
-   "height": 844,
-   "group": "Hinweise und andere Formate"
-  },
-  {
-   "id": "hinweis-pixel",
-   "title": "Zu wenig Pixel",
-   "file": "hinweis-pixel.html",
-   "width": 390,
-   "height": 844,
-   "group": "Hinweise und andere Formate"
-  },
-  {
-   "id": "quelle-hochkant",
-   "title": "Hochformat zu 1:1",
-   "file": "quelle-hochkant.html",
-   "width": 390,
-   "height": 844,
-   "group": "Hinweise und andere Formate"
-  },
-  {
-   "id": "quelle-opengate",
-   "title": "Open Gate 3:2 zu 9:16",
-   "file": "quelle-opengate.html",
-   "width": 390,
-   "height": 844,
-   "group": "Hinweise und andere Formate"
-  },
-  {
-   "id": "kleines-iphone",
-   "title": "Kleinstes iPhone (SE)",
-   "file": "kleines-iphone.html",
-   "width": 375,
-   "height": 667,
-   "group": "Hinweise und andere Formate"
-  },
-  {
-   "id": "blatt-mehr",
-   "title": "Mehr",
-   "file": "blatt-mehr.html",
-   "width": 390,
-   "height": 844,
-   "group": "Mehr zum Shot"
-  },
-  {
-   "id": "blatt-aehnliche",
-   "title": "Auf ähnliche anwenden",
-   "file": "blatt-aehnliche.html",
-   "width": 390,
-   "height": 844,
-   "group": "Mehr zum Shot"
-  },
-  {
-   "id": "blatt-teilen",
-   "title": "Teilen und verbinden (über die Schere)",
-   "file": "blatt-teilen.html",
-   "width": 390,
-   "height": 844,
-   "group": "Mehr zum Shot"
-  },
-  {
-   "id": "export",
-   "title": "5 · Exportieren",
-   "file": "export.html",
-   "width": 390,
-   "height": 844,
-   "group": "Export"
-  },
-  {
-   "id": "export-laeuft",
-   "title": "6 · Export läuft",
-   "file": "export-laeuft.html",
-   "width": 390,
-   "height": 844,
-   "group": "Export"
-  },
-  {
-   "id": "fertig",
-   "title": "7 · Fertig",
-   "file": "fertig.html",
-   "width": 390,
-   "height": 844,
-   "group": "Export"
-  },
-  {
-   "id": "export-unterbrochen",
-   "title": "Export unterbrochen",
-   "file": "export-unterbrochen.html",
-   "width": 390,
-   "height": 844,
-   "group": "Export"
-  }
- ],
- "tweaks": [
-  {
-   "id": "accent",
-   "label": "Farbe von Rahmen, Auswahl und Hauptknopf",
-   "type": "color",
-   "var": "--accent",
-   "default": "#ffffff"
-  },
-  {
-   "id": "fill",
-   "label": "Füllfarbe der App (Karten und Knöpfe folgen)",
-   "type": "color",
-   "var": "--fill",
-   "default": "#0a0d14"
-  },
-  {
-   "id": "scheme",
-   "label": "Oberfläche",
-   "type": "select",
-   "var": "--scheme",
-   "options": [
+  "version": 1,
+  "title": "Open Reframe: iPhone-App",
+  "kind": "prototype",
+  "description": "iPhone-App (SwiftUI, App Store), bis 24.12. unter dem Namen Shotwise. Nach der Schnittsuche sitzt der Ausschnitt überall in der Mitte; Autoframe läuft nur auf Wunsch. Editor mit dem fertigen Bild als Standard, drei Modi, Dialoge und Export, alles auf dem Handy. Dazu ein klickbarer Editor mit echten Schnitten. Bildmaterial: Tears of Steel, (CC) Blender Foundation, mango.blender.org, CC BY 3.0.",
+  "artboards": [
     {
-     "label": "Dunkel",
-     "value": "dark"
+      "id": "editor-b",
+      "title": "Fertiges Bild (Standard)",
+      "file": "editor-b.html",
+      "width": 390,
+      "height": 844,
+      "group": "Editor"
     },
     {
-     "label": "Hell",
-     "value": "light"
-    }
-   ],
-   "default": "dark"
-  },
-  {
-   "id": "leiste",
-   "label": "Shot-Leiste",
-   "type": "select",
-   "var": "--strip-order",
-   "options": [
-    {
-     "label": "Oben",
-     "value": "0"
+      "id": "editor-a",
+      "title": "Ganzes Bild (umgeschaltet)",
+      "file": "editor-a.html",
+      "width": 390,
+      "height": 844,
+      "group": "Editor"
     },
     {
-     "label": "Unten, näher am Daumen",
-     "value": "2"
+      "id": "editor-ganzes-video",
+      "title": "Abspielleiste zeigt das ganze Video",
+      "file": "editor-ganzes-video.html",
+      "width": 390,
+      "height": 844,
+      "group": "Editor"
+    },
+    {
+      "id": "alle-verschieben-raster",
+      "title": "Verschieben: alle zusammen, direkt in den Bildern",
+      "file": "alle-verschieben-raster.html",
+      "width": 390,
+      "height": 844,
+      "group": "Übersicht: verschieben"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "id": "alle-verschieben",
+      "title": "Verschieben: einzeln, am Rahmen unten",
+      "file": "alle-verschieben.html",
+      "group": "Übersicht: verschieben"
+    },
+    {
+      "id": "vergleich-auswahl",
+      "title": "Oberfläche einer App drüberlegen: Auswahl",
+      "file": "vergleich-auswahl.html",
+      "width": 390,
+      "height": 844,
+      "group": "Vergleich mit TikTok, Instagram, Facebook, YouTube"
+    },
+    {
+      "id": "vergleich-tiktok",
+      "title": "TikTok",
+      "file": "vergleich-tiktok.html",
+      "width": 390,
+      "height": 844,
+      "group": "Vergleich mit TikTok, Instagram, Facebook, YouTube"
+    },
+    {
+      "id": "vergleich-instagram",
+      "title": "Instagram Reels",
+      "file": "vergleich-instagram.html",
+      "width": 390,
+      "height": 844,
+      "group": "Vergleich mit TikTok, Instagram, Facebook, YouTube"
+    },
+    {
+      "id": "vergleich-facebook",
+      "title": "Facebook Reels",
+      "file": "vergleich-facebook.html",
+      "width": 390,
+      "height": 844,
+      "group": "Vergleich mit TikTok, Instagram, Facebook, YouTube"
+    },
+    {
+      "id": "vergleich-youtube",
+      "title": "YouTube Shorts",
+      "file": "vergleich-youtube.html",
+      "width": 390,
+      "height": 844,
+      "group": "Vergleich mit TikTok, Instagram, Facebook, YouTube"
+    },
+    {
+      "id": "prototyp",
+      "title": "Klickbar: 9 echte Shots zum Ausprobieren",
+      "file": "prototyp.html",
+      "width": 390,
+      "height": 844,
+      "group": "Editor zum Ausprobieren"
+    },
+    {
+      "id": "start",
+      "title": "1 · Start",
+      "file": "start.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf"
+    },
+    {
+      "id": "teil-kurz",
+      "title": "2 · Kurzes Video: ganz oder ein Teil",
+      "file": "teil-kurz.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf"
+    },
+    {
+      "id": "fehler",
+      "title": "2 · Langes Video: Teil wählen",
+      "file": "fehler.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf"
+    },
+    {
+      "id": "upload",
+      "title": "3 · Vorbereiten (wenige Sekunden)",
+      "file": "upload.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf"
+    },
+    {
+      "id": "editor-suche",
+      "title": "4 · Editor, Suche läuft noch",
+      "file": "editor-suche.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf"
+    },
+    {
+      "id": "editor-suche-ende",
+      "title": "4 · Wiedergabe holt die Suche ein",
+      "file": "editor-suche-ende.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf"
+    },
+    {
+      "id": "uebersicht-suche",
+      "title": "4 · Übersicht, Suche läuft noch",
+      "file": "uebersicht-suche.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf"
+    },
+    {
+      "id": "uebersicht",
+      "title": "4 · Übersicht, alle Schnitte gefunden",
+      "file": "uebersicht.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "id": "uebersicht-autoframe",
+      "title": "4 · Übersicht nach Autoframe (nur auf Wunsch)",
+      "file": "uebersicht-autoframe.html",
+      "group": "Ablauf"
+    },
+    {
+      "id": "start-wieder",
+      "title": "Deine Videos (ab dem zweiten Mal)",
+      "file": "start-wieder.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf: Mediathek und Fehler"
+    },
+    {
+      "id": "laden",
+      "title": "Video liegt noch in iCloud",
+      "file": "laden.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf: Mediathek und Fehler"
+    },
+    {
+      "id": "format-fehler",
+      "title": "Format geht nicht",
+      "file": "format-fehler.html",
+      "width": 390,
+      "height": 844,
+      "group": "Ablauf: Mediathek und Fehler"
+    },
+    {
+      "id": "modus-manuell",
+      "title": "Manuell, beim Ziehen",
+      "file": "modus-manuell.html",
+      "width": 390,
+      "height": 844,
+      "group": "Bildmodi"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "id": "zoom-finger",
+      "title": "Zoomen mit zwei Fingern",
+      "file": "zoom-finger.html",
+      "group": "Bildmodi"
+    },
+    {
+      "id": "modus-zoom",
+      "title": "Bewegung, Ende gewählt",
+      "file": "modus-zoom.html",
+      "width": 390,
+      "height": 844,
+      "group": "Bildmodi"
+    },
+    {
+      "id": "modus-schwenk",
+      "title": "Bewegung: Start- und Endbox verschieben",
+      "file": "modus-schwenk.html",
+      "width": 390,
+      "height": 844,
+      "group": "Bildmodi"
+    },
+    {
+      "id": "modus-schwenk-rand",
+      "title": "Bewegung, am Rand gekürzt",
+      "file": "modus-schwenk-rand.html",
+      "width": 390,
+      "height": 844,
+      "group": "Bildmodi"
+    },
+    {
+      "id": "ansicht-fertig",
+      "title": "Fertiges Bild in 4:5",
+      "file": "ansicht-fertig.html",
+      "width": 390,
+      "height": 844,
+      "group": "Bildmodi"
+    },
+    {
+      "id": "hinweis-unsicher",
+      "title": "Autoframe ist unsicher",
+      "file": "hinweis-unsicher.html",
+      "width": 390,
+      "height": 844,
+      "group": "Hinweise und andere Formate"
+    },
+    {
+      "id": "hinweis-pixel",
+      "title": "Zu wenig Pixel",
+      "file": "hinweis-pixel.html",
+      "width": 390,
+      "height": 844,
+      "group": "Hinweise und andere Formate"
+    },
+    {
+      "id": "quelle-hochkant",
+      "title": "Hochformat zu 1:1",
+      "file": "quelle-hochkant.html",
+      "width": 390,
+      "height": 844,
+      "group": "Hinweise und andere Formate"
+    },
+    {
+      "id": "quelle-opengate",
+      "title": "Open Gate 3:2 zu 9:16",
+      "file": "quelle-opengate.html",
+      "width": 390,
+      "height": 844,
+      "group": "Hinweise und andere Formate"
+    },
+    {
+      "id": "kleines-iphone",
+      "title": "Kleinstes iPhone (SE)",
+      "file": "kleines-iphone.html",
+      "width": 375,
+      "height": 667,
+      "group": "Hinweise und andere Formate"
+    },
+    {
+      "id": "blatt-mehr",
+      "title": "Mehr",
+      "file": "blatt-mehr.html",
+      "width": 390,
+      "height": 844,
+      "group": "Mehr zum Shot"
+    },
+    {
+      "id": "blatt-aehnliche",
+      "title": "Auf ähnliche anwenden",
+      "file": "blatt-aehnliche.html",
+      "width": 390,
+      "height": 844,
+      "group": "Mehr zum Shot"
+    },
+    {
+      "id": "blatt-teilen",
+      "title": "Teilen und verbinden (über die Schere)",
+      "file": "blatt-teilen.html",
+      "width": 390,
+      "height": 844,
+      "group": "Mehr zum Shot"
+    },
+    {
+      "id": "export",
+      "title": "5 · Exportieren",
+      "file": "export.html",
+      "width": 390,
+      "height": 844,
+      "group": "Export"
+    },
+    {
+      "id": "export-hdr",
+      "title": "5 · Exportieren, HDR-Video",
+      "file": "export-hdr.html",
+      "width": 390,
+      "height": 844,
+      "group": "Export"
+    },
+    {
+      "id": "export-laeuft",
+      "title": "6 · Export läuft",
+      "file": "export-laeuft.html",
+      "width": 390,
+      "height": 844,
+      "group": "Export"
+    },
+    {
+      "id": "fertig",
+      "title": "7 · Fertig",
+      "file": "fertig.html",
+      "width": 390,
+      "height": 844,
+      "group": "Export"
+    },
+    {
+      "id": "export-unterbrochen",
+      "title": "Export unterbrochen",
+      "file": "export-unterbrochen.html",
+      "width": 390,
+      "height": 844,
+      "group": "Export"
     }
-   ],
-   "default": "0"
-  },
-  {
-   "id": "dim",
-   "label": "Abdunklung im ganzen Bild",
-   "type": "range",
-   "var": "--dim",
-   "min": 0.3,
-   "max": 0.9,
-   "step": 0.02,
-   "unit": "",
-   "default": 0.62
-  },
-  {
-   "id": "frame",
-   "label": "Rahmenstärke im ganzen Bild",
-   "type": "range",
-   "var": "--frame",
-   "min": 1,
-   "max": 5,
-   "step": 0.5,
-   "unit": "px",
-   "default": 2
-  },
-  {
-   "id": "radius",
-   "label": "Ecken der Knöpfe",
-   "type": "range",
-   "var": "--radius",
-   "min": 2,
-   "max": 28,
-   "step": 2,
-   "unit": "px",
-   "default": 14
-  },
-  {
-   "id": "zoomregler",
-   "label": "Zoomregler unter dem Bild",
-   "type": "toggle",
-   "var": "--zoom-display",
-   "on": "flex",
-   "off": "none",
-   "default": false
-  }
- ]
+  ],
+  "tweaks": [
+    {
+      "id": "accent",
+      "label": "Farbe von Rahmen, Auswahl und Hauptknopf",
+      "type": "color",
+      "var": "--accent",
+      "default": "#ffffff"
+    },
+    {
+      "id": "fill",
+      "label": "Füllfarbe der App (Karten und Knöpfe folgen)",
+      "type": "color",
+      "var": "--fill",
+      "default": "#0a0d14"
+    },
+    {
+      "id": "scheme",
+      "label": "Oberfläche",
+      "type": "select",
+      "var": "--scheme",
+      "options": [
+        {
+          "label": "Dunkel",
+          "value": "dark"
+        },
+        {
+          "label": "Hell",
+          "value": "light"
+        }
+      ],
+      "default": "dark"
+    },
+    {
+      "id": "dim",
+      "label": "Abdunklung im ganzen Bild",
+      "type": "range",
+      "var": "--dim",
+      "min": 0.3,
+      "max": 0.9,
+      "step": 0.02,
+      "unit": "",
+      "default": 0.62
+    },
+    {
+      "id": "frame",
+      "label": "Rahmenstärke im ganzen Bild",
+      "type": "range",
+      "var": "--frame",
+      "min": 1,
+      "max": 5,
+      "step": 0.5,
+      "unit": "px",
+      "default": 2
+    },
+    {
+      "id": "radius",
+      "label": "Ecken der Knöpfe",
+      "type": "range",
+      "var": "--radius",
+      "min": 2,
+      "max": 28,
+      "step": 2,
+      "unit": "px",
+      "default": 14
+    },
+    {
+      "id": "zoomregler",
+      "label": "Zoomregler unter dem Bild",
+      "type": "toggle",
+      "var": "--zoom-display",
+      "on": "flex",
+      "off": "none",
+      "default": false
+    }
+  ]
 }

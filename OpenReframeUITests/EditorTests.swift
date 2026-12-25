@@ -43,14 +43,11 @@ final class EditorTests: EditorCase {
         saved("the zoom back by two taps") { $0[1].zoom == 1 }
 
         // Everything but the Shot that was changed alone.
-        tap("Alle Shots zusammen")
-        text("Shot 2 hast du einzeln geändert, er bleibt so.")
-        tap("Nächster Shot")
-        XCTAssert(app.buttons["Shot 1"].isSelected)
-        tap("Alle Shots zusammen")
-        text("Verschiebt den Ausschnitt im ganzen Video. Shots, die du einzeln geändert hast, bleiben.")
-        drag(50)
+        tap("Alle Shots")
+        startMoving()
+        push(tile(3), 20)
         saved("all Shots") { $0[0].cx < 0.47 && $0[2].cx == $0[0].cx && $0[1].cx == cx && !$0[0].isChangedByHand }
+        tap("Fertig")
 
         // Split and join, each a step of its own.
         tap("Shot 3")
@@ -98,6 +95,43 @@ final class EditorTests: EditorCase {
         wait("deleting", timeout: 10) { !exists(film) }
         tap("Zurück")
         XCTAssert(app.buttons["Shot 3"].waitForExistence(timeout: 10))
+    }
+
+    /// The bar runs over the Shot or over the whole video, and stays so when another Shot is picked.
+    func testTheBar() async throws {
+        try await open(TestVideo(scenes: [90, 70, 110]), count: 3)
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        // Everything for the thumb is below the picture.
+        let strip = app.buttons["Shot 2"].frame, scissors = app.buttons["Shot teilen oder verbinden"].frame
+        XCTAssertLessThanOrEqual(picture.frame.maxY, strip.minY)
+        XCTAssertLessThanOrEqual(strip.maxY, app.buttons["Manuell"].frame.minY)
+        XCTAssertLessThanOrEqual(app.buttons["Autoframe"].frame.maxX, scissors.minX)
+        XCTAssertEqual(scissors.midY, app.buttons["Manuell"].frame.midY, accuracy: 1)
+        XCTAssertFalse(app.buttons["Alle Shots zusammen"].exists)
+
+        let button = app.buttons["bar-switch"], value = { self.position.value as? String ?? "" }
+        let isWhole = "Leiste zeigt das ganze Video, auf den Shot umschalten", isShot = "Leiste zeigt den Shot, auf das ganze Video umschalten"
+        XCTAssertEqual(button.label, isShot)
+        XCTAssertEqual(position.label, "Stelle im Shot")
+        XCTAssert(value().hasSuffix("von 2,8\u{a0}s"), value())
+        button.tap()
+        XCTAssertEqual(button.label, isWhole)
+        XCTAssertEqual(position.label, "Stelle im Video")
+        XCTAssertEqual(value(), "3,6\u{a0}s von 10,8\u{a0}s")
+
+        // The Shot goes with the finger.
+        let at = { (x: CGFloat) in self.position.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)) }
+        at(0.35).press(forDuration: 0.05, thenDragTo: at(0.9), withVelocity: .default, thenHoldForDuration: 0.1)
+        wait("the last Shot") { app.buttons["Shot 3"].isSelected }
+        at(0.1).tap()
+        wait("the first Shot") { app.buttons["Shot 1"].isSelected }
+        tap("Shot 2")
+        XCTAssertEqual(button.label, isWhole)
+        XCTAssertEqual(value(), "3,6\u{a0}s von 10,8\u{a0}s")
+        button.tap()
+        XCTAssert(value().hasSuffix("von 2,8\u{a0}s"), value())
+        XCTAssert(app.buttons["Shot 2"].isSelected)
     }
 
     /// The video goes on into the next Shot, and stays in one if that is wanted.
@@ -251,10 +285,28 @@ final class EditorTests: EditorCase {
         XCTAssert(app.buttons["Shot 4"].waitForExistence(timeout: 20))
         sleep(2)
         picture("uebersicht-\(look)")
+        if look == .large { app.swipeUp() }
+        startMoving()
+        tap("Einzeln")
+        tap("Shot 4")
+        push(oneMoving, 40)
+        sleep(1)
+        picture("verschieben-einzeln-\(look)")
+        tap("Alle")
+        push(tile(3), -15)
+        sleep(1)
+        picture("verschieben-alle-\(look)")
+        tap("Rückgängig")
+        tap("Rückgängig")
+        tap("Fertig")
         tap("Shot 4")
         XCTAssert(picture.waitForExistence(timeout: 10))
         sleep(1)
         picture("editor-b-\(look)")
+        app.buttons["bar-switch"].tap()
+        sleep(1)
+        picture("editor-ganzes-video-\(look)")
+        app.buttons["bar-switch"].tap()
         tap("Ganzes Bild zeigen")
         sleep(1)
         picture("editor-a-\(look)")
@@ -270,9 +322,6 @@ final class EditorTests: EditorCase {
         picture("blatt-teilen-\(look)")
         app.swipeDown(velocity: .fast)
 
-        tap("Alle Shots zusammen")
-        sleep(1)
-        picture("alle-verschieben-\(look)")
         tap("Shot 3")
         picture.pinch(withScale: 2.2, velocity: 2)
         sleep(1)

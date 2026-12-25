@@ -2,8 +2,7 @@
 
 import SwiftUI
 
-/// The line at the top of the editor, the overview and the export. As in the bars of the system its text grows only a
-/// little; a long press shows a button in large.
+/// The line at the top of the editor, the overview and the export: the way back, the title and buttons.
 struct Header<Heading: View, Buttons: View>: View {
     let icon: ImageResource
     let name: LocalizedStringKey
@@ -12,7 +11,7 @@ struct Header<Heading: View, Buttons: View>: View {
     @ViewBuilder let buttons: Buttons
 
     var body: some View {
-        HStack(spacing: 0) {
+        HeaderLine {
             HeaderButton(icon: icon, name: name, action: back)
             title
                 .padding(.leading, 4)
@@ -21,6 +20,20 @@ struct Header<Heading: View, Buttons: View>: View {
                 .minimumScaleFactor(0.6)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
+        } buttons: {
+            buttons
+        }
+    }
+}
+
+/// As in the bars of the system its text grows only a little; a long press shows a button in large.
+struct HeaderLine<Start: View, Buttons: View>: View {
+    @ViewBuilder let start: Start
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        HStack(spacing: 0) {
+            start
             HStack(spacing: -4) { buttons }.fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 6)
@@ -47,7 +60,7 @@ struct HeaderButton: View {
     }
 }
 
-/// "Export", at the end of the header.
+/// "Export" or "Fertig", at the end of the header.
 struct Pill: View {
     let name: LocalizedStringKey
     var isMain = false

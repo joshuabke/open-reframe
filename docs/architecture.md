@@ -84,7 +84,7 @@ crop(k, n):                                         frame k of n in the Shot
 - Autoframe and Manual are the same case with equal ends.
 - After the search for Cuts every Shot is in Manual, with the largest Crop in the centre.
 - What the fingers change in Autoframe, position or zoom, goes on in Manual: the Framing is taken over, and the suggestion stays as it was. Changing the Mode only shows the Framing that Mode has kept.
-- "All Shots" moves every Crop by the same amount, and with two fingers it sets one Zoom Factor for all, beginning with that of the Shot on screen, as one step for undo. As long as nobody zooms, every Shot keeps its own Zoom Factor. Shots that were changed one by one ("changed by hand") stay as they are. Moving all Shots does not set this mark, so Autoframe for all Shots may still replace the Crop; undo brings it back. A Shot in Autoframe goes to Manual, as when it is changed alone. Going back to the centre removes the mark again.
+- "All Shots" moves every Crop by the same amount, and with two fingers it sets one Zoom Factor for all, beginning with that of the Shot under the finger, as one step for undo. That Shot leads: its picture stays under the finger, and the others move by as much. If it was changed one by one, another Shot leads. As long as nobody zooms, every Shot keeps its own Zoom Factor. Shots that were changed one by one ("changed by hand") stay as they are. Moving all Shots does not set this mark, so Autoframe for all Shots may still replace the Crop; undo brings it back. A Shot in Autoframe goes to Manual, as when it is changed alone. Going back to the centre removes the mark again.
 - A stored `s` can be above 1 in a Movement, at one end or at both. Sizing one end stores the Zoom Factor divided by the zoom this end is shown with, so with a Zoom Factor of 2 the largest Crop is `s` = 2. The formula caps the result, not the stored value.
 - In Movement each end has its own position and size. Two fingers on one end change the size of that end; with no end selected they scale both.
 
@@ -198,12 +198,14 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 
 ## Editor
 
-- `OpenProject` holds the Shots. The editor knows only what is looked at: which picture, one Shot or all, Finished or Whole View.
-- The row of Modes shows the Mode of the Shot, or of all. Choosing Autoframe shows the suggestion the Shot already has, and looks for one only if there is none. For all it always looks.
+- `OpenProject` holds the Shots. The editor knows only what is looked at: which picture, which Shot, Finished or Whole View, and what the bar runs over. One Shot at a time; all of them are changed in the overview.
+- What is used all the time is at the bottom, for the thumb: the bar, the strip of Shots, the Modes and the scissors.
+- The bar runs over the Shot, or over the whole video after a tap on the button that says how long that is. The choice stays when another Shot is picked. On the bar of the whole video a finger goes through all Shots; the one at the picture is marked, and so are the Cuts, unless they would be closer than 4 points on average.
+- The row of Modes shows the Mode of the Shot. Choosing Autoframe shows the suggestion the Shot already has, and looks for one only if there is none.
 - **While the search is running**, `OpenProject` takes what every finished piece brings: first the new Shots, then the longer film for the player. This does not depend on the screen that is seen.
   - A Project that is opened again before the search is over opens in the editor and goes on searching, also after a search that has failed.
   - A tile behind the last Shot says how far the search is. In the strip it stands outside of the row, so nothing moves when Shots are added, and the strip does not follow the video while it is pushed. The count is "11+".
-  - The bar shows what can be seen as a line and the rest dashed: for all Shots the rest of the Range, for the last Shot a fixed part, because nobody knows its length.
+  - The bar shows what can be seen as a line and the rest dashed: for the whole video the rest of the Range, for the last Shot a fixed part, because nobody knows its length.
   - A finger keeps its Shot. If a Cut is found in front of the frame that is seen, the picture goes to the last frame of that Shot.
   - Export waits until all Cuts are found. Its button is dimmed, not disabled, and says so when it is tapped.
   - If iOS takes the decoder away, the search starts again after a second, at the last finished piece. After three more tries without a new frame it has failed.
@@ -212,8 +214,18 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 - A gesture starts from the Shots it began with, see `Framing`. It is one step for undo and is saved at its end, or when the app leaves the screen.
 - Undo goes to the Shot it changes if that one is out of sight.
 - The pictures of the Shots are read when they come on screen and dropped when they leave it.
-- Everything the fingers do can also be done with VoiceOver: zoom by swiping up and down, moving through the actions of the picture.
+- Everything the fingers do can also be done with VoiceOver, in the editor and in the overview: zoom by swiping up and down, moving through the actions of the picture, or of the text below the pictures if all move.
 - The editor is closed before an export starts, because both need a decoder and memory.
+
+## Moving in the overview
+
+`Moving` turns the overview into a place to move Crops, without a player. The list stays the same view, so no picture is loaded again; what changes is where the Crop lies in it. The grid makes only the tiles that are seen, and only those are drawn again while a finger moves.
+
+- **All:** a finger on any picture moves all of them, two fingers zoom. Those that were changed one by one stay, are dimmed and say so.
+- **One:** the whole picture of the Shot that is picked is below the list, with the frame around its Crop. The frame goes with the finger. A tap on another Shot picks that one.
+- A finger that sets out up or down scrolls the list if the picture under it has no room there, or if there is none under it. This is decided once, in the first 5 points, and then holds until the finger is lifted. The list waits for it.
+- In the list two taps mean nothing: whoever stops a list that rolls and pushes it on taps twice too.
+- Undo in "One" picks the Shot it changes.
 
 ## Drawing and export
 

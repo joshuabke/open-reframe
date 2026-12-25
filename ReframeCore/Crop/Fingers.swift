@@ -48,6 +48,7 @@ public struct Fingers: Sendable {
     /// The gesture does something.
     public private(set) var isActive = false
     public var isZooming: Bool { isActive && kind != .drag }
+    public var isDown: Bool { !places.isEmpty }
 
     public init() {}
 
@@ -105,6 +106,13 @@ public struct Fingers: Sendable {
 }
 
 extension Crop {
+    /// Whether a finger that sets out like this on one of many pictures in a list is meant for the list: it goes up or
+    /// down, and the Crop has no room there.
+    /// - Parameter x: where the picture is dragged. Only the direction counts.
+    public func leavesToList(draggingPictureX x: Double, y: Double) -> Bool {
+        abs(y) > abs(x) && (y > 0 ? cy - h / 2 : 1 - cy - h / 2) < 1e-6
+    }
+
     /// Whether a drag from `start` to this Crop wanted to go clearly further than the picture does. Only the direction
     /// the finger mainly goes in counts: a Crop as high as the picture never moves up or down.
     /// - Parameter x: how far it should have gone, as a share of the displayed picture.

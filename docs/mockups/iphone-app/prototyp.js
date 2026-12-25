@@ -23,7 +23,7 @@
   function frisch(i, a, b) { var v = V[i], m = [.5, .5, 1]; return { v: i, a: a, b: b, eigen: false, modus: "manuell", f: 1, m: { auto: [pt(v[0]), pt(v[0])], manuell: [pt(m), pt(m)], schwenk: null } }; }
   var S = V.map(function (_, i) { return frisch(i, B[i][0], B[i][1]); });
   // wahl: null = ganze Bewegung, 0 = Start, 1 = Ende. Bewegung zeigt von sich aus das ganze Bild mit beiden Boxen.
-  var cur = 0, alle = false, wahl = null, sichtF = "fertig", sichtB = "ganz", laeuft = false, schleife = false, frame = 0, zurueck = [], vor = [], farbe = "#fff", bilder = {}, blatt = null;
+  var cur = 0, alle = false, wahl = null, sichtF = "fertig", sichtB = "ganz", laeuft = false, schleife = false, film = false, app = "", frame = 0, zurueck = [], vor = [], farbe = "#fff", bilder = {}, blatt = null;
 
   // Die eine Formel: gespeicherte Punkte bleiben, begrenzt wird nur das Ergebnis.
   function wirksam(P, f) {
@@ -72,6 +72,8 @@
   function setz(el, r) { el.style.left = (r.cx - r.w / 2) * 100 + "%"; el.style.top = (r.cy - r.h / 2) * 100 + "%"; el.style.width = r.w * 100 + "%"; el.style.height = r.h * 100 + "%"; }
   function strich(r, b, d) { mx.setLineDash(d || []); mx.lineWidth = b; mx.strokeStyle = farbe; mx.strokeRect((r.cx - r.w / 2) * mc.width + b / 2, (r.cy - r.h / 2) * mc.height + b / 2, r.w * mc.width - b, r.h * mc.height - b); }
 
+  // Die Abspielleiste zeigt den Shot oder das ganze Video. In "Bewegung" bleibt sie beim Shot, dort liegen Start und Ende.
+  function ganzesVideo() { return film && fest(S[cur]); }
   function malen() {
     var sh = S[cur], n = anzahl(), k = kNow(), r = ausschnitt(sh, k, n), src = quelle(), dpr = 2, ganz = sicht() === "ganz";
     var sw = src.videoWidth || src.naturalWidth || 800, shh = src.videoHeight || src.naturalHeight || 450;
@@ -91,7 +93,7 @@
       if (!fest(sh)) { strich(wirksam(sh.m.schwenk[0], sh.f), 1.5); strich(wirksam(sh.m.schwenk[1], sh.f), 1.5, [5, 4]); }
       strich(r, 3.5);
     }
-    $("bi").style.width = (alle ? frame / (ende() - 1) : k / (n - 1)) * 100 + "%";
+    $("bi").style.width = (ganzesVideo() ? frame / (ende() - 1) : k / (n - 1)) * 100 + "%";
     if (ganz) setz($("jetzt"), r);
   }
 
@@ -147,7 +149,7 @@
   function kachel(i, art) {
     var b = document.createElement("button"); b.className = "thumb"; b.setAttribute("aria-label", "Shot " + (i + 1)); b.setAttribute("data-dc-id", art + (i + 1));
     b.innerHTML = '<span class="bild"><canvas width="' + (art === "shot-" ? 84 : 164) + '" height="' + (art === "shot-" ? 150 : 292) + '"></canvas></span><span class="nr"><b>' + (i + 1) + "</b></span>";
-    b.addEventListener("click", function () { geh(i); zeigUebersicht(false); }); return b;
+    b.addEventListener("click", function () { if (am && art !== "shot-") return; geh(i); zeigUebersicht(false); }); return b;
   }
   function kachelBild(b, i) {
     var sh = S[i], c = b.querySelector("canvas"), r = wirksam(sh.m[sh.modus][0], sh.f), im = bilder[sh.a] || $("k" + sh.v), iw = im.naturalWidth || im.width;
@@ -156,24 +158,21 @@
     var mitte = sh.modus === "manuell" && !sh.eigen; // unverändert braucht kein Zeichen
     b.querySelector(".bild").insertAdjacentHTML("beforeend", (mitte ? "" : '<span class="m">' + IC[sh.modus === "schwenk" ? "beweg" : sh.modus] + "</span>") + (sh.modus === "auto" && V[sh.v][2] === "?" ? FRAGE : ""));
   }
-  function kacheln() { var L = $("leiste").children; S.forEach(function (_, i) { kachelBild(L[i + 1], i); }); }
+  function kacheln() { var L = $("leiste").children; S.forEach(function (_, i) { kachelBild(L[i], i); }); }
   function bogen() {
     var L = $("leiste");
-    if (L.children.length !== S.length + 1) {
-      L.innerHTML = '<button class="thumb alle" id="alle" data-dc-id="shot-alle" aria-label="Alle Shots zusammen"><span class="bild">' + IC.alle + "<b>Alle</b></span></button>";
-      $("alle").addEventListener("click", function () { setzAlle(true); alles(); });
-      S.forEach(function (_, i) { L.appendChild(kachel(i, "shot-")); });
-    }
-    kacheln(); $("alle").classList.toggle("an", alle);
-    S.forEach(function (_, i) { L.children[i + 1].classList.toggle("an", !alle && i === cur); });
-    var c = L.children[alle ? 0 : cur + 1]; L.scrollLeft = c.offsetLeft - L.offsetLeft - 104;
+    if (L.children.length !== S.length) { L.innerHTML = ""; S.forEach(function (_, i) { L.appendChild(kachel(i, "shot-")); }); }
+    kacheln();
+    S.forEach(function (_, i) { L.children[i].classList.toggle("an", i === cur); });
+    var c = L.children[cur]; L.scrollLeft = c.offsetLeft - L.offsetLeft - 104;
     if (!$("ueb").hidden) uebersicht();
   }
   function uebersicht() {
     var L = $("uebbogen"); L.innerHTML = ""; var auto = S.filter(function (s) { return s.modus === "auto"; }).length, uns = S.filter(function (s) { return s.modus === "auto" && V[s.v][2] === "?"; }).length;
     S.forEach(function (sh, i) { var b = kachel(i, "ueb-shot-"); b.querySelector(".nr").insertAdjacentHTML("beforeend", "<span>" + zeit(sh.b - sh.a) + "</span>"); kachelBild(b, i); L.appendChild(b); });
-    $("uebtitel").textContent = S.length; $("uebundo").disabled = !zurueck.length;
+    $("uebundo").disabled = !zurueck.length;
     $("uebtext").innerHTML = auto ? "Autoframe hat den Ausschnitt gesetzt." + (uns ? " Bei <b>?</b> war es unsicher." : "") : S.some(function (s) { return s.eigen; }) ? "Tippe auf einen Shot, wenn der Ausschnitt dort woanders hin soll." : "Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll.";
+    pult();
   }
   function zeigUebersicht(an) { $("ueb").hidden = !an; if (an) { spiel(false); alles(); } }
   function zeit(n) { return (n / FPS).toFixed(1).replace(".", ",") + " s"; }
@@ -182,9 +181,10 @@
     var sh = S[cur], g = sicht() === "ganz", b = !fest(sh) && !alle;
     farbe = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || farbe;
     $("titel").innerHTML = alle ? "Alle Shots" : "Shot " + (cur + 1) + " <small>von " + S.length + "</small>"; $("nr2").textContent = cur + 1;
-    $("zeit").textContent = zeit(alle ? ende() : anzahl()); $("zeit").hidden = b;
-    $("bahn").querySelectorAll("b").forEach(function (e) { e.remove(); });
-    if (alle) S.slice(1).forEach(function (s) { $("bahn").insertAdjacentHTML("beforeend", '<b style="left:' + s.a / ende() * 100 + '%"></b>'); });
+    var gv = ganzesVideo(); $("spanne").hidden = b; $("zeit").textContent = zeit(gv ? ende() : anzahl());
+    $("bahn").querySelectorAll("b,u").forEach(function (e) { e.remove(); });
+    if (gv) $("bahn").insertAdjacentHTML("afterbegin", '<u style="left:' + sh.a / ende() * 100 + "%;width:" + (sh.b - sh.a) / ende() * 100 + '%"></u>');
+    if (gv) S.slice(1).forEach(function (s) { $("bahn").insertAdjacentHTML("beforeend", '<b style="left:' + s.a / ende() * 100 + '%"></b>'); });
     $("ps").hidden = $("pe").hidden = $("um").hidden = !b; $("ps").className = wahl === 0 ? "an" : ""; $("pe").className = wahl === 1 ? "an" : "";
     q.className = g ? "quelle" : "ziel"; q.style.width = g ? "min(100cqw,177.78cqh)" : ""; q.style.aspectRatio = g ? "16/9" : "";
     $("mini").hidden = g; $("wechsel").setAttribute("data-dc-id", g ? "ansicht-fertig" : "ansicht-ganz"); $("wechsel").setAttribute("aria-label", g ? "Fertiges Bild zeigen" : "Ganzes Bild zeigen"); $("wechsel").innerHTML = g ? IC.hoch : IC.ganz;
@@ -196,6 +196,7 @@
     $("undo").disabled = !zurueck.length; $("redo").disabled = !vor.length; $("prev").disabled = cur === 0 && !alle; $("next").disabled = cur === S.length - 1 && !alle;
     $("pause").innerHTML = laeuft ? IC.pause : IC.play; $("pause").setAttribute("aria-label", laeuft ? "Pause" : "Abspielen");
     $("schleife").setAttribute("aria-checked", schleife);
+    var zeigApp = app && !g; bu.classList.toggle("mitapp", !!zeigApp); ["tiktok", "instagram", "facebook", "youtube"].forEach(function (k) { $("ui-" + k).hidden = !zeigApp || k !== app; }); $("appwahl").hidden = g; $("appwahl").classList.toggle("an", !!app); if (g) $("appmenue").hidden = true;
     bogen(); rahmen(); regler(); meldung(); malen();
   }
 
@@ -288,7 +289,7 @@
   var bz = null;
   function spul(e) {
     var b = $("bahn").getBoundingClientRect(), t = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width));
-    if (alle) { var n = Math.round(t * (ende() - 1)), i = shotBei(n); sprung(n); if (i !== cur) { cur = i; alles(); } } else sprung(S[cur].a + Math.round(t * (anzahl() - 1)));
+    if (ganzesVideo()) { var n = Math.round(t * (ende() - 1)), i = shotBei(n); sprung(n); if (i !== cur) { cur = i; alles(); } } else sprung(S[cur].a + Math.round(t * (anzahl() - 1)));
     malen();
   }
   $("bahn").addEventListener("pointerdown", function (e) { this.setPointerCapture(e.pointerId); bz = { lief: laeuft }; wahl = null; spiel(false); spul(e); alles(); e.preventDefault(); });
@@ -309,13 +310,56 @@
   $("pause").addEventListener("click", weiterspielen);
   $("wechsel").addEventListener("click", function () { var n = sicht() === "ganz" ? "fertig" : "ganz"; if (fest(S[cur])) sichtF = n; else sichtB = n; alles(); });
   function export_() { toast("Hier geht es zum Export, siehe die festen Screens."); }
-  $("export").addEventListener("click", export_); $("uebexport").addEventListener("click", export_);
+  $("export").addEventListener("click", export_); $("uebexport").addEventListener("click", function () { if (am) { am = ""; alles(); } else export_(); });
 
   // Übersicht
   $("zuruebersicht").addEventListener("click", function () { zeigUebersicht(true); });
   $("uebzurueck").addEventListener("click", function () { toast("Hier geht es zu deinen Videos."); });
   $("uebundo").addEventListener("click", function () { laden(zurueck, vor); });
-  $("ueballe").addEventListener("click", function () { setzAlle(true); zeigUebersicht(false); alles(); });
+  $("appwahl").addEventListener("click", function () { var m = $("appmenue"); m.hidden = !m.hidden; m.querySelectorAll("button").forEach(function (b) { b.classList.toggle("an", b.dataset.app === app); }); });
+  $("appmenue").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; app = b.dataset.app; this.hidden = true; alles(); });
+  $("spanne").addEventListener("click", function () { film = !film; alles(); });
+  // Verschieben: "alle" direkt in den Bildern (Inhalt geht mit dem Finger), "einzeln" am Rahmen unten (Rahmen geht mit)
+  var am = "", az = null, af = {};
+  function pult() {
+    var ein = am === "einzeln", sh = S[cur], r = wirksam(sh.m[sh.modus][0], sh.f);
+    $("pult").hidden = !am; $("uebaktionen").hidden = !!am; $("uebtext").hidden = !!am; $("uebkopf").classList.toggle("umsch", !!am); $("uebkopf").style.paddingLeft = am ? "10px" : "";
+    $("uebkopf").innerHTML = am ? '<span><button data-um="alle" data-dc-id="um-alle"' + (ein ? "" : ' class="an"') + '>Alle</button><button data-um="einzeln" data-dc-id="um-einzeln"' + (ein ? ' class="an"' : "") + ">Einzeln</button></span>" : '<span id="uebtitel">' + S.length + '</span> Shots <small>in 9:16</small>';
+    $("uebexport").firstChild.textContent = am ? "Fertig" : "Export"; $("uebzurueck").style.display = am ? "none" : ""; if (!am) return;
+    $("pquelle").hidden = !ein; $("ptext").innerHTML = ein ? "Zieh den Rahmen, nur <b>Shot " + (cur + 1) + "</b> ändert sich. Tippe oben auf den nächsten." : "Zieh irgendwo in den Bildern, alle gehen mit. Mit zwei Fingern zoomst du. Einzeln geänderte bleiben.";
+    $("pbild").src = $("k" + sh.v).src; setz($("prahmen"), r); $("ptag").textContent = "Shot " + (cur + 1);
+    Array.prototype.forEach.call($("uebbogen").children, function (b, n) { b.classList.toggle("bleibt", !ein && S[n].eigen); b.classList.toggle("an", ein && n === cur); });
+  }
+  $("uebkopf").addEventListener("click", function (e) { var b = e.target.closest("[data-um]"); if (b) { am = b.dataset.um; alles(); } });
+  function spanA() { var k = Object.keys(af), a = af[k[0]], b = af[k[1]]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  function greifA(el, imBild) {
+    el.addEventListener("pointerdown", function (e) {
+      if (!am || imBild !== (am === "alle") && !(imBild && e.target.closest(".thumb"))) return; af[e.pointerId] = [e.clientX, e.clientY]; e.preventDefault(); alle = am === "alle";
+      if (Object.keys(af).length === 2) { az.d = spanA(); az.f = {}; ziele().forEach(function (i) { az.f[i] = S[i].f; }); return; }
+      var k = e.target.closest(".thumb"); az = { el: el, x: e.clientX, y: e.clientY, alt: null, weit: false, k: k, p: {} }; alle = false; az.alt = stand(); alle = am === "alle"; if (imBild && !alle) return;
+      ziele().forEach(function (i) { var s = S[i]; if (!fest(s)) return; az.p[i] = wirksam(s.m[s.modus][0], s.f); });
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (!az || !af[e.pointerId]) return; af[e.pointerId] = [e.clientX, e.clientY]; var dx = e.clientX - az.x, dy = e.clientY - az.y;
+      if (!az.weit) { if (Math.hypot(dx, dy) < 5) return; az.weit = true; try { el.setPointerCapture(e.pointerId); } catch (_) {} }
+      Object.keys(az.p).forEach(function (i) {
+        var s = S[i], p = az.p[i]; if (am === "einzeln") s.eigen = true; if (s.modus === "auto") { s.m.manuell = kopie(s.m.auto); s.modus = "manuell"; } var m = s.m.manuell;
+        if (az.d && Object.keys(af).length === 2) { s.f = Math.min(MAX, Math.max(1, az.f[i] * spanA() / az.d)); return; }
+        if (az.d) return;
+        var b = imBild ? $("uebbogen").querySelector(".bild").getBoundingClientRect() : $("pbild").getBoundingClientRect(), tx = imBild ? -dx / b.width * p.w : dx / b.width, ty = imBild ? -dy / b.height * p.h : dy / b.height;
+        m.forEach(function (P) { P.cx = Math.max(p.w / 2, Math.min(1 - p.w / 2, p.cx + tx)); P.cy = Math.max(p.h / 2, Math.min(1 - p.h / 2, p.cy + ty)); });
+      });
+      Array.prototype.forEach.call($("uebbogen").children, function (b, n) { kachelBild(b, n); }); pult();
+    });
+    function aus(e) {
+      if (!af[e.pointerId]) return; delete af[e.pointerId]; if (Object.keys(af).length || !az) return; alle = false; var z = az; az = null;
+      if (z.weit) { if (z.alt !== stand()) { zurueck.push(z.alt); vor = []; } alles(); }
+      else if (z.k) { cur = Array.prototype.indexOf.call($("uebbogen").children, z.k); sprung(S[cur].a); alles(); }
+    }
+    el.addEventListener("pointerup", aus); el.addEventListener("pointercancel", aus);
+  }
+  greifA($("pquelle"), false); greifA($("uebbogen"), true);
+  $("ueballe").addEventListener("click", function () { am = "alle"; alles(); });
   $("uebauto").addEventListener("click", function () { merken(); var a = alle; alle = true; setzModus("auto"); alle = a; alles(); toast("Autoframe für alle Shots. Rückgängig geht oben."); });
   $("uebvorn").addEventListener("click", function () { zeigUebersicht(false); geh(0); spiel(true); alles(); });
 

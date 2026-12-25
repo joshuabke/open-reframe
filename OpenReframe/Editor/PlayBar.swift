@@ -3,26 +3,40 @@
 import ReframeCore
 import SwiftUI
 
-/// Over the lower edge of the picture: play, the place in the Shot or in the whole video, and the scissors.
+/// Over the lower edge of the picture: play, the place in the Shot or in the whole video, and a button that switches
+/// between the two and says how long what the bar shows is.
 struct PlayBar: View {
     let editing: Editing
-    let openScissors: () -> Void
 
     var body: some View {
-        let project = editing.project.project
-        let seconds = project.timeline.rate.seconds(of: editing.isAll ? project.range.count : editing.stretch.frames.count)
         HStack(spacing: 6) {
             HeaderButton(icon: editing.player.isPlaying ? .iconPause : .iconPlay, name: editing.player.isPlaying ? "Pause" : "Abspielen", action: editing.togglePlaying)
             Track(editing: editing).frame(height: 44)
-            Text(verbatim: editing.isAll ? Texts.clock(seconds.rounded()) : Texts.length(seconds)).lettering(.time)
-                .frame(minWidth: 32, alignment: .trailing)
-                .accessibilityHidden(true)
-            HeaderButton(icon: .iconScissors, name: "Shot teilen oder verbinden", action: openScissors).padding(.leading, -2)
+            switchButton
         }
-        .padding(EdgeInsets(top: 4, leading: 4, bottom: 6, trailing: 2))
+        .padding(EdgeInsets(top: 4, leading: 4, bottom: 6, trailing: 12))
         .foregroundStyle(.overPicture)
         .background(LinearGradient(colors: [.clear, .stage.opacity(0.72)], startPoint: .top, endPoint: .bottom))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private var switchButton: some View {
+        let (project, isWhole) = (editing.project.project, editing.showsWholeVideo)
+        let seconds = project.timeline.rate.seconds(of: isWhole ? project.range.count : editing.stretch.frames.count)
+        return Button(action: editing.switchBar) {
+            HStack(spacing: 5) {
+                Text(verbatim: isWhole ? Texts.clock(seconds.rounded()) : Texts.length(seconds)).lettering(.time)
+                Icon(.iconSwitch, size: 14)
+            }
+            .padding(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 8))
+            .frame(minHeight: 32)
+            .background(.stage.opacity(0.5), in: .rect(cornerRadius: 9))
+            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.overPicture.opacity(0.34)) }
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(.tap)
+        .accessibilityLabel(isWhole ? "Leiste zeigt das ganze Video, auf den Shot umschalten" : "Leiste zeigt den Shot, auf das ganze Video umschalten")
+        .accessibilityIdentifier("bar-switch")
     }
 
     /// Alone in its view, because it changes with every picture.
@@ -33,13 +47,15 @@ struct PlayBar: View {
         var body: some View {
             let (stretch, rate) = (editing.stretch, editing.project.project.timeline.rate), frames = stretch.frames
             let done = editing.player.frame - frames.lowerBound
+            let isWhole = editing.showsWholeVideo
             let share = stretch.share * (frames.count > 1 ? min(max(Double(done) / Double(frames.count - 1), 0), 1) : 0)
             GeometryReader { space in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.overPicture.opacity(0.38)).frame(width: stretch.share * space.size.width, height: 4)
                     if stretch.share < 1 { Unknown(start: stretch.share).stroke(.overPicture.opacity(0.38), style: StrokeStyle(lineWidth: 4, dash: [5, 5])) }
+                    if isWhole { ShotOnBar(shot: editing.shot.frames.clamped(to: frames), range: editing.shots.range).fill(.overPicture.opacity(0.42)) }
                     Capsule().fill(.overPicture).frame(width: share * space.size.width, height: 4)
-                    if editing.isAll { Cuts(shots: editing.project.project.shots) }
+                    if isWhole { Cuts(shots: editing.shots) }
                     Circle().fill(.overPicture).frame(width: 14, height: 14).shadow(color: .stage.opacity(0.5), radius: 1.5)
                         .offset(x: share * space.size.width - 7)
                 }
@@ -52,7 +68,7 @@ struct PlayBar: View {
             // Also when the system takes the finger away.
             .onChange(of: isHeld) { if !isHeld { editing.endScrubbing() } }
             .accessibilityElement()
-            .accessibilityLabel("Stelle im Video")
+            .accessibilityLabel(isWhole ? "Stelle im Video" : "Stelle im Shot")
             .accessibilityValue("\(Texts.length(rate.seconds(of: done))) von \(Texts.length(rate.seconds(of: frames.count)))")
             .accessibilityAdjustableAction { editing.step(seconds: $0 == .increment ? 1 : -1) }
             .accessibilityIdentifier("position")
@@ -72,13 +88,24 @@ struct PlayBar: View {
         }
     }
 
+    /// Where the Shot at the picture lies in the whole video. A short one is still seen.
+    private struct ShotOnBar: Shape {
+        let shot: Range<Int>
+        let range: Range<Int>
+
+        func path(in bar: CGRect) -> Path {
+            let unit = bar.width / Double(range.count), width = max(3, unit * Double(shot.count))
+            let start = min(unit * Double(shot.lowerBound - range.lowerBound), bar.width - width)
+            return Path(roundedRect: CGRect(x: start, y: bar.midY - 4, width: width, height: 8), cornerRadius: 2)
+        }
+    }
+
     private struct Cuts: View, Equatable {
         let shots: ShotList
 
         var body: some View {
             Canvas { context, size in
-                for shot in shots.dropFirst() {
-                    let x = size.width * Double(shot.start - shots.range.lowerBound) / Double(shots.range.count)
+                for x in shots.cutMarks(on: size.width) {
                     context.fill(Path(CGRect(x: x - 1, y: size.height / 2 - 2, width: 2.5, height: 4)), with: .style(.stage))
                 }
             }

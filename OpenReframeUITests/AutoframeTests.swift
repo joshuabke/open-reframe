@@ -129,16 +129,16 @@ final class AutoframeTests: EditorCase {
         kept("undo of the run") { $0 == mine }
         text("Tippe auf einen Shot, wenn der Ausschnitt dort woanders hin soll.")
 
-        // "Alle" in the editor is the same.
-        tap("Shot 6")
-        tap("Alle Shots zusammen")
-        XCTAssert(app.buttons["Manuell"].isSelected)
-        mode.tap()
+        // A run may end while all Shots are moved. The first words of the overview are not there to say it.
+        try FileManager.default.removeItem(at: autoframeGoOn)
+        card.tap()
+        wait("the third Shot once more", timeout: 60) { progress.label == "Autoframe: Shot 3 von 4" }
+        startMoving()
+        try letAutoframeGoOn()
         kept("the same result", timeout: 60) { $0 == result }
-        words("Autoframe hat 3 Shots gesetzt, bei 1 war es unsicher.")
-        XCTAssert(mode.isSelected)
+        text("Autoframe hat 3 Shots gesetzt, bei 1 war es unsicher. In 1 Shot war kein Motiv zu finden, er bleibt, wie er ist.")
         picture("alle-autoframe")
-        tap("Manuell")
+        tap("Rückgängig")
         kept("all by hand again") { $0 == mine }
     }
 
@@ -233,10 +233,6 @@ final class AutoframeTests: EditorCase {
             0: .film("schnitt-a"), 1: .shapes, 2: .film("k01"), 3: .shapes, 4: .film("schnitt-b"), 5: .film("schnitt-a"),
         ]))
         words("von bisher 3")
-        let all = "Autoframe für alle geht, sobald alle Schnitte gefunden sind."
-        tap("Alle Shots zusammen")
-        tap("Autoframe")
-        words(all)
         tap("Shot 3")
         tap("Autoframe")
         words("Autoframe geht hier, sobald das Ende dieses Shots gefunden ist.")
@@ -257,7 +253,7 @@ final class AutoframeTests: EditorCase {
         XCTAssert(waiting.waitForExistence(timeout: 10))
         try audit()
         waiting.tap()
-        words(all)
+        words("Autoframe für alle geht, sobald alle Schnitte gefunden sind.")
         picture("uebersicht-autoframe-wartet")
         try letAutoframeGoOn()
         words("In Shot 2 hat Autoframe kein Motiv gefunden. Er bleibt, wie er ist.")
@@ -326,9 +322,10 @@ final class AutoframeTests: EditorCase {
         app.cells.buttons.firstMatch.tap()
 
         // In the editor it is said once, and not every time the app comes back.
+        XCTAssert(card.waitForExistence(timeout: 20))
+        card.tap()
         tap("Shot 1")
-        tap("Alle Shots zusammen")
-        mode.tap()
+        XCTAssert(mode.waitForExistence(timeout: 20))
         wait("the second Shot in the editor", timeout: 60) { progress.label == "Autoframe: Shot 2 von 6" }
         let interrupted = app.staticTexts["Autoframe wurde unterbrochen und hat nichts geändert."]
         XCUIDevice.shared.press(.home)
@@ -403,11 +400,14 @@ final class AutoframeTests: EditorCase {
             sleep(1)
             picture("blatt-aehnliche-\(look)")
             app.buttons["Abbrechen"].firstMatch.tap()
-            tap("Alle Shots zusammen")
-            mode.tap()
+            tap("Alle Shots")
+            if look == .large { app.swipeUp() }
+            card.tap()
             wait("the third Shot", timeout: 60) { progress.label == "Autoframe: Shot 3 von 6" }
+            if look == .large { app.swipeDown() }
+            tap("Shot 1")
             sleep(1)
-            picture("alle-autoframe-laeuft-\(look)")
+            picture("editor-autoframe-laeuft-\(look)")
             tap("Alle Shots")
             sleep(1)
             if look == .large { app.swipeUp() }
