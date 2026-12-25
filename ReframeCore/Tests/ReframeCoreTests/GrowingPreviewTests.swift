@@ -183,7 +183,7 @@ extension FrameSourceTests {
                     return clock.convertTime(.zero, to: CMClockGetHostTimeClock()).seconds
                 }
                 let before = try lead()
-                var steps: [(frame: Int, shot: Range<Int>?)] = [(110, 70 ..< 290), (140, nil), (170, 100 ..< 215), (200, nil)]
+                var steps: [(frame: Int, shot: Range<Int>?)] = [(110, 70 ..< 290), (140, nil), (170, 100 ..< 280), (200, nil)]
                 let seen = try await player.watch { _ in
                     if let step = steps.first, player.frame >= step.frame {
                         player.repeated = step.shot
@@ -211,8 +211,8 @@ extension FrameSourceTests {
                 player.grow(to: second)
                 try await player.watch { _ in player.frame >= 270 }
                 let next = try #require(player.next)
-                player.repeated = 230 ..< 310
-                var seen = try await player.watch { _ in player.frame >= 290 }
+                player.repeated = 230 ..< 315
+                var seen = try await player.watch { _ in player.frame >= 280 }
                 player.repeated = nil
                 #expect(player.next === next)
                 let after = try await player.watch { _ in player.frame >= 380 }
