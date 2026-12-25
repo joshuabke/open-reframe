@@ -1,0 +1,189 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import XCTest
+
+/// Moving in the overview: all Shots together in their pictures, and one after the other in the whole picture.
+final class MovingTests: EditorCase {
+    private var counts: URL { folder.appending(path: "counts.json") }
+
+    private func open(_ scenes: [Int]) async throws {
+        launch(file: try await video(TestVideo(scenes: scenes)))
+        tap("Aus Dateien wählen")
+        overview(scenes.count)
+    }
+
+    func testAllShots() async throws {
+        try await open([60, 60, 60])
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        drag(-120)
+        saved("the drag of one") { $0[1].cx > 0.55 && $0[1].isChangedByHand }
+        let own = try placed[1]
+        tap("Alle Shots")
+        startMoving()
+        XCTAssertFalse(app.buttons["Export"].exists || app.buttons["Von vorn ansehen"].exists)
+        XCTAssertEqual(tile(2).value as? String, "2,4 Sekunden, einzeln geändert, bleibt")
+        XCTAssertEqual(tile(1).value as? String, "2,4 Sekunden")
+
+        // The picture follows the finger by as many points as that one goes. What is changed alone stays.
+        let width = tile(3).frame.width
+        push(tile(3), -30)
+        saved("all Shots") { $0[0].cx > 0.55 }
+        XCTAssertEqual(try placed[0].cx, 0.5 + 30 / width * 81 / 256, accuracy: 0.01)
+        XCTAssertEqual(try placed.map(\.isChangedByHand), [false, true, false])
+        XCTAssertEqual(try placed[2], try placed[0])
+        XCTAssertEqual(try placed[1], own)
+
+        // The Shot under the finger stays, and the others move all the same. It is one step.
+        let before = try placed
+        push(tile(2), 20)
+        saved("a drag on the one that stays") { $0[0].cx < before[0].cx - 0.03 && $0[2] == $0[0] && $0[1] == own }
+        tap("Rückgängig")
+        saved("undo") { $0 == before }
+
+        app.scrollViews.firstMatch.pinch(withScale: 2, velocity: 2)
+        saved("the zoom") { $0[0].zoom > 1.3 && $0[2].zoom == $0[0].zoom && $0[1] == own }
+        // Now there is room above and below.
+        let zoomed = try placed
+        push(tile(1), 0, -20)
+        saved("up") { $0[0].cy > 0.53 && $0[2] == $0[0] && $0[1] == own }
+        tap("Rückgängig")
+        saved("undo of up") { $0 == zoomed }
+        tap("Rückgängig")
+        saved("undo of the zoom") { $0 == before }
+
+        tap("Fertig")
+        tap("Shot 3")
+        XCTAssert(picture.waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Shot 3"].isSelected)
+    }
+
+    func testOneAfterTheOther() async throws {
+        try await open([60, 60, 60])
+        startMoving()
+        tap("Einzeln")
+        XCTAssert(oneMoving.waitForExistence(timeout: 10))
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 1")
+        XCTAssert(app.buttons["Shot 1"].isSelected)
+
+        // The frame follows the finger.
+        push(oneMoving, 60)
+        saved("the first") { $0[0].cx > 0.6 }
+        XCTAssertEqual(try placed[0].cx, 0.5 + 60 / oneMoving.frame.width, accuracy: 0.01)
+        XCTAssertEqual(try placed.map(\.isChangedByHand), [true, false, false])
+        let first = try placed[0]
+
+        tap("Shot 3")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3")
+        XCTAssert(app.buttons["Shot 3"].isSelected && !app.buttons["Shot 1"].isSelected)
+        XCTAssertEqual(try placed[2].cx, 0.5)
+        oneMoving.pinch(withScale: 2, velocity: 2)
+        saved("the zoom") { $0[2].zoom > 1.3 && $0[0] == first && $0[1].zoom == 1 }
+        push(oneMoving, 0, 25)
+        saved("down") { $0[2].cy > 0.55 }
+        oneMoving.doubleTap()
+        saved("the zoom back by two taps") { $0[2].zoom == 1 }
+
+        // The step belongs to another Shot, so that one is picked.
+        for _ in 0 ..< 3 { tap("Rückgängig") }
+        saved("undo") { $0[2].cx == 0.5 && $0[2].zoom == 1 && !$0[2].isChangedByHand && $0[0] == first }
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3")
+        tap("Rückgängig")
+        saved("undo of the first") { $0[0].cx == 0.5 }
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 1")
+        XCTAssertFalse(app.buttons["Rückgängig"].isEnabled)
+
+        // Every Shot by hand: there is nothing left for all.
+        for number in 1 ... 3 {
+            tap("Shot \(number)")
+            push(oneMoving, 40)
+            saved("Shot \(number)") { $0[number - 1].cx > 0.55 }
+        }
+        let own = try placed
+        tap("Alle")
+        push(tile(1), -30)
+        words("Du hast jeden Shot einzeln geändert.")
+        XCTAssertEqual(try placed, own)
+    }
+
+    /// Up and down scrolls as long as the pictures have no room there. A drag draws only the pictures that are seen, and
+    /// loads none of them again.
+    func testManyShots() async throws {
+        try await open([300, 300])
+        app.terminate()
+        let file = try XCTUnwrap(projectFolder).appending(path: "project.json")
+        var project = try project()
+        let shot = try shots[0]
+        project["shots"] = (0 ..< 150).map { shot.merging(["start": $0 * 4, "end": $0 * 4 + 4]) { $1 } }
+        try JSONSerialization.data(withJSONObject: project).write(to: file)
+        app.launchEnvironment["REFRAME_COUNTS"] = counts.path(percentEncoded: false)
+        app.launch()
+        openFirstProject()
+        text("150 Shots")
+        startMoving()
+        sleep(20)
+
+        let top = tile(6).frame.minY
+        push(tile(6), 3, -150)
+        XCTAssertLessThan(tile(6).frame.minY, top - 80)
+        push(tile(6), 3, 200)
+        XCTAssertEqual(tile(6).frame.minY, top, accuracy: 2)
+        XCTAssert(try placed.allSatisfy { $0.cx == 0.5 && $0.cy == 0.5 })
+
+        push(tile(6), 20)
+        saved("a drag") { $0.allSatisfy { $0.cx < 0.47 } }
+        let before = try count()
+        push(tile(6), -30)
+        saved("a drag back") { $0.allSatisfy { $0.cx > 0.5 } }
+        let after = try count()
+        let steps = after["steps", default: 0] - before["steps", default: 0]
+        XCTAssertGreaterThan(steps, 3)
+        XCTAssertEqual(after["pictures"], before["pictures"])
+        XCTAssertLessThan(after["tiles", default: 0] - before["tiles", default: 0], 40 * (steps + 1))
+
+        // With a zoom the same finger moves the pictures and not the list.
+        app.scrollViews.firstMatch.pinch(withScale: 2, velocity: 2)
+        saved("the zoom") { $0.allSatisfy { $0.zoom > 1.3 } }
+        push(tile(6), 0, -30)
+        saved("up") { $0.allSatisfy { $0.cy > 0.52 } }
+        XCTAssertEqual(tile(6).frame.minY, top, accuracy: 2)
+
+        // So many Cuts are not shown on the bar.
+        tap("Fertig")
+        tap("Shot 6")
+        XCTAssert(picture.waitForExistence(timeout: 10))
+        app.buttons["bar-switch"].tap()
+        sleep(1)
+        picture("editor-ganzes-video-150")
+    }
+
+    private func count() throws -> [String: Int] { try JSONDecoder().decode([String: Int].self, from: Data(contentsOf: counts)) }
+
+    func testAccessibility() async throws {
+        try await open([60, 60])
+        startMoving()
+        let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
+        XCTAssertEqual(allMoving.label, "Ausschnitt aller Shots")
+        XCTAssertEqual(allMoving.value as? String, "Zoom 1,0×")
+        try audit()
+        tap("Einzeln")
+        XCTAssertEqual(oneMoving.value as? String, "Zoom 1,0×, Mitte bei 50\u{a0}% von links und 50\u{a0}% von oben")
+        try audit()
+    }
+
+    /// The whole picture of a tall video leaves room for the others.
+    func testOtherSources() async throws {
+        for (name, size, target) in [("hochkant", CGSize(width: 360, height: 640), "1:1"), ("opengate", CGSize(width: 1080, height: 720), "9:16")] {
+            launch(file: try await video(TestVideo(scenes: [60, 60, 60, 60, 60], size: size), named: name + ".mov"))
+            tap(target)
+            tap("Aus Dateien wählen")
+            overview(5)
+            startMoving()
+            tap("Einzeln")
+            tap("Shot 2")
+            sleep(1)
+            picture("verschieben-einzeln-\(name)")
+            app.terminate()
+        }
+    }
+}

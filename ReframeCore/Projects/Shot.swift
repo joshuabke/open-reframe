@@ -56,6 +56,9 @@ public struct Shot: Equatable, Sendable, Identifiable {
         formula.crop(framing.path, zoom: framing.zoom, at: frame - start, of: count)
     }
 
+    /// The Crop of its picture in the overview, which is the middle frame.
+    public func cropOfPicture(with formula: CropFormula) -> Crop { crop(at: start + count / 2, with: formula) }
+
     /// Gives a Mode its Framing and makes it the active one.
     /// - Parameter unknown: what another version stored with this Framing.
     mutating func set(_ framing: Framing, in mode: Mode, unknown rest: JSONValue?) {

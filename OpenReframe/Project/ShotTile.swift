@@ -8,6 +8,9 @@ struct ShotTile: View {
     let project: OpenProject
     let shot: Shot
     let number: Int
+    var isPicked = false
+    /// The others move and this one does not, because it was changed alone.
+    var stays = false
 
     private var length: Double { project.project.timeline.rate.seconds(of: shot.frames.count) }
 
@@ -19,7 +22,10 @@ struct ShotTile: View {
     }
 
     private var tile: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        #if DEBUG
+        let _ = TestHooks.count("tiles")
+        #endif
+        return VStack(alignment: .leading, spacing: 5) {
             ShotPicture(project: project, frames: shot.frames, framing: shot.framing)
                 .overlay(alignment: .bottomLeading) {
                     if let sign = shot.sign {
@@ -28,10 +34,12 @@ struct ShotTile: View {
                     }
                 }
                 .overlay(alignment: .topTrailing) { if shot.isUnsure { PenMark(kind: .unsure).padding(2) } }
+                .opacity(stays ? 0.42 : 1)
+                .modifier(PickedPicture(isPicked: isPicked))
             HStack(spacing: 4) {
                 Text(verbatim: "\(number)").lettering(.shotNumber)
                 Spacer(minLength: 0)
-                Text(verbatim: Texts.length(length)).lettering(.shotLength).foregroundStyle(.muted)
+                Text(verbatim: stays ? "bleibt" : Texts.length(length)).lettering(.shotLength).foregroundStyle(.muted)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -40,8 +48,17 @@ struct ShotTile: View {
 
     private var value: Text {
         let length = Text(Duration.seconds(length), format: .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: 1)))
-        let signs = shot.signsInWords
+        let signs = [shot.signsInWords, stays ? "bleibt" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
         return signs.isEmpty ? length : length + Text(verbatim: ", " + signs)
+    }
+}
+
+/// The line around the picture of the Shot that is picked.
+struct PickedPicture: ViewModifier {
+    let isPicked: Bool
+
+    func body(content: Content) -> some View {
+        content.overlay { if isPicked { RoundedRectangle(cornerRadius: 7).inset(by: -3.25).stroke(.strong, lineWidth: 2.5) } }
     }
 }
 
@@ -99,6 +116,9 @@ struct StoredPicture: View {
         .task(id: Key(file: file, version: version)) {
             guard shown?.file != file, let image = await ShotPictures.load(file, longSide: longSide) else { return }
             shown = (file, image)
+            #if DEBUG
+            TestHooks.count("pictures")
+            #endif
         }
     }
 }

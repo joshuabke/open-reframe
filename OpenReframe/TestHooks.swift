@@ -130,6 +130,17 @@ enum TestHooks {
         wasExportHeld.withLock { $0 = true }
     }
 
+    /// How often something was drawn or loaded, for a test that finds it in a file at this place after every drag in the
+    /// overview.
+    @MainActor static func count(_ what: String) { if value("COUNTS") != nil { counts[what, default: 0] += 1 } }
+
+    @MainActor static func saveCounts() {
+        guard let file = value("COUNTS") else { return }
+        try? JSONEncoder().encode(counts).write(to: URL(filePath: file), options: .atomic)
+    }
+
+    @MainActor private static var counts: [String: Int] = [:]
+
     private static let wasHeld = Mutex(false)
     private static let wasExportHeld = Mutex(false)
 }

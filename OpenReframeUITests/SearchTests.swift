@@ -80,6 +80,28 @@ final class SearchTests: EditorCase {
         XCTAssertEqual(length, 620.0 / 25, accuracy: 0.001)
     }
 
+    /// What is found later has the Crop of all the others.
+    func testMovingAllDuringTheSearch() async throws {
+        try await open()
+        tap("Shot 2")
+        drag(-120)
+        saved("the drag of one") { $0[1].cx > 0.55 }
+        tap("Alle Shots")
+        startMoving()
+        sleep(1)
+        picture("verschieben-alle-suche")
+        push(tile(1), 25)
+        saved("all Shots so far") { $0[0].cx < 0.45 && $0[2] == $0[0] && $0[1].cx > 0.55 }
+        let all = try placed[0]
+        try goOnSearching()
+        wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
+        XCTAssertEqual(try placed.count, 6)
+        XCTAssert(try placed.enumerated().allSatisfy { $0.offset == 1 || $0.element == all })
+        // Still the same step.
+        tap("Rückgängig")
+        saved("undo") { $0.enumerated().allSatisfy { $0.offset == 1 || $0.element.cx == 0.5 } }
+    }
+
     /// The last picture stays, and it goes on by itself, also if the search gives way to the player.
     func testPlayingCatchesUpWithTheSearch() async throws {
         try await open(brake: true)
@@ -257,9 +279,10 @@ final class SearchTests: EditorCase {
             sleep(1)
             picture("editor-suche-ende-\(look)")
             tap("Pause")
-            tap("Alle Shots zusammen")
+            app.buttons["bar-switch"].tap()
             sleep(1)
-            picture("alle-suche-\(look)")
+            picture("ganzes-video-suche-\(look)")
+            app.buttons["bar-switch"].tap()
             tap("Alle Shots")
             text("8 Shots")
             sleep(1)

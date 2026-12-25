@@ -346,7 +346,7 @@ struct SearchBehindTests {
         editor.add(found([100], to: 300, open: 5))
         let start = editor.shots
         editor.edit { $0.withSuggestions(result, since: start, asked: 100 ..< 300) }
-        if isMovementOn { editor.edit { $0.allWithMode(.movement) } }
+        if isMovementOn { editor.edit { $0.withMode(.movement, at: 1) } }
         let suggested = editor.shots[1]
         // A Cut just before the end of the piece, and one that is found in what is new.
         for cuts in [[100, 297], [100, 500]] {

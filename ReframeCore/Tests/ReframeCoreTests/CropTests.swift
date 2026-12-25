@@ -165,6 +165,19 @@ struct FramingTests {
         #expect(abs(moved.path.end.cy - 0.7) < 1e-12)
     }
 
+    /// Up and down scrolls a list of pictures, but only if the picture under the finger cannot go there.
+    @Test func aFingerMovesAPictureOrTheList() {
+        let high = Crop(cx: 0.4, cy: 0.5, w: 0.3, h: 1)
+        #expect(high.leavesToList(draggingPictureX: 0, y: 5) && high.leavesToList(draggingPictureX: 4, y: -5))
+        #expect(!high.leavesToList(draggingPictureX: 5, y: 4) && !high.leavesToList(draggingPictureX: -5, y: 0))
+        // At the upper edge the picture goes up and not down, and the other way round at the lower one.
+        let (top, bottom) = (Crop(cx: 0.5, cy: 0.25, w: 0.2, h: 0.5), Crop(cx: 0.5, cy: 0.75, w: 0.2, h: 0.5))
+        #expect(top.leavesToList(draggingPictureX: 0, y: 5) && !top.leavesToList(draggingPictureX: 0, y: -5))
+        #expect(!bottom.leavesToList(draggingPictureX: 0, y: 5) && bottom.leavesToList(draggingPictureX: 0, y: -5))
+        // Nearly at the edge is at the edge: the formula calculates with fractions.
+        #expect(Crop(cx: 0.5, cy: 0.25 + 1e-12, w: 0.2, h: 0.5).leavesToList(draggingPictureX: 0, y: 5))
+    }
+
     @Test func theFingerHoldsThePictureInTheFinishedView() {
         let crop = Crop(cx: 0.5, cy: 0.5, w: 0.3, h: 0.8)
         let shift = crop.shift(draggingPictureX: 0.5, y: -0.25)

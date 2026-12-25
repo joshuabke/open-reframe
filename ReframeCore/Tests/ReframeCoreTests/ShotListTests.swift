@@ -238,13 +238,19 @@ struct ShotListTests {
         #expect(mixed.zoomed(0, to: 2).allPinched(by: 1, seenAt: 10) == mixed.zoomed(0, to: 2))
     }
 
-    @Test func oneModeForAll() {
-        let edited = list.suggested(still(0.6), at: 0).suggested(still(0.7), at: 1).dragged(1, x: 0.1, y: 0, with: formula)
-        let manual = edited.allWithMode(.manual)
-        #expect(manual.allSatisfy { $0.mode == .manual } && !manual[0].isChangedByHand)
-        #expect(manual.allWithMode(.autoframe).map(\.mode) == [.autoframe, .manual, .manual, .manual])
-        #expect(list.modeOfAll == .manual && edited.modeOfAll == .autoframe && manual.modeOfAll == .manual)
-        #expect(list.suggested(still(0.7), at: 1).withMode(.manual, at: 1).withMode(.autoframe, at: 1).modeOfAll == .manual)
+    /// The finger is on one of many pictures. That one follows it, unless it stays.
+    @Test func theShotUnderTheFingerLeads() {
+        let edited = list.dragged(1, x: 0.1, y: 0, with: formula)
+        #expect(edited.leader(seenAt: 45) == edited[2] && edited.leader(seenAt: 30) == edited[0])
+        #expect(list.indices.reduce(list) { $0.zoomed($1, to: 2) }.leader(seenAt: 45) == nil)
+    }
+
+    /// Four Shots have marks between them as long as they are 4 points wide on average. That one of them is shorter does
+    /// not take the marks away from the others.
+    @Test func cutsOnTheBarOfTheWholeVideo() {
+        #expect(list.cutMarks(on: 90) == [20, 21, 50] && list.cutMarks(on: 180) == [40, 42, 100])
+        #expect(list.cutMarks(on: 16).count == 3 && list.cutMarks(on: 15.9).isEmpty && list.cutMarks(on: 0).isEmpty)
+        #expect(ShotList(range: 10 ..< 100, cuts: []).cutMarks(on: 90).isEmpty)
     }
 }
 

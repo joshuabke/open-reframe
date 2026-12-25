@@ -118,9 +118,9 @@ final class Autoframing {
         if !isUntold, let words = note.words { tell(words) }
     }
 
-    /// What the overview says in its first words is only spoken there.
+    /// What the overview says in its first words is only spoken there. While it moves the Crops, it has none.
     private func tell(_ words: String) {
-        if case .shots = project.step, !project.isUnfinished { AccessibilityNotification.Announcement(words).post() } else { project.notice.say(words) }
+        if case .shots = project.step, !project.isUnfinished, project.moving == nil { AccessibilityNotification.Announcement(words).post() } else { project.notice.say(words) }
     }
 
     private func finish(_ wish: Wish, _ found: AutoframeResult, since start: ShotList) {

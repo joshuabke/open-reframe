@@ -1,0 +1,34 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import ReframeCore
+import SwiftUI
+
+/// What fingers do on a picture, for VoiceOver: moving in small steps, and the zoom.
+struct CropByVoice: ViewModifier {
+    let name: LocalizedStringKey
+    let zoom: Double
+    /// None if it stands for several.
+    var crop: Crop?
+    /// By shares of the displayed picture.
+    let move: (_ x: Double, _ y: Double) -> Void
+    let zoomBy: (Double) -> Void
+    let reset: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement()
+            .accessibilityLabel(name)
+            .accessibilityValue(["Zoom " + Texts.zoom(zoom), place].compactMap(\.self).joined(separator: ", "))
+            .accessibilityHint("Streiche nach oben oder unten für den Zoom. Verschieben geht über die Aktionen.")
+            .accessibilityAdjustableAction { zoomBy($0 == .increment ? 0.1 : -0.1) }
+            .accessibilityAction(named: "Nach links") { move(-0.05, 0) }
+            .accessibilityAction(named: "Nach rechts") { move(0.05, 0) }
+            .accessibilityAction(named: "Nach oben") { move(0, -0.05) }
+            .accessibilityAction(named: "Nach unten") { move(0, 0.05) }
+            .accessibilityAction(named: "Zoom zurücksetzen", reset)
+    }
+
+    private var place: String? {
+        crop.map { "Mitte bei \(Texts.percent($0.cx)) von links und \(Texts.percent($0.cy)) von oben" }
+    }
+}
