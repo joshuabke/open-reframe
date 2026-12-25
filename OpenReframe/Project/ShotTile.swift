@@ -12,6 +12,7 @@ struct ShotTile: View {
     /// Its end is not found yet.
     var isOpen = false
     var showsLength = false
+    var isChangedByHand = false
 
     private var length: Double { project.project.timeline.rate.seconds(of: frames.count) }
 
@@ -23,16 +24,19 @@ struct ShotTile: View {
             tile
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Shot \(number)")
-                .accessibilityValue(showsLength ? Text(Duration.seconds(length), format: .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: 1))) : Text(verbatim: ""))
+                .accessibilityValue(value)
         }
     }
 
     private var tile: some View {
         VStack(alignment: .leading, spacing: 5) {
-            picture
-                .aspectRatio(project.project.targetRatio.value, contentMode: .fit)
-                .background(.raised)
-                .clipShape(.rect(cornerRadius: 4))
+            ShotPicture(project: project, frames: frames, framing: framing)
+                .overlay(alignment: .bottomLeading) {
+                    if isChangedByHand {
+                        Icon(.iconMove, size: 14).foregroundStyle(.overPicture).frame(width: 20, height: 20)
+                            .background(.stage.opacity(0.6), in: .rect(cornerRadius: 5)).padding(3)
+                    }
+                }
             if !isOpen {
                 HStack(spacing: 4) {
                     Text(verbatim: "\(number)").lettering(.shotNumber)
@@ -47,21 +51,39 @@ struct ShotTile: View {
         }
     }
 
-    /// The whole picture lies behind, moved and sized so that the Crop fills the tile.
-    private var picture: some View {
+    private var value: Text {
+        guard showsLength else { return Text(verbatim: "") }
+        let length = Text(Duration.seconds(length), format: .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: 1)))
+        return isChangedByHand ? length + Text(", einzeln geändert") : length
+    }
+}
+
+/// What is seen of a Shot, in the target ratio.
+struct ShotPicture: View {
+    let project: OpenProject
+    let frames: Range<Int>
+    let framing: Framing
+    /// Of the whole picture, in pixels.
+    var longSide = 800
+
+    var body: some View {
+        // The whole picture lies behind, moved and sized so that the Crop fills the tile.
         GeometryReader { tile in
             let formula = project.project.formula
             let crop = formula.crop(framing.path, zoom: framing.zoom, at: frames.count / 2, of: frames.count)
             let (width, height) = (tile.size.width / crop.w, tile.size.height / crop.h)
-            StoredPicture(file: project.pictures.file(for: frames), version: project.picturesVersion, longSide: 800)
+            StoredPicture(file: project.pictures.file(for: frames), version: project.picturesVersion, longSide: longSide)
                 .frame(width: width, height: height)
                 .offset(x: -(crop.cx - crop.w / 2) * width, y: -(crop.cy - crop.h / 2) * height)
         }
+        .aspectRatio(project.project.targetRatio.value, contentMode: .fit)
+        .background(.raised)
+        .clipShape(.rect(cornerRadius: 4))
     }
 }
 
-/// A picture from the folder of a Project. It is read when it comes on screen and not on the main actor; as long as it
-/// is not there, nothing is shown.
+/// A picture from the folder of a Project. It is read when it comes on screen and not on the main actor, and dropped when
+/// it leaves the screen; as long as it is not there, nothing is shown.
 struct StoredPicture: View {
     let file: URL
     /// Another one is a reason to look again.
@@ -87,6 +109,7 @@ struct StoredPicture: View {
             }
         }
         .onChange(of: file) { image = nil }
+        .onDisappear { image = nil }
         .task(id: Key(file: file, version: version)) {
             guard image == nil else { return }
             image = await ShotPictures.load(file, longSide: longSide)

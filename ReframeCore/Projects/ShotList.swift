@@ -22,6 +22,14 @@ public struct ShotList: Equatable, Sendable {
         range.contains(frame) ? shots.partitioningIndex { $0.end > frame } : nil
     }
 
+    /// The Shot to look at after undo or redo: the one at `frame` if it is among those that are not the same in `old`,
+    /// otherwise the first of them. Nil if all are the same.
+    public func changedShot(since old: ShotList, near frame: Int) -> Int? {
+        let isChanged = { (shot: Shot) in old.index(at: shot.start).map { old[$0] != shot } ?? true }
+        if let index = index(at: frame), isChanged(shots[index]) { return index }
+        return shots.firstIndex(where: isChanged)
+    }
+
     private static func tiles(_ range: Range<Int>, _ cuts: [Int]) -> [Range<Int>] {
         let starts = Set(cuts.filter(range.contains) + [range.lowerBound]).sorted()
         return zip(starts, starts.dropFirst() + [range.upperBound]).map { $0 ..< $1 }
@@ -159,6 +167,12 @@ extension ShotList {
     /// One Zoom Factor for all.
     public func allZoomed(to value: Double) -> ShotList {
         allChanged { $0.touch(nil) { $0.zoomed(to: value, of: $1) } }
+    }
+
+    /// Two fingers for all Shots. As long as they do not zoom, every Shot keeps the Zoom Factor it has.
+    public func allPinched(by scale: Double) -> ShotList {
+        guard scale != 1, let zoom = zoomOfAll else { return self }
+        return allZoomed(to: zoom * scale)
     }
 
     /// Only Shots that have a Framing for this Mode.

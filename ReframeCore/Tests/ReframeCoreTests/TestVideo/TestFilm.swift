@@ -166,8 +166,9 @@ struct Heard {
     var channels: [[Float]] = []
     static let rate = 48000
 
-    init(_ url: URL) async throws {
-        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    init(_ url: URL) async throws { try await self.init(AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])) }
+
+    init(_ asset: AVAsset) async throws {
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return }
         let count = Int(try await track.load(.formatDescriptions)[0].audioStreamBasicDescription!.mChannelsPerFrame)
         channels = Array(repeating: [Float](repeating: 0, count: Int(try await asset.load(.duration).seconds * Double(Self.rate)) + Self.rate), count: count)

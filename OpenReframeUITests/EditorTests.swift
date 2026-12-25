@@ -1,0 +1,391 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import AVFoundation
+import XCTest
+
+/// From the Shots to the saved film, and what can come in between.
+final class EditorTests: AppCase {
+    private var picture: XCUIElement { app.descendants(matching: .any)["picture"].firstMatch }
+    private var position: XCUIElement { app.descendants(matching: .any)["position"].firstMatch }
+
+    private func drag(_ x: CGFloat, _ y: CGFloat = 0) {
+        let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1)
+    }
+
+    private struct Placed: Equatable {
+        var cx: Double
+        var zoom: Double
+        var isChangedByHand: Bool
+    }
+
+    /// Of every Shot, as it is on the disk.
+    private var placed: [Placed] {
+        get throws {
+            try shots.map { shot in
+                let framing = try XCTUnwrap((shot["framings"] as? [String: Any])?["manual"] as? [String: Any])
+                let start = try XCTUnwrap((framing["path"] as? [String: Any])?["start"] as? [String: Any])
+                return Placed(cx: try XCTUnwrap(start["cx"] as? Double), zoom: try XCTUnwrap(framing["zoom"] as? Double), isChangedByHand: shot["changedByHand"] as? Bool ?? false)
+            }
+        }
+    }
+
+    private func saved(_ what: String, line: UInt = #line, _ isRight: ([Placed]) -> Bool) {
+        wait(what, timeout: 10, line: line) { (try? placed).map(isRight) ?? false }
+    }
+
+    /// Asked only once on a simulator.
+    private func allowPhotos() {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if system.alerts.firstMatch.waitForExistence(timeout: 10) { system.alerts.buttons.element(boundBy: system.alerts.buttons.count - 1).tap() }
+    }
+
+    /// Imports a video and waits for its Shots.
+    private func open(_ video: TestVideo, count: Int, stall: String? = nil, holdExport: Int? = nil, holdSaving: URL? = nil, look: Look = .dark, named name: String = "Test.mov") async throws {
+        let file = try await self.video(video, named: name)
+        launch(file: file, holdExport: holdExport, holdSaving: holdSaving, look: look)
+        tap("Aus Dateien wählen")
+        XCTAssert(app.buttons["Shot \(count)"].waitForExistence(timeout: 120))
+    }
+
+    func testFromTheShotsToTheSavedFilm() async throws {
+        try await open(TestVideo(scenes: [90, 70, 110]), count: 3, named: "Hochzeit.mov")
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Rückgängig"].isEnabled)
+        XCTAssertGreaterThan(picture.frame.height, app.frame.height * 0.7)
+        XCTAssertGreaterThan(app.buttons["Export"].frame.width, 60)
+
+        // One drag is one step, and only this Shot moves.
+        drag(-120)
+        saved("the drag") { $0[1].cx > 0.55 && $0[1].isChangedByHand && $0[0].cx == 0.5 && $0[2].cx == 0.5 }
+        let cx = try placed[1].cx
+        tap("Rückgängig")
+        saved("undo") { $0[1] == Placed(cx: 0.5, zoom: 1, isChangedByHand: false) }
+        XCTAssertFalse(app.buttons["Rückgängig"].isEnabled)
+        tap("Wiederholen")
+        saved("redo") { $0[1].cx == cx }
+
+        picture.pinch(withScale: 2, velocity: 2)
+        saved("the zoom") { $0[1].zoom > 1.3 }
+        let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Zoom '")).firstMatch
+        XCTAssert(chip.waitForExistence(timeout: 5))
+        chip.tap()
+        saved("the zoom back") { $0[1].zoom == 1 }
+        XCTAssert(chip.waitForNonExistence(timeout: 5))
+        picture.pinch(withScale: 2, velocity: 2)
+        picture.doubleTap()
+        saved("the zoom back by two taps") { $0[1].zoom == 1 }
+
+        // Everything but the Shot that was changed alone.
+        tap("Alle Shots zusammen")
+        text("Shot 2 hast du einzeln geändert, er bleibt so.")
+        tap("Nächster Shot")
+        XCTAssert(app.buttons["Shot 1"].isSelected)
+        tap("Alle Shots zusammen")
+        text("Verschiebt den Ausschnitt im ganzen Video. Shots, die du einzeln geändert hast, bleiben.")
+        drag(50)
+        saved("all Shots") { $0[0].cx < 0.47 && $0[2].cx == $0[0].cx && $0[1].cx == cx && !$0[0].isChangedByHand }
+
+        // Split and join, each a step of its own.
+        tap("Shot 3")
+        tap("Shot teilen oder verbinden")
+        text("Schnitt korrigieren")
+        for _ in 0 ..< 3 { tap("Ein Bild später") }
+        tap("Hier teilen")
+        text("Geteilt. Shot 4 beginnt hier.")
+        XCTAssertEqual(try starts, [0, 90, 160, 164])
+        XCTAssert(app.buttons["Shot 4"].isSelected)
+        tap("Shot teilen oder verbinden")
+        tap("Mit vorherigem Shot verbinden")
+        text("Mit dem vorherigen Shot verbunden.")
+        XCTAssertEqual(try starts, [0, 90, 160])
+        tap("Rückgängig")
+        wait("undo of the join") { (try? starts) == [0, 90, 160, 164] }
+        tap("Rückgängig")
+        wait("undo of the split") { (try? starts) == [0, 90, 160] }
+        XCTAssert(app.buttons["Shot 3"].isSelected)
+
+        tap("Mehr")
+        tap("Wie vorheriger Shot, Ausschnitt von Shot 2 übernehmen")
+        saved("the same as before") { $0[2].cx == cx && $0[2].isChangedByHand }
+        tap("Mehr")
+        tap("Zurücksetzen, Ausschnitt wieder in die Mitte")
+        saved("the centre") { $0[2] == Placed(cx: 0.5, zoom: 1, isChangedByHand: false) }
+
+        // The film.
+        tap("Export")
+        text("Exportieren")
+        tap("Exportieren")
+        XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 180))
+        let film = try XCTUnwrap(projectFolder).appending(path: "export.mp4")
+        let track = try await AVURLAsset(url: film).loadTracks(withMediaType: .video).first
+        let (size, length) = try await XCTUnwrap(track).load(.naturalSize, .timeRange)
+        XCTAssertEqual(size, CGSize(width: 1080, height: 1920))
+        XCTAssertEqual(length.duration.seconds, 270.0 / 25, accuracy: 0.001)
+
+        tap("In Fotos sichern")
+        allowPhotos()
+        XCTAssert(app.buttons["In Fotos gesichert"].waitForExistence(timeout: 60))
+
+        tap("Löschen")
+        app.sheets.buttons["Löschen"].firstMatch.tap()
+        wait("deleting", timeout: 10) { !exists(film) }
+        tap("Zurück")
+        XCTAssert(app.buttons["Shot 3"].waitForExistence(timeout: 10))
+    }
+
+    /// The video goes on into the next Shot, and stays in one if that is wanted.
+    func testPlaying() async throws {
+        try await open(TestVideo(scenes: [50, 50, 100]), count: 3)
+        tap("Von vorn ansehen")
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 20))
+        wait("the next Shot", timeout: 30) { app.buttons["Shot 3"].isSelected }
+        wait("the end", timeout: 30) { app.buttons["Abspielen"].exists }
+
+        tap("Shot 1")
+        tap("Mehr")
+        let again = app.switches.firstMatch
+        XCTAssert(again.waitForExistence(timeout: 10))
+        again.tap()
+        app.swipeDown(velocity: .fast)
+        tap("Abspielen")
+        sleep(5)
+        XCTAssert(app.buttons["Pause"].exists && app.buttons["Shot 1"].isSelected)
+
+        // In the background it stops, and afterwards everything is there again.
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        XCTAssert(app.buttons["Abspielen"].waitForExistence(timeout: 10))
+        drag(-120)
+        saved("a drag afterwards") { $0[0].cx > 0.55 }
+        sleep(1)
+        picture("nach-dem-hintergrund")
+        let before = position.value as? String
+        position.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        XCTAssertNotEqual(position.value as? String, before)
+        tap("Abspielen")
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 10))
+    }
+
+    /// It is made again, and nothing the user did is lost.
+    func testDamagedPreviewCopy() async throws {
+        try await open(TestVideo(scenes: [90, 70, 200]), count: 3)
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        drag(-120)
+        saved("the drag") { $0[1].cx > 0.55 }
+        let before = try placed
+        app.terminate()
+
+        let piece = try XCTUnwrap(projectFolder).appending(path: "proxy/0001.mov")
+        try FileManager.default.removeItem(at: piece)
+        launch()
+        app.cells.buttons.firstMatch.tap()
+        text("Die Vorschau lässt sich nicht öffnen")
+        app.terminate()
+
+        // Whoever is in the export by then is not disturbed.
+        launch(stall: "preview")
+        app.cells.buttons.firstMatch.tap()
+        tap("Export")
+        XCTAssert(app.buttons["Exportieren"].waitForExistence(timeout: 4))
+        sleep(8)
+        XCTAssert(app.buttons["Exportieren"].exists)
+        tap("Zurück")
+        text("Die Vorschau lässt sich nicht öffnen")
+        picture("vorschau-fehlt")
+        tap("Noch einmal versuchen")
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 60))
+        XCTAssert(exists(piece))
+        XCTAssertEqual(try placed, before)
+    }
+
+    /// Photos gets the film that was on screen, and nothing is said about the one that was made meanwhile.
+    func testNewFilmWhileTheLastOneIsSaved() async throws {
+        let sign = folder.appending(path: "save"), taken = folder.appending(path: "save.mp4")
+        try await open(TestVideo(scenes: [60, 60]), count: 2, holdSaving: sign)
+        tap("Export")
+        tap("Exportieren")
+        XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 120))
+        text("Fertig")
+        let film = try XCTUnwrap(projectFolder).appending(path: "export.mp4")
+        let first = try Data(contentsOf: film)
+        tap("In Fotos sichern")
+        tap("Zurück")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Maximal'")).firstMatch.tap()
+        tap("Exportieren")
+        text("Fertig", timeout: 120)
+        let second = try Data(contentsOf: film)
+        XCTAssertNotEqual(first, second)
+
+        try Data().write(to: sign)
+        allowPhotos()
+        wait("the film for Photos", timeout: 20) { (try? Data(contentsOf: taken)) == first }
+        sleep(5)
+        XCTAssert(app.buttons["In Fotos sichern"].isEnabled)
+        XCTAssertFalse(app.buttons["In Fotos gesichert"].exists)
+        tap("Zurück")
+        tap("Letzten Export ansehen")
+        text("Letzter Export")
+    }
+
+    func testExportInTheBackground() async throws {
+        try await open(TestVideo(scenes: [90, 70, 110]), count: 3, holdExport: 100, named: "Grachtenfilm_final.mov")
+        tap("Export")
+        tap("Exportieren")
+        text("Video wird erstellt")
+        wait("the time that is left", timeout: 60) { app.descendants(matching: .any)["progress"].firstMatch.label.contains("noch") }
+        picture("export-laeuft-dark")
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        text("Export unterbrochen")
+        picture("export-unterbrochen-dark")
+        let folder = try XCTUnwrap(projectFolder)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).filter { $0.hasPrefix("export") }, [])
+        tap("Noch einmal exportieren")
+        XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 180))
+        sleep(1)
+        picture("fertig-dark")
+
+        // Cancelling keeps the film from before.
+        tap("Zurück")
+        XCTAssert(app.buttons["Letzten Export ansehen"].exists)
+        XCTAssert(exists(folder.appending(path: "export.mp4")))
+
+        for look in [Look.light, .small, .large] {
+            launch(holdExport: 100, look: look)
+            app.cells.buttons.firstMatch.tap()
+            tap("Export")
+            tap("Letzten Export ansehen")
+            XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 10))
+            sleep(1)
+            picture("fertig-\(look)")
+            tap("Zurück")
+            tap("Exportieren")
+            wait("the time that is left", timeout: 60) { app.descendants(matching: .any)["progress"].firstMatch.label.contains("noch") }
+            picture("export-laeuft-\(look)")
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            app.activate()
+            text("Export unterbrochen")
+            picture("export-unterbrochen-\(look)")
+        }
+    }
+
+    // MARK: Every screen, for a look next to the mockups
+
+    private static let scenes = [150, 200, 150, 115, 60, 110, 75, 145, 135, 140, 80, 160]
+
+    private func show(_ look: Look) throws {
+        text("Deine Videos")
+        app.cells.buttons.firstMatch.tap()
+        XCTAssert(app.buttons["Shot 4"].waitForExistence(timeout: 20))
+        sleep(2)
+        picture("uebersicht-\(look)")
+        tap("Shot 4")
+        XCTAssert(picture.waitForExistence(timeout: 10))
+        sleep(1)
+        picture("editor-b-\(look)")
+        tap("Ganzes Bild zeigen")
+        sleep(1)
+        picture("editor-a-\(look)")
+        tap("Fertiges Bild zeigen")
+
+        tap("Mehr")
+        XCTAssert(app.buttons["Teilen oder verbinden, Falls ein Schnitt fehlt oder zu viel ist"].waitForExistence(timeout: 10))
+        sleep(1)
+        picture("blatt-mehr-\(look)")
+        tap("Teilen oder verbinden, Falls ein Schnitt fehlt oder zu viel ist")
+        text("Schnitt korrigieren")
+        sleep(2)
+        picture("blatt-teilen-\(look)")
+        app.swipeDown(velocity: .fast)
+
+        tap("Alle Shots zusammen")
+        sleep(1)
+        picture("alle-verschieben-\(look)")
+        tap("Shot 3")
+        picture.pinch(withScale: 2.2, velocity: 2)
+        sleep(1)
+        picture("hinweis-pixel-\(look)")
+        tap("Export")
+        XCTAssert(app.buttons["Exportieren"].waitForExistence(timeout: 10))
+        sleep(1)
+        picture("export-\(look)")
+        tap("Zurück")
+        tap("Rückgängig")
+        tap("Zurück")
+    }
+
+    func testScreens() async throws {
+        let file = try await video(TestVideo(scenes: Self.scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
+        launch(file: file)
+        tap("Aus Dateien wählen")
+        XCTAssert(app.buttons["Shot 12"].waitForExistence(timeout: 180))
+        tap("Zurück")
+        for look in Look.allCases {
+            launch(file: file, look: look)
+            try show(look)
+        }
+        launch(file: file)
+        text("Deine Videos")
+        app.cells.buttons.firstMatch.tap()
+        tap("Shot 4")
+        XCTAssert(picture.waitForExistence(timeout: 10))
+        pictureMeanwhile("ansicht-fertig") { hold(movedBy: -110) }
+        tap("Ganzes Bild zeigen")
+        pictureMeanwhile("ganzes-bild-am-rand") { hold(movedBy: 150) }
+        tap("Fertiges Bild zeigen")
+        pictureMeanwhile("zoom-finger") { picture.pinch(withScale: 1.8, velocity: 0.2) }
+    }
+
+    /// The screen while the fingers are still down: no bar, and the whole picture in the corner.
+    private func pictureMeanwhile(_ name: String, _ gesture: () -> Void) {
+        let camera = Timer(timeInterval: 2, repeats: false) { _ in MainActor.assumeIsolated { self.picture(name) } }
+        RunLoop.main.add(camera, forMode: .common)
+        gesture()
+        sleep(1)
+    }
+
+    private func hold(movedBy x: CGFloat) {
+        let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: 0)), withVelocity: .fast, thenHoldForDuration: 4)
+    }
+
+    /// Tall, and nearly as high as it is wide.
+    func testOtherSources() async throws {
+        for (name, size, target) in [("quelle-hochkant", CGSize(width: 360, height: 640), "1:1"), ("quelle-opengate", CGSize(width: 1080, height: 720), "9:16")] {
+            launch(file: try await video(TestVideo(scenes: [60, 60], size: size), named: name + ".mov"))
+            tap(target)
+            tap("Aus Dateien wählen")
+            tap("Shot 2")
+            XCTAssert(picture.waitForExistence(timeout: 20))
+            tap("Ganzes Bild zeigen")
+            sleep(1)
+            picture(name)
+            tap("Shot teilen oder verbinden")
+            text("Schnitt korrigieren")
+            sleep(1)
+            picture(name + "-teilen")
+        }
+    }
+
+    func testAccessibility() async throws {
+        try await open(TestVideo(scenes: [60, 60]), count: 2)
+        let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 10))
+        try audit()
+        tap("Shot teilen oder verbinden")
+        text("Schnitt korrigieren")
+        try audit()
+        tap("Abbrechen")
+        tap("Export")
+        text("Exportieren")
+        try audit()
+    }
+}

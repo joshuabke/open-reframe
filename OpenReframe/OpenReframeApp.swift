@@ -101,6 +101,8 @@ struct ProjectScreen: View {
         case .pickRange: RangeScreen(project: project, close: close)
         case .search: SearchScreen(project: project) { if !project.cancelSearch() { close() } }
         case .shots: ShotsScreen(project: project, close: close)
+        case .editor(let editing): EditorScreen(project: project, editing: editing)
+        case .export(let exporting): ExportScreen(project: project, exporting: exporting)
         case .problem(let problem):
             ProblemScreen(problem: problem) {
                 Button("Noch einmal versuchen", action: project.tryAgain).buttonStyle(.wide(.main))

@@ -14,6 +14,9 @@ struct SoundPlan: @unchecked Sendable {
     let sampleRate: Double
     let channels: Int
 
+    /// What is heard, as it lies in the Source.
+    private let heard: [(track: AVAssetTrack, formats: [CMFormatDescription])]
+
     var isCopied: Bool { copied != nil }
 
     /// Nil if there is nothing to hear in this part.
@@ -30,8 +33,9 @@ struct SoundPlan: @unchecked Sendable {
         }
         guard let first = heard.first, let format = first.formats.first, let stream = format.audioStreamBasicDescription else { return nil }
         self.times = times
+        self.heard = heard.map { ($0.track, $0.formats) }
         if heard.contains(where: { $0.formats.contains(where: \.hasNamelessChannels) }) {
-            (self.asset, tracks) = try await Self.named(heard.map { ($0.track, $0.formats) })
+            (self.asset, tracks) = try await Self.named(self.heard)
         } else {
             (self.asset, tracks) = (asset, heard.map(\.track))
         }
@@ -49,15 +53,30 @@ struct SoundPlan: @unchecked Sendable {
         let composition = AVMutableComposition()
         var result: [AVAssetTrack] = []
         for (track, formats) in tracks {
-            guard let named = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-                throw ExportError.unreadableSound(nil)
-            }
             let range = try await track.load(.timeRange)
-            try named.insertTimeRange(range, of: track, at: range.start)
-            for format in formats { if let new = try format.named { named.replaceFormatDescription(format, with: new) } }
-            result.append(named)
+            result.append(try insert(track, formats, range, at: range.start, into: composition))
         }
         return (composition, result)
+    }
+
+    /// The same sound for the editor: every track that is heard, with names for its channels. Zero is the start of the
+    /// part.
+    func insert(into composition: AVMutableComposition) async throws {
+        for (track, formats) in heard {
+            let part = try await track.load(.timeRange).intersection(times)
+            if !part.isEmpty { try Self.insert(track, formats, part, at: part.start - times.start, into: composition) }
+        }
+    }
+
+    @discardableResult private static func insert(
+        _ track: AVAssetTrack, _ formats: [CMFormatDescription], _ part: CMTimeRange, at start: CMTime, into composition: AVMutableComposition
+    ) throws -> AVAssetTrack {
+        guard let named = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw ExportError.unreadableSound(nil)
+        }
+        try named.insertTimeRange(part, of: track, at: start)
+        for format in formats { if let new = try format.named { named.replaceFormatDescription(format, with: new) } }
+        return named
     }
 }
 

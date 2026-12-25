@@ -1,0 +1,186 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import ReframeCore
+import SwiftUI
+
+/// The picture of the editor and the fingers on it. It draws only when there is another picture, another Crop or another
+/// size.
+struct PictureView: UIViewRepresentable {
+    let editing: Editing
+    // Everything the picture depends on, so that SwiftUI calls `updateUIView` when it changes.
+    let project: Project
+    let look: Editing.Look
+    let isDragging: Bool
+
+    func makeUIView(context: Context) -> Stage { Stage(editing) }
+
+    func updateUIView(_ stage: Stage, context: Context) { stage.draw() }
+
+    final class Stage: UIView {
+        private let editing: Editing
+        private let corner = UIView()
+        private let frameOfAll = CropFrame(lineWidth: 2, dimming: 0.62)
+        private let frameInCorner = CropFrame(lineWidth: 1.5, dimming: 0.6)
+        private var link: CADisplayLink?
+        private var fingers = Fingers()
+        /// Of the picture, in points.
+        private var place = CGRect.zero
+
+        init(_ editing: Editing) {
+            self.editing = editing
+            super.init(frame: .zero)
+            isMultipleTouchEnabled = true
+            clipsToBounds = true
+            layer.addSublayer(editing.screens.large.layer)
+            layer.addSublayer(frameOfAll)
+            corner.layer.addSublayer(editing.screens.small.layer)
+            corner.layer.addSublayer(frameInCorner)
+            (corner.alpha, corner.clipsToBounds, corner.isUserInteractionEnabled) = (0, true, false)
+            (corner.layer.cornerRadius, corner.layer.borderWidth) = (7, 1)
+            corner.layer.borderColor = UIColor(.frame.opacity(0.4)).cgColor
+            addSubview(corner)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a file") }
+
+        // MARK: Pictures
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            link?.invalidate()
+            link = nil
+            guard window != nil else { return }
+            // Nothing is left of the fingers on the view before.
+            editing.endDragging()
+            let link = CADisplayLink(target: Target(self), selector: #selector(Target.tick))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+            editing.player.onWork = { [weak self] in self?.link?.isPaused = false }
+        }
+
+        /// A display link keeps its target, and that must not be the view.
+        private final class Target {
+            private weak var stage: Stage?
+            init(_ stage: Stage) { self.stage = stage }
+            @MainActor @objc func tick(_ link: CADisplayLink) { stage?.tick(link) }
+        }
+
+        private func tick(_ link: CADisplayLink) {
+            if editing.takePicture(at: link.targetTimestamp) { draw() }
+            // Nothing to do until the player calls again.
+            link.isPaused = !editing.player.isWorking
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            draw()
+        }
+
+        /// The Crop is always that of the frame the picture belongs to.
+        func draw() {
+            guard let picture = editing.picture, bounds.width > 0, bounds.height > 0 else { return }
+            let project = editing.project.project
+            let (crop, all, isWhole) = (project.crop(at: picture.frame), Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), editing.look == .whole)
+            let place = fitted(isWhole ? project.source.aspectRatio : project.targetRatio.value, in: bounds)
+            self.place = place
+            editing.screens.large.show(picture, isWhole ? all : crop, in: place, scale: traitCollection.displayScale) { [frameOfAll] in
+                if isWhole { frameOfAll.show(crop, of: place) } else { frameOfAll.show(place) }
+            }
+
+            let showsCorner = editing.isDragging && !isWhole
+            if showsCorner {
+                let ratio = project.source.aspectRatio
+                let size = ratio > 1 ? CGSize(width: 116, height: 116 / ratio) : CGSize(width: 150 * ratio, height: 150)
+                corner.frame = CGRect(x: bounds.width - 10 - size.width, y: 10, width: size.width, height: size.height)
+                let place = CGRect(origin: .zero, size: size)
+                editing.screens.small.show(picture, all, in: place, scale: traitCollection.displayScale) { [frameInCorner] in frameInCorner.show(crop, of: place) }
+            }
+            guard corner.alpha != (showsCorner ? 1 : 0) else { return }
+            UIView.animate(withDuration: 0.15) { self.corner.alpha = showsCorner ? 1 : 0 }
+        }
+
+        /// As large as possible, on whole pixels.
+        private func fitted(_ ratio: Double, in space: CGRect) -> CGRect {
+            let (width, scale) = (min(space.width, space.height * ratio), traitCollection.displayScale)
+            let round = { (length: CGFloat) in (length * scale).rounded() / scale }
+            let size = CGSize(width: round(width), height: round(width / ratio))
+            return CGRect(x: round(space.midX - size.width / 2), y: round(space.midY - size.height / 2), width: size.width, height: size.height)
+        }
+
+        // MARK: Fingers
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches { fingers.down(touch.hash, at: point(touch), time: touch.timestamp) }
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            // Two fingers in one event are one step.
+            let ways = touches.compactMap { fingers.move($0.hash, to: point($0)) }
+            if let way = ways.last { editing.drag(way, isZooming: fingers.isZooming, over: place.size) }
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches {
+                switch fingers.up(touch.hash, time: touch.timestamp) {
+                case .ofGesture: editing.endDragging()
+                case .tappedTwice: editing.resetZoom()
+                case nil: break
+                }
+            }
+        }
+
+        /// By a call, for example. What was done until then stays, as one step.
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches { _ = fingers.up(touch.hash, time: touch.timestamp) }
+            editing.endDragging()
+        }
+
+        private func point(_ touch: UITouch) -> Fingers.Point {
+            // Of the window: the view may move under the finger.
+            let place = touch.location(in: nil)
+            return Fingers.Point(x: place.x, y: place.y)
+        }
+    }
+}
+
+/// The frame around the Crop, with everything outside of it darkened. In the Finished View only a thin line at the edge.
+private final class CropFrame: CALayer {
+    private let dark = CAShapeLayer()
+    private let line = CALayer()
+    private let outline = CALayer()
+    private let lineWidth: CGFloat
+
+    init(lineWidth: CGFloat, dimming: Double) {
+        self.lineWidth = lineWidth
+        super.init()
+        dark.fillRule = .evenOdd
+        dark.fillColor = UIColor(.stage.opacity(dimming)).cgColor
+        (outline.borderWidth, outline.borderColor) = (1, UIColor(.stage.opacity(0.45)).cgColor)
+        for part in [dark, outline, line] { addSublayer(part) }
+    }
+
+    override init(layer: Any) {
+        lineWidth = 0
+        super.init(layer: layer)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a file") }
+
+    func show(_ crop: Crop, of picture: CGRect) {
+        let hole = CGRect(
+            x: picture.minX + (crop.cx - crop.w / 2) * picture.width, y: picture.minY + (crop.cy - crop.h / 2) * picture.height,
+            width: crop.w * picture.width, height: crop.h * picture.height
+        )
+        let path = CGMutablePath()
+        path.addRects([picture, hole])
+        dark.path = path
+        (dark.isHidden, outline.isHidden) = (false, false)
+        outline.frame = hole.insetBy(dx: -1, dy: -1)
+        (line.frame, line.borderWidth, line.borderColor) = (hole, lineWidth, UIColor(.frame).cgColor)
+    }
+
+    func show(_ picture: CGRect) {
+        (dark.isHidden, outline.isHidden) = (true, true)
+        (line.frame, line.borderWidth, line.borderColor) = (picture, 1, UIColor(.frame.opacity(0.26)).cgColor)
+    }
+}

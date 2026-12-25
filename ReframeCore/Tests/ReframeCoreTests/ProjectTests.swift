@@ -52,6 +52,19 @@ struct ProjectTests {
         #expect(project.state == .ready && project.shots.frames == [500 ..< 600, 600 ..< 700, 700 ..< 900])
     }
 
+    /// The search runs a second time if the Proxy is damaged.
+    @Test func theSameSearchAgainKeepsEveryShot() {
+        var project = Project.sample(length: 900)
+        project.finishSearch(cuts: [300, 600])
+        project.shots = project.shots.zoomed(1, to: 2).split(at: 450).joinedWithNext(2)
+        let shots = project.shots
+        project.failSearch()
+        project.startSearch(in: project.range)
+        #expect(project.state == .searchingForCuts)
+        project.finishSearch(cuts: [300, 600])
+        #expect(project.shots == shots)
+    }
+
     @Test func anotherRangeKeepsWhatIsStillInIt() {
         var project = Project.sample()
         project.startSearch(in: 50 ..< 200)

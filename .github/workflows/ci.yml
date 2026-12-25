@@ -46,10 +46,19 @@ jobs:
         run: xcodebuild build -quiet -scheme ReframeCore -destination generic/platform=iOS -derivedDataPath .build/ios
 
   app:
-    name: App and UI tests
+    name: App and UI tests (${{ matrix.part }})
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'feat/')
     runs-on: macos-26
     timeout-minutes: 45
+    # Side by side, because all of them together take longer than anybody wants to wait. Every class runs in one of them.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: import
+            tests: -skip-testing:OpenReframeUITests/EditorTests
+          - part: editor
+            tests: -only-testing:OpenReframeUITests/EditorTests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,6 +77,7 @@ jobs:
           -destination "id=$SIMULATOR" -derivedDataPath .build/app CODE_SIGNING_ALLOWED=NO
       # As it ships: optimised and without the switches for the tests.
       - name: Release build for iOS
+        if: matrix.part == 'import'
         run: >
           xcodebuild build -quiet -project OpenReframe.xcodeproj -scheme OpenReframe -configuration Release
           -destination generic/platform=iOS -derivedDataPath .build/release CODE_SIGNING_ALLOWED=NO
@@ -78,6 +88,7 @@ jobs:
         run: >
           xcodebuild test-without-building -quiet -project OpenReframe.xcodeproj -scheme OpenReframe
           -destination "id=$SIMULATOR" -derivedDataPath .build/app -resultBundlePath .build/ui.xcresult
+          ${{ matrix.tests }}
       # Which test failed and why, and the pictures under their own names.
       - name: Results
         if: always()
@@ -92,5 +103,5 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: screens
+          name: screens-${{ matrix.part }}
           path: .build/screens

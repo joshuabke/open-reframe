@@ -1,0 +1,295 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import AVFoundation
+import ReframeCore
+import SwiftUI
+
+/// The editor of an open Project: what is played, which Shot is looked at, and what the fingers do. The Shots themselves
+/// are only in `OpenProject`.
+@MainActor @Observable
+final class Editing {
+    enum Look { case finished, whole }
+
+    /// What the user has to know right now, on top of the picture.
+    enum Message: Equatable {
+        case edge
+        case soft(pixels: Int, wanted: Int)
+        case all
+        case stays(number: Int)
+    }
+
+    let project: OpenProject
+    let player: PreviewPlayer
+    /// Large, and small in the corner while the Finished View is dragged.
+    @ObservationIgnored let screens: (large: PreviewScreen, small: PreviewScreen)
+    /// The picture on the screen. Its Crop always comes from its own frame number.
+    @ObservationIgnored private(set) var picture: PreviewPicture?
+
+    var look = Look.finished
+    private(set) var isAll = false
+    /// The Shot of the frame that is seen.
+    private(set) var index = 0
+    private(set) var isRepeating = false
+    private(set) var isDragging = false
+    private(set) var isZooming = false
+    private(set) var isHeldBack = false
+    private(set) var toast: String?
+
+    /// The Crop a gesture began with, and its Shot.
+    @ObservationIgnored private var start: (crop: Crop, index: Int)?
+    /// Something else was done while the finger was down. What it still does counts for nothing until it is lifted.
+    @ObservationIgnored private var isDropped = false
+    /// What the bar runs over while a finger is on it, and whether it goes on afterwards.
+    @ObservationIgnored private var scrubbing: (frames: Range<Int>, wasPlaying: Bool)?
+    @ObservationIgnored private var toasting: Task<Void, Never>?
+    @ObservationIgnored private var starting: Task<Void, Never>?
+
+    init(_ project: OpenProject, _ film: PreviewFilm) throws {
+        self.project = project
+        screens = (try PreviewScreen(film), try PreviewScreen(film))
+        player = PreviewPlayer(film)
+    }
+
+    func close() {
+        starting?.cancel()
+        player.close()
+        toasting?.cancel()
+        PlayerSound.end()
+    }
+
+    private var shots: ShotList { project.project.shots }
+    var shot: Shot { shots[min(index, shots.count - 1)] }
+
+    // MARK: Playing
+
+    /// - Returns: whether there is a new picture to draw.
+    func takePicture(at time: CFTimeInterval) -> Bool {
+        guard let next = player.nextPicture(at: time) else { return false }
+        picture = next
+        follow()
+        return true
+    }
+
+    /// The Shot follows the frame, also after the Shots became others.
+    private func follow() {
+        let now = shots.index(at: player.frame) ?? 0
+        if now != index { index = now }
+        // While a finger holds a Shot, the video does not run out of it.
+        let repeated = !isAll && (isRepeating || isDragging) ? shots[now].frames : nil
+        if player.repeated != repeated { player.repeated = repeated }
+    }
+
+    func togglePlaying() { if player.isPlaying { pause() } else { play() } }
+
+    /// The system may take a moment to make room for the sound. Whoever pauses meanwhile hears nothing.
+    func play() {
+        starting?.cancel()
+        starting = Task {
+            await PlayerSound.begin()
+            if !Task.isCancelled { player.play() }
+        }
+    }
+
+    func pause() {
+        starting?.cancel()
+        player.pause()
+    }
+
+    func setRepeating(_ isOn: Bool) {
+        isRepeating = isOn
+        follow()
+    }
+
+    /// The frames of the bar: the Shot, or everything.
+    var frames: Range<Int> { scrubbing?.frames ?? (isAll ? shots.range : shot.frames) }
+
+    /// - Parameter position: on the bar, 0 to 1.
+    func scrub(to position: Double) {
+        if scrubbing == nil { scrubbing = (frames, player.isPlaying) }
+        let frames = frames
+        player.show(frames.lowerBound + Int((min(max(position, 0), 1) * Double(frames.count - 1)).rounded()))
+        follow()
+    }
+
+    func endScrubbing() {
+        guard let last = scrubbing else { return }
+        scrubbing = nil
+        if last.wasPlaying { player.play() }
+    }
+
+    func step(seconds: Int) {
+        let (frames, way) = (frames, Double(seconds) * project.project.timeline.rate.framesPerSecond)
+        show(min(max(player.frame + Int(way.rounded()), frames.lowerBound), frames.upperBound - 1))
+    }
+
+    private func show(_ frame: Int) {
+        let wasPlaying = player.isPlaying
+        player.show(frame)
+        follow()
+        if wasPlaying { player.play() }
+    }
+
+    // MARK: Which Shot
+
+    func select(_ index: Int) {
+        guard shots.indices.contains(index) else { return }
+        dropDragging()
+        isAll = false
+        show(shots[index].start)
+    }
+
+    func selectAll() {
+        dropDragging()
+        isAll = true
+        follow()
+    }
+
+    /// The Shot at the picture, if all were selected.
+    func selectCurrent() {
+        dropDragging()
+        isAll = false
+        follow()
+    }
+
+    // MARK: Fingers
+
+    /// - Parameter way: all of it since the gesture began.
+    /// - Parameter size: of the picture on the screen.
+    func drag(_ way: Fingers.Way, isZooming: Bool, over size: CGSize) {
+        guard !isDropped, size.width > 0, size.height > 0 else { return }
+        let project = project.project, formula = project.formula
+        if start == nil {
+            start = (project.crop(at: player.frame), index)
+            isDragging = true
+            follow()
+        }
+        guard let start else { return }
+        var way = (x: way.x / size.width, y: way.y / size.height, scale: way.scale)
+        if look == .finished { (way.x, way.y) = start.crop.shift(draggingPictureX: way.x, y: way.y) }
+        self.project.gesture { [isAll] shots in
+            if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allPinched(by: way.scale) }
+            return shots.dragged(start.index, x: way.x, y: way.y, with: formula).pinched(start.index, by: way.scale)
+        }
+        if self.isZooming != isZooming { self.isZooming = isZooming }
+        let isLeftOut = isAll && shot.isChangedByHand
+        let isHeldBack = !isZooming && !isLeftOut && self.project.project.crop(at: player.frame).isHeldBack(from: start.crop, x: way.x, y: way.y)
+        if self.isHeldBack != isHeldBack { self.isHeldBack = isHeldBack }
+    }
+
+    /// All fingers are lifted.
+    func endDragging() {
+        finishDragging()
+        isDropped = false
+    }
+
+    /// Before anything else is done: another finger may have picked another Shot, and the one that is still down must
+    /// not go on with the old one.
+    func dropDragging() {
+        guard start != nil else { return }
+        finishDragging()
+        isDropped = true
+    }
+
+    private func finishDragging() {
+        guard start != nil else { return }
+        start = nil
+        (isDragging, isZooming, isHeldBack) = (false, false, false)
+        project.endGesture()
+        follow()
+    }
+
+    /// Without fingers on the picture, for VoiceOver.
+    func move(x: Double, y: Double) {
+        let formula = project.project.formula
+        change { [isAll, index] in isAll ? $0.allDragged(x: x, y: y, with: formula) : $0.dragged(index, x: x, y: y, with: formula) }
+    }
+
+    func zoom(by step: Double) {
+        let zoom = min(max(zoom + step, 1), Framing.highestZoom)
+        change { [isAll, index] in isAll ? $0.allZoomed(to: zoom) : $0.zoomed(index, to: zoom) }
+    }
+
+    var zoom: Double { isAll ? shots.zoomOfAll ?? 1 : shot.framing.zoom }
+
+    func resetZoom() {
+        guard abs(zoom - 1) > 0.001 else { return }
+        change { [isAll, index] in isAll ? $0.allZoomed(to: 1) : $0.zoomed(index, to: 1) }
+        say("Zoom zurückgesetzt")
+    }
+
+    var message: Message? {
+        if isHeldBack { return .edge }
+        if isAll { return isDragging ? nil : shot.isChangedByHand ? .stays(number: index + 1) : .all }
+        let (pixels, wanted) = (project.project.pixelsAcross(shot), project.project.film(.social).width)
+        return pixels < wanted && shot.framing.zoom > 1.05 ? .soft(pixels: pixels, wanted: wanted) : nil
+    }
+
+    // MARK: Edits
+
+    private func change(_ edit: (ShotList) -> ShotList) {
+        dropDragging()
+        project.edit(edit)
+        follow()
+    }
+
+    func undo() { goBack(project.undo) }
+    func redo() { goBack(project.redo) }
+
+    /// Nobody understands a step that changes something out of sight, so the picture goes there.
+    private func goBack(_ step: () -> Void) {
+        dropDragging()
+        let old = shots
+        step()
+        if let changed = shots.changedShot(since: old, near: player.frame), !shots[changed].frames.contains(player.frame) {
+            show(shots[changed].start)
+        }
+        follow()
+    }
+
+    func copyPrevious() { change { [index] in $0.likePrevious(index) } }
+    func centre() { change { [index] in $0.centred(index) } }
+
+    func split(at frame: Int) {
+        change { $0.split(at: frame) }
+        show(frame)
+        say("Geteilt. Shot \(index + 1) beginnt hier.")
+    }
+
+    func joinWithNext() {
+        change { [index] in $0.joinedWithNext(index) }
+        show(shot.start)
+        say("Mit dem nächsten Shot verbunden.")
+    }
+
+    func joinWithPrevious() {
+        change { [index] in $0.joinedWithPrevious(index) }
+        show(shot.start)
+        say("Mit dem vorherigen Shot verbunden.")
+    }
+
+    /// A short message that goes away by itself.
+    func say(_ text: String) {
+        toast = text
+        AccessibilityNotification.Announcement(text).post()
+        toasting?.cancel()
+        toasting = Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            if !Task.isCancelled { toast = nil }
+        }
+    }
+}
+
+/// The app is heard with the ringer switched off, like every video. Other apps go on playing until something is played
+/// here. None of this happens on the main actor: the system may take its time.
+enum PlayerSound {
+    nonisolated static func begin() async {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback)
+        try? session.setActive(true)
+    }
+
+    /// Others may go on.
+    nonisolated static func end() {
+        Task.detached(priority: .utility) { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    }
+}

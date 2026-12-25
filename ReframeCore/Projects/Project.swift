@@ -62,6 +62,12 @@ public struct Project: Equatable, Sendable {
         CropFormula(sourceRatio: source.aspectRatio, targetRatio: targetRatio.value, rate: timeline.rate, vmax: highestSpeed)
     }
 
+    /// What is seen in a frame of the Range.
+    public func crop(at frame: Int) -> Crop {
+        let shot = shots[shots.index(at: frame) ?? (frame < range.lowerBound ? 0 : shots.count - 1)]
+        return shot.crop(at: min(max(frame, shot.start), shot.end - 1), with: formula)
+    }
+
     /// Picks the Range and starts the search for Cuts, or starts it again after it failed. Shots that are still in the
     /// Range stay as they are. Frames outside the Timeline do not count.
     public mutating func startSearch(in part: Range<Int>) {

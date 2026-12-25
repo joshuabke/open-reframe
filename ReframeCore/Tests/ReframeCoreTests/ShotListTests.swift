@@ -198,6 +198,25 @@ struct ShotListTests {
         #expect(ShotList(range: 0 ..< 5, cuts: []).zoomed(0, to: 2).zoomOfAll == nil)
     }
 
+    /// Shots that went back to the centre are among all again, with a Zoom Factor of their own.
+    @Test(arguments: [0, 1]) func movingAllKeepsEveryZoom(_ centred: Int) {
+        let mixed = list.allZoomed(to: 1.5).centred(centred), zooms = mixed.map(\.framing.zoom)
+        #expect(Set(zooms) == [1, 1.5])
+        var editor = ProjectEditor(Project.sample(length: list.range.count))
+        editor.update { $0.shots = mixed }
+        let gesture = { [formula] (editor: inout ProjectEditor, scale: Double) in
+            editor.gesture { $0.allDragged(x: 0.1, y: 0, with: formula).allPinched(by: scale) }
+        }
+        gesture(&editor, 1)
+        #expect(editor.project.shots.map(\.framing.zoom) == zooms)
+        // The same gesture zooms on the way, and ends without a zoom.
+        gesture(&editor, 1.2)
+        #expect(Set(editor.project.shots.map(\.framing.zoom)) == [zooms[0] * 1.2])
+        gesture(&editor, 1)
+        #expect(editor.project.shots == mixed.allDragged(x: 0.1, y: 0, with: formula))
+        #expect(mixed.zoomed(0, to: 2).allPinched(by: 1) == mixed.zoomed(0, to: 2))
+    }
+
     @Test func oneModeForAll() {
         let edited = list.suggested(still(0.6), at: 0).suggested(still(0.7), at: 1).dragged(1, x: 0.1, y: 0, with: formula)
         let manual = edited.allWithMode(.manual)

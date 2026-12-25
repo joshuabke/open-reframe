@@ -36,9 +36,10 @@ enum TestHooks {
         }
     }
 
-    /// iOS takes the decoder away while a video is checked: as often as the app tries by itself, and once more.
-    @MainActor static func takeDecoderAway() throws {
-        guard value("STALL") == "decoder", taken < 4 else { return }
+    /// iOS takes the decoder away while a video is checked, by itself as often as the app tries, and once more. Or less
+    /// often, while the video of a Project is opened.
+    @MainActor static func takeDecoderAway(during stall: String = "decoder", times: Int = 4) throws {
+        guard value("STALL") == stall, taken < times else { return }
         taken += 1
         throw SourceError.readFailed(frame: 0, underlying: NSError(domain: AVFoundationErrorDomain, code: -11847))
     }
@@ -76,6 +77,35 @@ enum TestHooks {
         while !Task.isCancelled { usleep(20000) }
     }
 
+    /// The export stands still after so many frames until it is cancelled, long enough before that to say how long it
+    /// takes. That happens once in each start of the app.
+    static func holdExport(after frames: Int) {
+        guard let hold = value("HOLD_EXPORT").flatMap(Int.init), !wasExportHeld.withLock({ $0 }) else { return }
+        if frames == hold { sleep(5) }
+        guard frames > hold else { return }
+        wasExportHeld.withLock { $0 = true }
+        while !Task.isCancelled { usleep(20000) }
+    }
+
+    /// Time to go on to the export.
+    static func openPreviewSlowly() async {
+        if value("STALL") == "preview" { try? await Task.sleep(for: .seconds(5)) }
+    }
+
+    /// Photos takes its time: until there is a file at this place. A copy of what Photos gets is left next to it.
+    static func holdSaving(of film: URL) async {
+        guard let sign = value("HOLD_SAVING") else { return }
+        while !FileManager.default.fileExists(atPath: sign) { try? await Task.sleep(for: .milliseconds(100)) }
+        try? FileManager.default.copyItem(at: film, to: URL(filePath: sign + ".mp4"))
+    }
+
+    /// Somebody who leaves the app before a hold is reached must not run into it afterwards.
+    static func holdNothingMore() {
+        wasHeld.withLock { $0 = true }
+        wasExportHeld.withLock { $0 = true }
+    }
+
     private static let wasHeld = Mutex(false)
+    private static let wasExportHeld = Mutex(false)
 }
 #endif
