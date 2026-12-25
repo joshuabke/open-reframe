@@ -14,6 +14,8 @@ struct FilmStrip: View {
     @State private var grip: (edge: RangePick.Edge, offset: CGFloat)?
 
     private static let handle: CGFloat = 16
+    /// What VoiceOver finds of a handle is wider than what is seen.
+    private static let reach: CGFloat = 44
 
     var body: some View {
         GeometryReader { space in
@@ -40,8 +42,8 @@ struct FilmStrip: View {
                 .frame(width: right - left)
                 .padding(.vertical, -3)
                 .offset(x: left)
-                handle(.start).offset(x: left - Self.handle)
-                handle(.end).offset(x: right)
+                handle(.start).offset(x: left - (Self.reach + Self.handle) / 2)
+                handle(.end).offset(x: right - (Self.reach - Self.handle) / 2)
             }
             .contentShape(.rect.inset(by: -26))
             .gesture(drag(width, left, right))
@@ -57,6 +59,7 @@ struct FilmStrip: View {
             .overlay { Capsule().fill(.onFrame).frame(width: 2.5, height: 22) }
             .frame(width: Self.handle)
             .padding(.vertical, -3)
+            .frame(width: Self.reach)
             .accessibilityElement()
             .accessibilityLabel(edge == .start ? "Anfang des Teils" : "Ende des Teils")
             .accessibilityValue(Texts.clock(Double(pick.rate.wholeSeconds(of: edge == .start ? pick.range.lowerBound : pick.range.upperBound))))
