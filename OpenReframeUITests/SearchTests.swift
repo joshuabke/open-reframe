@@ -1,0 +1,284 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import AVFoundation
+import XCTest
+
+/// What can be done while the search for Cuts is running. It stands still where a test needs that.
+final class SearchTests: EditorCase {
+    /// Three pieces of the Proxy: 300, 300 and 20 frames.
+    private static let short = TestVideo(scenes: [120, 100, 140, 90, 110, 60])
+    private let waiting = "Wird noch gesucht, gleich geht es weiter"
+
+    private func open(_ video: TestVideo = short, hold: Int? = 400, breakSearch: Int? = nil, brake: Bool = false) async throws {
+        launch(file: try await self.video(video, named: "Grachtenfilm_final.mov"), hold: hold, breakSearch: breakSearch, brake: brake)
+        tap("Aus Dateien wählen")
+        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
+        XCTAssert(app.buttons["Shot 1"].isSelected)
+    }
+
+    private func goOnSearching() throws { try Data().write(to: goOn) }
+
+    private func has(_ words: String) -> Bool { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists }
+
+    /// Moves, splits, undoes, waits for the rest and exports.
+    func testChangesDuringTheSearchAreInTheFilm() async throws {
+        try await open()
+        words("von bisher 3")
+        XCTAssertEqual(try starts, [0, 120, 220])
+        tap("Shot 2")
+        drag(-120)
+        saved("the drag") { $0[1].cx > 0.55 && $0[1].isChangedByHand }
+        let second = try placed[1]
+        tap("Rückgängig")
+        saved("undo") { $0[1].cx == 0.5 }
+        tap("Wiederholen")
+        saved("redo") { $0[1] == second }
+
+        // The last Shot, whose end nobody knows.
+        tap("Shot 3")
+        tap("Shot teilen oder verbinden")
+        for _ in 0 ..< 3 { tap("Ein Bild später") }
+        tap("Hier teilen")
+        text("Geteilt. Shot 4 beginnt hier.")
+        XCTAssertEqual(try starts, [0, 120, 220, 224])
+        drag(120)
+        saved("the drag of the last Shot") { $0[3].cx < 0.45 && $0[2].cx == 0.5 }
+        let last = try placed[3]
+        tap("Nächster Shot")
+        words("So weit ist die Suche noch nicht.")
+        XCTAssert(app.buttons["Shot 4"].isSelected)
+
+        tap("Export")
+        words("Exportieren geht, sobald alle Schnitte gefunden sind.")
+        XCTAssertFalse(app.buttons["Exportieren"].exists)
+        XCTAssert(picture.exists)
+        tap("Alle Shots")
+        text("4 Shots")
+        words("bisher")
+        tap("Export")
+        words("Exportieren geht, sobald alle Schnitte gefunden sind.")
+        XCTAssertFalse(app.buttons["Exportieren"].exists)
+
+        try goOnSearching()
+        wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
+        text("7 Shots")
+        XCTAssertEqual(try starts, [0, 120, 220, 224, 360, 450, 560])
+        let all = try placed
+        XCTAssertEqual(all[1], second)
+        XCTAssertEqual(all[3], last)
+        XCTAssertEqual(all.filter(\.isChangedByHand).count, 2)
+
+        // The steps from before are still there.
+        tap("Rückgängig")
+        saved("undo afterwards") { $0[3].cx == 0.5 }
+        tap("Export")
+        tap("Exportieren")
+        XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 180))
+        let film = try XCTUnwrap(projectFolder).appending(path: "export.mp4")
+        let track = try await AVURLAsset(url: film).loadTracks(withMediaType: .video).first
+        let length = try await XCTUnwrap(track).load(.timeRange).duration.seconds
+        XCTAssertEqual(length, 620.0 / 25, accuracy: 0.001)
+    }
+
+    /// The last picture stays, and it goes on by itself, also if the search gives way to the player.
+    func testPlayingCatchesUpWithTheSearch() async throws {
+        try await open(brake: true)
+        tap("Shot 3")
+        tap("Abspielen")
+        words(waiting)
+        XCTAssert(app.buttons["Pause"].exists)
+        XCTAssert(app.buttons["Shot 3"].isSelected)
+        try goOnSearching()
+        wait("the next Shot", timeout: 60) { app.buttons["Shot 4"].exists && app.buttons["Shot 4"].isSelected }
+        XCTAssertFalse(has(waiting))
+        wait("the end of the video", timeout: 90) { app.buttons["Abspielen"].exists }
+        XCTAssert(app.buttons["Shot 6"].isSelected)
+        XCTAssertEqual(try project()["state"] as? String, "ready")
+    }
+
+    func testTheBrake() async throws {
+        try await open(TestVideo(scenes: Array(repeating: 200, count: 18)), hold: 700, brake: true)
+        words("von bisher 3", timeout: 60)
+        tap("Abspielen")
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 10))
+        try goOnSearching()
+        sleep(1)
+        let share = searchTile.value as? String
+        XCTAssertNotNil(share)
+        sleep(4)
+        XCTAssertEqual(searchTile.value as? String, share)
+        XCTAssert(app.buttons["Pause"].exists)
+        tap("Pause")
+        wait("the search", timeout: 30) { searchTile.value as? String != share }
+        overview(18)
+    }
+
+    /// A Cut just before the end of a piece is found with the next one. It lies in front of the frame that is seen then.
+    func testAFingerKeepsItsShot() async throws {
+        try await open(TestVideo(scenes: [297, 200, 123]))
+        words("von bisher 1")
+        // The bar goes up to about three quarters as long as the end is not known.
+        position.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let sign = goOn
+        let timer = Timer(timeInterval: 2, repeats: false) { _ in try? Data().write(to: sign) }
+        RunLoop.main.add(timer, forMode: .common)
+        let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -120, dy: 0)), withVelocity: .fast, thenHoldForDuration: 15)
+        XCTAssertEqual(try starts, [0, 297, 497], "the search was not fast enough for this test")
+        XCTAssert(app.buttons["Shot 1"].isSelected)
+        saved("the drag") { $0[0].cx > 0.55 && $0[0].isChangedByHand && $0[1].cx == 0.5 && !$0[1].isChangedByHand }
+    }
+
+    func testRepeatingTheLastShot() async throws {
+        try await open()
+        tap("Shot 3")
+        tap("Mehr")
+        let again = app.switches.firstMatch
+        XCTAssert(again.waitForExistence(timeout: 10))
+        again.tap()
+        app.swipeDown(velocity: .fast)
+        tap("Abspielen")
+        // More than three times.
+        for _ in 0 ..< 12 {
+            sleep(1)
+            XCTAssertFalse(has(waiting))
+        }
+        XCTAssert(app.buttons["Pause"].exists)
+        try goOnSearching()
+        wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
+        sleep(8)
+        XCTAssert(app.buttons["Pause"].exists && app.buttons["Shot 3"].isSelected)
+    }
+
+    func testClosedAndDeletedDuringTheSearch() async throws {
+        try await open(TestVideo(scenes: Array(repeating: 200, count: 18)), hold: 700)
+        tap("Alle Shots")
+        tap("Zurück")
+        openFirstProject()
+        XCTAssert(picture.waitForExistence(timeout: 30))
+        // It is searching now, nothing holds it any more.
+        tap("Alle Shots")
+        tap("Zurück")
+        text("Deine Videos")
+        guard !hasFailed else { return }
+        app.cells.buttons.firstMatch.swipeLeft()
+        tap("Löschen")
+        text("Dein Video in einem anderen Format")
+        sleep(3)
+        XCTAssertEqual(folders, [])
+    }
+
+    /// What was found stays and can be edited, and it can go on.
+    func testFailedSearch() async throws {
+        try await open(hold: nil, breakSearch: 400)
+        XCTAssert(app.buttons["Weitersuchen"].firstMatch.waitForExistence(timeout: 30))
+        try audit()
+        tap("Shot 2")
+        drag(-120)
+        saved("the drag") { $0[1].cx > 0.55 }
+        let second = try placed[1]
+        // Nothing comes behind the last Shot, so the player does not wait for it.
+        tap("Shot 3")
+        tap("Abspielen")
+        sleep(8)
+        XCTAssert(app.buttons["Abspielen"].exists)
+        XCTAssertFalse(has(waiting))
+        app.terminate()
+
+        for look in Look.allCases {
+            launch(breakSearch: 400, look: look)
+            openFirstProject()
+            XCTAssert(app.buttons["Weitersuchen"].firstMatch.waitForExistence(timeout: 30))
+            sleep(1)
+            picture("editor-suche-steht-\(look)")
+            tap("Alle Shots")
+            sleep(1)
+            picture("uebersicht-suche-steht-\(look)")
+        }
+        try audit()
+        tap("Weitersuchen")
+        wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
+        text("6 Shots")
+        XCTAssertEqual(try starts, [0, 120, 220, 360, 450, 560])
+        XCTAssertEqual(try placed[1], second)
+    }
+
+    /// The finished pieces come first in every new try. That is no progress, so at some point it says that it has stopped.
+    func testTheDecoderStaysAway() async throws {
+        launch(file: try await video(Self.short), stall: "searching", breakSearch: 301)
+        tap("Aus Dateien wählen")
+        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
+        XCTAssert(app.buttons["Weitersuchen"].firstMatch.waitForExistence(timeout: 45), "it never gives up")
+        guard !hasFailed else { return }
+        try goOnSearching()
+        tap("Weitersuchen")
+        overview(6)
+    }
+
+    /// Then there is nothing to edit yet.
+    func testFailedBeforeTheFirstPiece() async throws {
+        launch(file: try await video(Self.short), breakSearch: 100)
+        tap("Aus Dateien wählen")
+        tap("Noch einmal versuchen", timeout: 60)
+        overview(6)
+    }
+
+    // MARK: Every screen, for a look next to the mockups
+
+    /// The name of a file is what it is.
+    private func audit() throws {
+        guard !hasFailed else { return }
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { $0.element?.label == "Grachtenfilm_final.mov" }
+    }
+
+    func testScreens() async throws {
+        let scenes = [150, 200, 150, 115, 60, 110, 75, 145, 135, 140, 80, 160]
+        let file = try await video(TestVideo(scenes: scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
+        for look in Look.allCases {
+            launch(file: file, hold: 180, look: look)
+            if folders.isEmpty { tap("Aus Dateien wählen") } else { openFirstProject() }
+            text("Gleich kannst du loslegen")
+            wait("the first seconds") { (app.descendants(matching: .any)["progress"].firstMatch.value as? String)?.hasPrefix("60") ?? false }
+            picture("upload-\(look)")
+        }
+        try audit()
+
+        for look in Look.allCases {
+            launch(hold: 1000, look: look)
+            openFirstProject()
+            words("von bisher 8", timeout: 120)
+            tap("Shot 4")
+            sleep(2)
+            picture("editor-suche-\(look)")
+            if look == .dark { try audit() }
+            for _ in 0 ..< 4 { tap("Nächster Shot") }
+            tap("Abspielen")
+            words(waiting)
+            sleep(1)
+            picture("editor-suche-ende-\(look)")
+            tap("Pause")
+            tap("Alle Shots zusammen")
+            sleep(1)
+            picture("alle-suche-\(look)")
+            tap("Alle Shots")
+            text("8 Shots")
+            sleep(1)
+            picture("uebersicht-suche-\(look)")
+            if look == .dark { try audit() }
+            tap("Export")
+            words("Exportieren geht, sobald alle Schnitte gefunden sind.")
+            picture("export-gesperrt-\(look)")
+        }
+
+        // A wide tile.
+        launch(file: file, hold: 1000)
+        tap("16:9")
+        tap("Aus Dateien wählen")
+        words("von bisher 8", timeout: 120)
+        sleep(1)
+        picture("editor-suche-16-9")
+        tap("Alle Shots")
+        sleep(1)
+        picture("uebersicht-suche-16-9")
+    }
+}

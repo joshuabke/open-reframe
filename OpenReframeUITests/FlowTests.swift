@@ -3,14 +3,15 @@
 import XCTest
 
 /// From picking a video to its Shots, with everything that can come in between.
-final class FlowTests: AppCase {
+final class FlowTests: EditorCase {
     /// Waits for so many finished pieces of the Proxy, at 300 frames each. The search has to stand still behind them.
     private func pieces(_ count: Int, line: UInt = #line) {
         wait("\(count) pieces", timeout: 180, line: line) { projectFolder.map { exists($0.appending(path: String(format: "proxy/%04d.json", count - 1))) } ?? false }
-        searching(line: line)
+        XCTAssert(searchTile.waitForExistence(timeout: 30), "no search in the editor", line: line)
     }
 
-    private func searching(line: UInt = #line) { text("Schnitte werden gesucht", line: line) }
+    /// The screen before the editor, as long as there is not one finished piece.
+    private func preparing(line: UInt = #line) { text("Gleich kannst du loslegen", line: line) }
 
     /// On the disk a slash in a name is a colon.
     func testFromAFileToItsShotsAndBack() async throws {
@@ -18,7 +19,7 @@ final class FlowTests: AppCase {
         let file = try await video(TestVideo(scenes: [90, 70, 110, 60, 80]), named: name)
         launch(file: file)
         tap("Aus Dateien wählen")
-        text("5 Shots")
+        overview(5)
         XCTAssertEqual(try starts, [0, 90, 160, 270, 330])
 
         // Nothing is asked for twice.
@@ -37,7 +38,7 @@ final class FlowTests: AppCase {
             if look == .dark {
                 tap("4:5")
                 tap("Aus Dateien wählen")
-                text("5 Shots")
+                overview(5)
                 tap("Zurück")
                 text("Deine Videos")
             }
@@ -67,13 +68,12 @@ final class FlowTests: AppCase {
         launch(file: file, hold: 1600)
         tap("Aus Dateien wählen")
         pieces(5)
-        // The eighth goes on in the next piece, so it has a tile without a number and does not count yet.
-        wait("the Shots of these pieces") { app.descendants(matching: .any)["progress"].firstMatch.label.contains("7 Shots gefunden") }
-        XCTAssert(app.descendants(matching: .any)["Shot 7"].exists, "no Shot 7")
-        XCTAssertFalse(app.descendants(matching: .any)["Shot 8"].exists, "the open Shot has a number")
-        sleep(1)
-        picture("suche-dark")
-        searching()
+        // The eighth goes on in the next piece.
+        words("von bisher 8")
+        tap("Shot 2")
+        drag(-120)
+        saved("the drag") { $0[1].cx > 0.55 }
+        let placed = try placed[1]
         app.terminate()
 
         let proxy = try XCTUnwrap(projectFolder).appending(path: "proxy")
@@ -81,55 +81,56 @@ final class FlowTests: AppCase {
         let first = proxy.appending(path: "0000.mov").path(percentEncoded: false)
         let written = try FileManager.default.attributesOfItem(atPath: first)[.modificationDate] as? Date
         XCTAssertNotNil(written)
-        for look in [Look.light, .small, .large] {
-            launch(hold: 1600, look: look)
-            text("Deine Videos")
-            app.cells.buttons.firstMatch.tap()
-            searching()
-            sleep(2)
-            picture("suche-\(look)")
-            searching()
-        }
+        // It opens in the editor and goes on searching.
+        launch(hold: 1600)
+        app.cells.buttons.firstMatch.tap()
+        words("von bisher 8")
+        XCTAssert(searchTile.exists)
+        app.terminate()
         launch()
         app.cells.buttons.firstMatch.tap()
-        text("18 Shots", timeout: 180)
+        overview(18)
         XCTAssertEqual(try starts, (0 ..< 18).map { $0 * 200 })
+        XCTAssertEqual(try self.placed[1], placed)
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: first)[.modificationDate] as? Date, written)
     }
 
     func testInTheBackgroundDuringTheSearch() async throws {
         let file = try await video(TestVideo(scenes: Self.scenes))
-        launch(file: file, hold: 700)
+        // Not even with a search that waits for the player.
+        launch(file: file, hold: 700, brake: true)
         tap("Aus Dateien wählen")
         pieces(2)
+        tap("Abspielen")
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 10))
         XCUIDevice.shared.press(.home)
         sleep(3)
         app.activate()
-        text("18 Shots", timeout: 180)
+        overview(18)
         XCTAssertEqual(try starts, (0 ..< 18).map { $0 * 200 })
         XCTAssertEqual(try project()["state"] as? String, "ready")
     }
 
     func testCancelledSearchGoesOnLater() async throws {
         let file = try await video(TestVideo(scenes: Self.scenes))
-        launch(file: file, hold: 700)
+        launch(file: file, hold: 100)
         tap("Aus Dateien wählen")
-        pieces(2)
+        preparing()
         tap("Abbrechen")
         text("Deine Videos")
 
         // The second tap must not start a search behind the one that is seen: nobody could cancel it.
-        launch(stall: "opening", hold: 700)
+        launch(stall: "opening", hold: 100)
         text("Deine Videos")
         let card = app.cells.buttons.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         card.tap()
         card.tap()
-        searching()
+        preparing()
         sleep(5)
         tap("Abbrechen")
         text("Deine Videos")
         app.cells.buttons.firstMatch.tap()
-        text("18 Shots", timeout: 180)
+        overview(18)
     }
 
     /// There iOS takes the decoder away, so nothing may start.
@@ -142,7 +143,7 @@ final class FlowTests: AppCase {
         sleep(9)
         XCTAssertFalse(exists(try XCTUnwrap(projectFolder).appending(path: "proxy")))
         app.activate()
-        text("2 Shots", timeout: 60)
+        overview(2)
     }
 
     /// Pictures that could not be made in the background.
@@ -150,7 +151,7 @@ final class FlowTests: AppCase {
         let file = try await video(TestVideo(scenes: [90, 70, 80]))
         launch(file: file)
         tap("Aus Dateien wählen")
-        text("3 Shots")
+        overview(3)
         let thumbs = try XCTUnwrap(projectFolder).appending(path: "thumbs")
         let names = { Set((try? FileManager.default.contentsOfDirectory(atPath: thumbs.path(percentEncoded: false))) ?? []) }
         wait("the pictures") { names().count == 4 }
@@ -184,7 +185,7 @@ final class FlowTests: AppCase {
         text("Welchen Teil brauchst du?")
         XCTAssertEqual(try project()["state"] as? String, "waitingForRange")
         tap("Verarbeitung starten")
-        text("3 Shots", timeout: 60)
+        overview(3)
     }
 
     /// For a moment, while the app is on screen. The video is fine, so it is opened once more.
@@ -201,18 +202,18 @@ final class FlowTests: AppCase {
         try await pickBeforeTheVideoIsOpen(hold: 100)
         tap("Verarbeitung starten")
         sleep(5)
-        searching()
+        preparing()
         XCTAssertEqual(try project()["state"] as? String, "searchingForCuts")
         tap("Abbrechen")
         text("Welchen Teil brauchst du?")
         tap("Verarbeitung starten")
-        text("3 Shots", timeout: 60)
+        overview(3)
         XCTAssertEqual(try project()["state"] as? String, "ready")
     }
 
     func testPartOfALongVideo() async throws {
         let file = try await video(Self.long)
-        launch(file: file)
+        launch(file: file, hold: 400)
         tap("Aus Dateien wählen")
         text("Welchen Teil brauchst du?")
         text("Ausgewählt: 1:00 Minuten")
@@ -232,10 +233,18 @@ final class FlowTests: AppCase {
         tap("Ganzes Video")
         text("Ausgewählt: 10:00 Minuten")
         for _ in 0 ..< 3 { tap("Ende eine Sekunde früher") }
+        tap("Anfang eine Sekunde später")
         tap("Verarbeitung starten")
-        text("30 Shots", timeout: 180)
-        let shots = try XCTUnwrap(project()["shots"] as? [[String: Any]])
-        XCTAssertEqual(shots.last?["end"] as? Int, 2985)
+        // The video begins before its Shots, also as long as they are searched.
+        tap("Shot 3", timeout: 60)
+        drag(-120)
+        saved("the drag") { $0[2].cx > 0.55 }
+        let placed = try placed[2]
+        try Data().write(to: goOn)
+        overview(30)
+        XCTAssertEqual(try starts, [5] + (1 ..< 30).map { $0 * 100 })
+        XCTAssertEqual(try shots.last?["end"] as? Int, 2985)
+        XCTAssertEqual(try self.placed[2], placed)
     }
 
     /// With the picker of the system. A video has to be in Photos before: `simctl addmedia`.
@@ -250,6 +259,7 @@ final class FlowTests: AppCase {
         text("Das Video ließ sich nicht prüfen", timeout: 120)
         picture("nicht-geprueft")
         tap("Noch einmal versuchen")
+        tap("Alle Shots", timeout: 180)
         text("Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll.", timeout: 180)
         XCTAssertEqual(try project()["state"] as? String, "ready")
         picture("fotos-uebersicht")

@@ -3,34 +3,30 @@
 import ReframeCore
 import SwiftUI
 
-/// The search for Cuts, with the Shots it has found so far.
+/// The first piece of the Proxy is made, or the editor opens behind this screen. The search goes on in the editor.
 struct SearchScreen: View {
     let project: OpenProject
     let cancel: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let (range, rate) = (project.project.range, project.project.timeline.rate)
-        // The last Shot may still go on. It has a tile, but no picture and no number, and does not count yet.
-        let count = max(0, project.found.count - 1)
         Page { _ in
             VStack(alignment: .leading, spacing: 8) {
-                Title("Schnitte werden gesucht")
+                Title("Gleich kannst du loslegen")
                 FileName(project.project.name)
             }
-            ProgressBlock(
-                fraction: Double(project.done) / Double(range.count),
-                left: count == 1 ? "1 Shot gefunden" : "\(count) Shots gefunden",
-                right: "bei \(Texts.clock(rate.seconds(of: project.done))) von \(Texts.clock(rate.seconds(of: range.count)))"
-            )
-            LazyVGrid(columns: Array(repeating: GridItem(spacing: 8, alignment: .top), count: typeSize.isAccessibilitySize ? 3 : 6), spacing: 10) {
-                ForEach(Array(project.found.enumerated()), id: \.element.lowerBound) { index, shot in
-                    ShotTile(project: project, frames: shot, framing: .centred, number: index + 1, isOpen: index == count)
-                }
+            VStack(alignment: .leading, spacing: 12) {
+                ProgressBar(fraction: project.sharePrepared)
+                Text("Die ersten Sekunden werden vorbereitet").lettering(.body).foregroundStyle(.muted)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(Texts.percent(project.sharePrepared))
+            .accessibilityAddTraits(.updatesFrequently)
+            .accessibilityIdentifier("progress")
         } bottom: {
-            Note("Alles läuft auf deinem Handy. Wechselst du die App, geht es danach an derselben Stelle weiter.")
+            Note("Die übrigen Schnitte sucht die App nebenher, während du schon schaust und Ausschnitte setzt.")
             Button("Abbrechen", action: cancel).buttonStyle(.wide(.quiet))
         }
+        // Again when the app comes back, if the background got in between.
+        .task(id: project.returns) { await project.prepareEditor() }
     }
 }
