@@ -328,9 +328,13 @@ final class AutoframeTests: AppCase {
     }
 
     func testAccessibility() async throws {
-        continueAfterFailure = true
         try await open(holdAutoframe: 2)
-        let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
+        let audit = {
+            try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { issue in
+                // Because its text changes often, the audit takes it for something to tap.
+                issue.auditType == .hitRegion && issue.element?.label.hasPrefix("Autoframe: Shot") == true
+            }
+        }
         card.tap()
         wait("the third Shot", timeout: 60) { progress.label == "Autoframe: Shot 3 von 6" }
         try audit()

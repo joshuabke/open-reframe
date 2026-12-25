@@ -9,21 +9,15 @@ private struct RunProgress: View {
     let run: Autoframing.Run
 
     var body: some View {
-        // The element is as high as a button. The audit wants that of a text that changes often.
-        words
-            .frame(minHeight: 44)
-            .accessibilityElement()
-            .accessibilityLabel(words)
-            .accessibilityAddTraits([.isStaticText, .updatesFrequently])
-            .accessibilityIdentifier("autoframe-progress")
-    }
-
-    private var words: Text {
-        if case .shot(let frames) = run.wish {
-            Text("Autoframe sucht in Shot \((project.project.shots.index(at: frames.lowerBound) ?? 0) + 1)")
-        } else {
-            Text("Autoframe: Shot \(min(project.autoframing.done + 1, run.count)) von \(run.count)")
+        Group {
+            if case .shot(let frames) = run.wish {
+                Text("Autoframe sucht in Shot \((project.project.shots.index(at: frames.lowerBound) ?? 0) + 1)")
+            } else {
+                Text("Autoframe: Shot \(min(project.autoframing.done + 1, run.count)) von \(run.count)")
+            }
         }
+        .accessibilityAddTraits(.updatesFrequently)
+        .accessibilityIdentifier("autoframe-progress")
     }
 }
 
@@ -35,7 +29,7 @@ struct RunPanel: View {
     var body: some View {
         HStack(spacing: 8) {
             RunProgress(project: project, run: run).lettering(.choice)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .overlay(alignment: .bottom) { Bar(autoframing: project.autoframing, run: run) }
             Button(action: project.autoframing.cancel) {
                 Text("Abbrechen").lettering(.chosen).padding(.horizontal, 12).frame(minHeight: 44)
