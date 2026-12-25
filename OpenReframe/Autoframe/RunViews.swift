@@ -89,7 +89,9 @@ struct OverviewWords: View {
         let (shots, autoframing) = (project.project.shots, project.autoframing)
         let unsure = shots.count(where: \.isUnsure)
         VStack(alignment: .leading, spacing: 0) {
-            words(shots, unsure, autoframing.note).lettering(.body)
+            words(shots, unsure, autoframing.note)
+                .lettering(.body)
+                .accessibilityLabel(words(shots, unsure, autoframing.note, isSpoken: true))
             if unsure > 0 {
                 Button { autoframing.showsOnlyUnsure.toggle() } label: {
                     Text(autoframing.showsOnlyUnsure ? "Alle Shots zeigen" : unsure == 1 ? "Den unsicheren ansehen" : "Die \(unsure) unsicheren ansehen")
@@ -103,7 +105,8 @@ struct OverviewWords: View {
         .onChange(of: unsure, initial: true) { if unsure == 0 { autoframing.showsOnlyUnsure = false } }
     }
 
-    private func words(_ shots: ShotList, _ unsure: Int, _ note: Autoframing.Note?) -> Text {
+    /// - Parameter isSpoken: for VoiceOver, which does not see the "?" on the Shots.
+    private func words(_ shots: ShotList, _ unsure: Int, _ note: Autoframing.Note?, isSpoken: Bool = false) -> Text {
         if let words = note?.words { return Text(verbatim: words) }
         let set = shots.count { $0.mode == .autoframe }
         var none = 0
@@ -115,7 +118,11 @@ struct OverviewWords: View {
                 : Text("Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll.")
         }
         var words = set == shots.count ? Text("Autoframe hat den Ausschnitt gesetzt.") : Text("Autoframe hat den Ausschnitt in \(set) von \(shots.count) Shots gesetzt.")
-        if unsure > 0 { words = words + Text(" Bei \(Text("?").font(Lettering.heading.font(for: typeSize))) war es unsicher.") }
+        if unsure > 0 {
+            words = words + (isSpoken
+                ? Text(verbatim: " Bei \(Texts.shots(unsure)) war es unsicher.")
+                : Text(" Bei \(Text("?").font(Lettering.heading.font(for: typeSize))) war es unsicher."))
+        }
         if none > 0 { words = words + Text(verbatim: " " + Texts.withoutSubject(none)) }
         return words
     }

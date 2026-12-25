@@ -7,9 +7,9 @@ import SwiftUI
 /// "Auf ähnliche Shots anwenden": the Shots that look like this one, to pick from.
 struct SimilarSheet: View {
     let editing: Editing
-    /// Of the Shot whose Crop the others get.
-    @State private var frames: Range<Int>
-    @State private var found: [SimilarShot]?
+    /// First frame of the Shot whose Crop the others get.
+    @State private var start: Int
+    @State private var all: [SimilarShot]?
     @State private var isBroken = false
     /// Those the user has tapped, so they are the opposite of what was offered.
     @State private var tapped: Set<Range<Int>> = []
@@ -18,8 +18,11 @@ struct SimilarSheet: View {
 
     init(editing: Editing) {
         self.editing = editing
-        _frames = State(initialValue: editing.shot.frames)
+        _start = State(initialValue: editing.shot.start)
     }
+
+    /// Without those in which a Cut was found meanwhile.
+    private var found: [SimilarShot]? { all?.filter { editing.shots.index(of: $0.shot) != nil } }
 
     var body: some View {
         let project = editing.project
@@ -42,9 +45,9 @@ struct SimilarSheet: View {
             buttons
         }
         .task(id: project.returns) {
-            guard found == nil else { return }
+            guard all == nil else { return }
             isBroken = false
-            do { found = try await project.looks.similar(to: frames) } catch {
+            do { all = try await project.looks.similar(to: start) } catch {
                 guard !Task.isCancelled else { return }
                 Logger.app.error("similar: \(error.logText, privacy: .public)")
                 isBroken = true

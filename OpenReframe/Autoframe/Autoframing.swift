@@ -31,17 +31,30 @@ final class Autoframing {
     var showsOnlyUnsure = false
 
     private unowned let project: OpenProject
+    /// Why the run has ended was not said yet, because the app was not on screen.
+    private var isUntold = false
     /// Also a run that was cancelled and is still on its way out.
     private var work: Task<Void, Never>?
 
     init(_ project: OpenProject) { self.project = project }
 
+    /// All Shots wait until every Cut is found, and one Shot until its end is.
+    func waits(for wish: Wish) -> Bool {
+        switch wish {
+        case .all: project.isUnfinished
+        case .shot(let frames): project.isOpen(frames)
+        }
+    }
+
     func start(_ wish: Wish) {
-        guard run == nil else { return project.say("Autoframe läuft noch.") }
+        guard !waits(for: wish) else {
+            return project.notice.say(wish == .all ? "Autoframe für alle geht, sobald alle Schnitte gefunden sind." : "Autoframe geht hier, sobald das Ende dieses Shots gefunden ist.")
+        }
+        guard run == nil else { return project.notice.say("Autoframe läuft noch.") }
         let start = project.project.shots
         let shots = if case .shot(let frames) = wish { [frames] } else { start.forAutoframe }
         guard !shots.isEmpty else { return end(.allChangedByHand) }
-        (run, done, note) = (Run(wish: wish, count: shots.count), 0, nil)
+        (run, done, note, isUntold) = (Run(wish: wish, count: shots.count), 0, nil, false)
         let (last, autoframe) = (work, project.autoframe)
         work = Task { [project] in
             await last?.value
@@ -76,17 +89,22 @@ final class Autoframing {
     }
 
     /// By the background or an export, which both need the decoder.
-    func interrupt() {
+    /// - Parameter isLeaving: nobody sees it now, so it is said when the app is back.
+    func interrupt(isLeaving: Bool = false) {
         guard run != nil else { return }
         cancel()
-        note = .interrupted
+        (note, isUntold) = (.interrupted, isLeaving)
     }
 
     /// Returns when nothing reads the Proxy any more.
     func ended() async { await work?.value }
 
-    /// The app is back on screen. In the editor nobody else says why nothing has changed.
-    func returned() { if case .interrupted? = note { project.say(note?.words ?? "") } }
+    /// The app is back on screen.
+    func returned() {
+        guard isUntold else { return }
+        isUntold = false
+        if let words = note?.words { tell(words) }
+    }
 
     /// The editor is opened: whoever goes on working knows that nothing has changed.
     func goOn() { if note?.words != nil { note = nil } }
@@ -96,7 +114,13 @@ final class Autoframing {
 
     private func end(_ note: Note) {
         self.note = note
-        project.say(note.words ?? "")
+        isUntold = UIApplication.shared.applicationState != .active
+        if !isUntold, let words = note.words { tell(words) }
+    }
+
+    /// What the overview says in its first words is only spoken there.
+    private func tell(_ words: String) {
+        if case .shots = project.step, !project.isUnfinished { AccessibilityNotification.Announcement(words).post() } else { project.notice.say(words) }
     }
 
     private func finish(_ wish: Wish, _ found: AutoframeResult, since start: ShotList) {
@@ -108,15 +132,17 @@ final class Autoframing {
             note = .found(withoutSubject: found.withoutSubject, before: before)
             let shots = project.project.shots
             let set = found.suggestions.compactMap { shots.index(of: $0.shot) }.filter { shots[$0].mode == .autoframe }
-            project.say(Texts.autoframe(set: set.count, unsure: set.count { shots[$0].isUnsure }, withoutSubject: shots.countWithoutSubject(found.withoutSubject)))
+            tell(Texts.autoframe(set: set.count, unsure: set.count { shots[$0].isUnsure }, withoutSubject: shots.countWithoutSubject(found.withoutSubject)))
         case .shot(let frames):
+            // A Cut was found in it, or the user has split or joined it. The suggestion belongs to other pictures.
+            guard let index = before.index(of: frames) else { return project.notice.say("Der Shot hat jetzt andere Schnitte. Autoframe hat dort nichts geändert.") }
             // What the user did meanwhile counts more, and he knows it.
-            guard let index = before.index(of: frames), start.index(of: frames).map({ start[$0] }) == before[index] else { return }
+            guard start.index(of: frames).map({ start[$0] }) == before[index] else { return }
             project.edit { $0.withSuggestions(found, since: start, asked: frames) }
             if found.suggestions.isEmpty {
-                project.say("In Shot \(index + 1) hat Autoframe kein Motiv gefunden. Er bleibt, wie er ist.")
+                project.notice.say("In Shot \(index + 1) hat Autoframe kein Motiv gefunden. Er bleibt, wie er ist.")
             } else if project.project.shots == before {
-                project.say("Autoframe schlägt wieder denselben Ausschnitt vor.")
+                project.notice.say("Autoframe schlägt wieder denselben Ausschnitt vor.")
             } else {
                 AccessibilityNotification.Announcement("Autoframe hat den Ausschnitt gesetzt.").post()
             }

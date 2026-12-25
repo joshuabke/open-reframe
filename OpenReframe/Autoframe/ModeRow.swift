@@ -21,7 +21,7 @@ struct ModeRow: View {
     }
 
     private func button(_ mode: Mode, _ icon: ImageResource, _ name: LocalizedStringKey) -> some View {
-        let isOn = editing.mode == mode
+        let isOn = editing.mode == mode, isWaiting = mode == .autoframe && editing.isWaitingForCuts
         return Button { editing.choose(mode) } label: {
             HStack(spacing: 7) {
                 Icon(icon, size: 20)
@@ -29,9 +29,11 @@ struct ModeRow: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .foregroundStyle(isOn ? .text : .muted)
+            .opacity(isWaiting && !isOn ? 0.6 : 1)
             .background(isOn ? .raised : .clear, in: .rect(cornerRadius: Look.radius))
         }
         .buttonStyle(.tap)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityHint(!isWaiting ? "" : editing.isAll ? "Geht, sobald alle Schnitte gefunden sind" : "Geht, sobald das Ende dieses Shots gefunden ist")
     }
 }

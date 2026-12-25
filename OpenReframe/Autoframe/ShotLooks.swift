@@ -16,16 +16,17 @@ final class ShotLooks {
 
     init(_ project: OpenProject) { self.project = project }
 
-    /// The Shots that look like this one, the closest first.
-    func similar(to frames: Range<Int>) async throws -> [SimilarShot] {
+    /// The Shots that look like the one that starts at this frame, the closest first. One whose end is not found yet is not
+    /// among them: it would be another one by the time the user has picked it.
+    func similar(to start: Int) async throws -> [SimilarShot] {
         let project = project
         while true {
             let shots = project.project.shots
-            let missing = shots.map(\.frames).filter { looks[$0] == nil }
-            (done, count) = (shots.count - missing.count, shots.count)
-            guard !missing.isEmpty else {
-                return shots.index(of: frames).map { shots.similar(to: $0, shots.compactMap { looks[$0.frames] }) } ?? []
-            }
+            guard let own = shots.index(at: start) else { return [] }
+            let wanted = shots.map(\.frames).filter { $0 == shots[own].frames || !project.isOpen($0) }
+            let missing = wanted.filter { looks[$0] == nil }
+            (done, count) = (wanted.count - missing.count, wanted.count)
+            guard !missing.isEmpty else { return shots.similar(to: own, wanted.compactMap { looks[$0] }) }
             // A few at a time, so that nothing is lost if the sheet is closed.
             for look in try await project.autoframe.looks(of: Array(missing.prefix(8))) { looks[look.shot] = look }
             try Task.checkCancellation()

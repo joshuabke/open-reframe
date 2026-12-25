@@ -13,7 +13,7 @@ struct MoreSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let index = editing.index
+        let index = editing.index, waits = editing.project.autoframing.waits(for: .shot(editing.shot.frames))
         BottomSheet {
             Text("Shot \(index + 1)").lettering(.sheetTitle).padding(.horizontal, 20).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
             Group {
@@ -41,7 +41,8 @@ struct MoreSheet: View {
                 .padding(.horizontal, 20)
                 SheetGap()
                 Button { finish(editing.suggestAgain) } label: {
-                    SheetRow(name: "Neuer Vorschlag", detail: "Autoframe nur für diesen Shot") { Icon(.iconSuggest) }
+                    SheetRow(name: "Neuer Vorschlag", detail: waits ? "Wenn das Ende dieses Shots gefunden ist" : "Autoframe nur für diesen Shot") { Icon(.iconSuggest) }
+                        .opacity(waits ? 0.6 : 1)
                 }
                 .padding(.horizontal, 20)
                 Divider().overlay(.line)
@@ -53,7 +54,7 @@ struct MoreSheet: View {
             .buttonStyle(.tap)
         }
         // If it does not work, the next step says so.
-        .task { similar = try? await editing.project.looks.similar(to: editing.shot.frames).count }
+        .task { similar = try? await editing.project.looks.similar(to: editing.shot.start).count }
     }
 
     private var similarDetail: LocalizedStringKey {

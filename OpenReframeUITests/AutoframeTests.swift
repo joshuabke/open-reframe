@@ -3,8 +3,7 @@
 import XCTest
 
 /// Autoframe for all Shots and for one, with everything that can come in between. Vision really looks at the pictures.
-final class AutoframeTests: AppCase {
-    private var picture: XCUIElement { app.descendants(matching: .any)["picture"].firstMatch }
+final class AutoframeTests: EditorCase {
     private var progress: XCUIElement { app.descendants(matching: .any)["autoframe-progress"].firstMatch }
     private var card: XCUIElement { app.buttons["Autoframe, Setzt ihn für dich auf die Personen"] }
     private var mode: XCUIElement { app.buttons["Autoframe"] }
@@ -32,33 +31,32 @@ final class AutoframeTests: AppCase {
         }
     }
 
-    private func saved(_ what: String, timeout: TimeInterval = 10, line: UInt = #line, _ isRight: ([Framed]) -> Bool) {
+    private func kept(_ what: String, timeout: TimeInterval = 10, line: UInt = #line, _ isRight: ([Framed]) -> Bool) {
         wait(what, timeout: timeout, line: line) { (try? framed).map(isRight) ?? false }
-    }
-
-    private func drag(_ x: CGFloat) {
-        let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: 0)), withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
     private func open(holdAutoframe: Int? = nil, look: Look = .dark) async throws {
         let file = try await video(Self.video, named: "Grachtenfilm_final.mov")
         launch(file: file, holdAutoframe: holdAutoframe, look: look)
         tap("Aus Dateien wählen")
-        XCTAssert(app.buttons["Shot 6"].waitForExistence(timeout: 120))
+        overview(6)
     }
 
-    private func words(_ start: String, timeout: TimeInterval = 10, line: UInt = #line) {
-        let words = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
-        wait("“\(start)”", timeout: timeout, line: line) { words.exists }
+    /// Stays in the editor, where the import leads to, with the search at a stop in the second piece.
+    private func openDuringTheSearch(_ video: TestVideo) async throws {
+        launch(file: try await self.video(video, named: "Grachtenfilm_final.mov"), hold: 400, holdAutoframe: 1)
+        tap("Aus Dateien wählen")
+        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
     }
+
+    private func letAutoframeGoOn() throws { try Data().write(to: autoframeGoOn) }
 
     func testAllShots() async throws {
         try await open(holdAutoframe: 2)
         tap("Shot 4")
         XCTAssert(picture.waitForExistence(timeout: 20))
         drag(-60)
-        saved("the drag") { $0[3].isChangedByHand && $0[3].cx > 0.52 }
+        kept("the drag") { $0[3].isChangedByHand && $0[3].cx > 0.52 }
         tap("Alle Shots")
         let before = try framed
 
@@ -85,25 +83,25 @@ final class AutoframeTests: AppCase {
         tap("Pause")
         tap("Shot 1")
         drag(40)
-        saved("a drag meanwhile") { $0[0].isChangedByHand }
+        kept("a drag meanwhile") { $0[0].isChangedByHand }
         tap("Rückgängig")
-        saved("undo meanwhile") { $0[0] == before[0] }
+        kept("undo meanwhile") { $0[0] == before[0] }
         tap("Wiederholen")
-        saved("redo meanwhile") { $0[0].isChangedByHand }
+        kept("redo meanwhile") { $0[0].isChangedByHand }
         XCTAssert(progress.exists)
         picture("editor-autoframe-laeuft-dark")
         mode.tap()
         text("Autoframe läuft noch.")
         let mine = try framed
-        try Data().write(to: goOn)
-        saved("the result", timeout: 60) { $0.map(\.mode) == ["manual", "autoframe", "manual", "manual", "autoframe", "autoframe"] }
+        try letAutoframeGoOn()
+        kept("the result", timeout: 60) { $0.map(\.mode) == ["manual", "autoframe", "manual", "manual", "autoframe", "autoframe"] }
         let result = try framed
         XCTAssertEqual([result[0], result[2], result[3]], [mine[0], mine[2], mine[3]])
         XCTAssert((0.48 ... 0.62).contains(result[4].cx), "\(result[4].cx)")
 
         // The overview says what came of it.
         tap("Alle Shots")
-        words("Autoframe hat den Ausschnitt in 3 von 6 Shots gesetzt. Bei ? war es unsicher. In 1 Shot war kein Motiv zu finden")
+        words("Autoframe hat den Ausschnitt in 3 von 6 Shots gesetzt. Bei 1 Shot war es unsicher. In 1 Shot war kein Motiv zu finden")
         let marked = app.buttons["Shot 2"]
         XCTAssertEqual(marked.value as? String, "2,0 Sekunden, Autoframe war hier unsicher")
         tap("Den unsicheren ansehen")
@@ -117,7 +115,7 @@ final class AutoframeTests: AppCase {
         words("Autoframe war hier unsicher: Zwei Personen, nur eine passt ins Bild")
         XCTAssert(mode.isSelected)
         drag(-30)
-        saved("the drag of the unsure one") { $0[1].mode == "manual" && $0[1].isChangedByHand }
+        kept("the drag of the unsure one") { $0[1].mode == "manual" && $0[1].isChangedByHand }
         XCTAssert(app.buttons["Manuell"].isSelected)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'unsicher'")).firstMatch.exists)
         tap("Alle Shots")
@@ -126,9 +124,9 @@ final class AutoframeTests: AppCase {
 
         // The run is one step.
         tap("Rückgängig")
-        saved("undo of the drag") { $0 == result }
+        kept("undo of the drag") { $0 == result }
         tap("Rückgängig")
-        saved("undo of the run") { $0 == mine }
+        kept("undo of the run") { $0 == mine }
         text("Tippe auf einen Shot, wenn der Ausschnitt dort woanders hin soll.")
 
         // "Alle" in the editor is the same.
@@ -136,12 +134,12 @@ final class AutoframeTests: AppCase {
         tap("Alle Shots zusammen")
         XCTAssert(app.buttons["Manuell"].isSelected)
         mode.tap()
-        saved("the same result", timeout: 60) { $0 == result }
+        kept("the same result", timeout: 60) { $0 == result }
         words("Autoframe hat 3 Shots gesetzt, bei 1 war es unsicher.")
         XCTAssert(mode.isSelected)
         picture("alle-autoframe")
         tap("Manuell")
-        saved("all by hand again") { $0 == mine }
+        kept("all by hand again") { $0 == mine }
     }
 
     func testOneShot() async throws {
@@ -150,17 +148,17 @@ final class AutoframeTests: AppCase {
         XCTAssert(picture.waitForExistence(timeout: 20))
         XCTAssert(app.buttons["Manuell"].isSelected)
         mode.tap()
-        saved("the suggestion", timeout: 60) { $0[0].mode == "autoframe" && !$0[0].isChangedByHand && $0.dropFirst().allSatisfy { $0.mode == "manual" } }
+        kept("the suggestion", timeout: 60) { $0[0].mode == "autoframe" && !$0[0].isChangedByHand && $0.dropFirst().allSatisfy { $0.mode == "manual" } }
         let suggested = try framed[0].cx
         XCTAssert((0.48 ... 0.62).contains(suggested), "\(suggested)")
 
         // Each Mode keeps its Crop, and fingers go on in Manual.
         tap("Manuell")
-        saved("the centre") { $0[0].mode == "manual" && $0[0].cx == 0.5 }
+        kept("the centre") { $0[0].mode == "manual" && $0[0].cx == 0.5 }
         mode.tap()
-        saved("the suggestion again") { $0[0].mode == "autoframe" && $0[0].cx == suggested }
+        kept("the suggestion again") { $0[0].mode == "autoframe" && $0[0].cx == suggested }
         drag(-80)
-        saved("a drag") { $0[0].mode == "manual" && $0[0].cx > suggested + 0.03 }
+        kept("a drag") { $0[0].mode == "manual" && $0[0].cx > suggested + 0.03 }
         XCTAssert(app.buttons["Manuell"].isSelected)
 
         // Nothing there: nothing happens, and the app says so.
@@ -175,7 +173,7 @@ final class AutoframeTests: AppCase {
         tap("Shot 1")
         tap("Mehr")
         tap("Neuer Vorschlag, Autoframe nur für diesen Shot")
-        saved("a new suggestion", timeout: 60) { $0[0].mode == "autoframe" && $0[0].cx == suggested }
+        kept("a new suggestion", timeout: 60) { $0[0].mode == "autoframe" && $0[0].cx == suggested }
         tap("Mehr")
         tap("Neuer Vorschlag, Autoframe nur für diesen Shot")
         text("Autoframe schlägt wieder denselben Ausschnitt vor.", timeout: 60)
@@ -186,7 +184,7 @@ final class AutoframeTests: AppCase {
         tap("Shot 1")
         XCTAssert(picture.waitForExistence(timeout: 20))
         drag(-60)
-        saved("the drag") { $0[0].isChangedByHand }
+        kept("the drag") { $0[0].isChangedByHand }
         let cx = try framed[0].cx
         let similar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Auf ähnliche Shots anwenden'")).firstMatch
         let found = "Auf ähnliche Shots anwenden, 1 gefunden. Welche es sein sollen, wählst du im nächsten Schritt."
@@ -205,14 +203,14 @@ final class AutoframeTests: AppCase {
         tile.tap()
         tap("Auf 1 Shot anwenden")
         text("Auf 1 Shot angewendet.")
-        saved("the same Crop") { $0[4] == Framed(mode: "manual", cx: cx, isChangedByHand: true) && $0[3].cx == 0.5 }
+        kept("the same Crop") { $0[4] == Framed(mode: "manual", cx: cx, isChangedByHand: true) && $0[3].cx == 0.5 }
         tap("Rückgängig")
-        saved("undo") { $0[4].cx == 0.5 && !$0[4].isChangedByHand && $0[0].cx == cx }
+        kept("undo") { $0[4].cx == 0.5 && !$0[4].isChangedByHand && $0[0].cx == cx }
 
         // One that was changed by hand is there, but the user has to pick it.
         tap("Shot 5")
         drag(60)
-        saved("the drag of the other") { $0[4].isChangedByHand }
+        kept("the drag of the other") { $0[4].isChangedByHand }
         tap("Shot 1")
         tap("Mehr")
         wait("the similar Shots again", timeout: 60) { similar.label == found }
@@ -227,6 +225,76 @@ final class AutoframeTests: AppCase {
         tap("Shot 6")
         tap("Mehr")
         wait("no similar Shot", timeout: 60) { similar.label == "Auf ähnliche Shots anwenden, Kein anderer Shot sieht so aus" && !similar.isEnabled }
+    }
+
+    /// All Shots wait for the last Cut, and one Shot for its end.
+    func testWhileCutsAreSearched() async throws {
+        try await openDuringTheSearch(TestVideo(scenes: [120, 100, 140, 90, 110, 60], pictures: [
+            0: .film("schnitt-a"), 1: .shapes, 2: .film("k01"), 3: .shapes, 4: .film("schnitt-b"), 5: .film("schnitt-a"),
+        ]))
+        words("von bisher 3")
+        let all = "Autoframe für alle geht, sobald alle Schnitte gefunden sind."
+        tap("Alle Shots zusammen")
+        tap("Autoframe")
+        words(all)
+        tap("Shot 3")
+        tap("Autoframe")
+        words("Autoframe geht hier, sobald das Ende dieses Shots gefunden ist.")
+        picture("autoframe-letzter-shot-wartet")
+        tap("Mehr")
+        XCTAssert(app.buttons["Neuer Vorschlag, Wenn das Ende dieses Shots gefunden ist"].waitForExistence(timeout: 10))
+        sleep(1)
+        picture("blatt-mehr-wartet")
+        app.swipeDown(velocity: .fast)
+        XCTAssertFalse(progress.exists)
+
+        // This one has its end. What came of it is also seen in the overview.
+        tap("Shot 2")
+        tap("Autoframe")
+        words("Autoframe sucht in Shot 2")
+        tap("Alle Shots")
+        let waiting = app.buttons["Autoframe, Wenn alle Schnitte gefunden sind"]
+        XCTAssert(waiting.waitForExistence(timeout: 10))
+        try audit()
+        waiting.tap()
+        words(all)
+        picture("uebersicht-autoframe-wartet")
+        try letAutoframeGoOn()
+        words("In Shot 2 hat Autoframe kein Motiv gefunden. Er bleibt, wie er ist.")
+        picture("uebersicht-kein-motiv")
+        tap("Shot 1")
+        tap("Autoframe")
+        kept("the suggestion", timeout: 60) { $0.map(\.mode) == ["autoframe", "manual", "manual"] }
+        XCTAssertNotEqual(try project()["state"] as? String, "ready")
+
+        // It goes as soon as the search is over, on the same screen.
+        tap("Alle Shots")
+        XCTAssert(waiting.waitForExistence(timeout: 10))
+        try Data().write(to: goOn)
+        XCTAssert(card.waitForExistence(timeout: 60))
+        XCTAssertFalse(waiting.exists)
+        card.tap()
+        kept("the result", timeout: 60) { $0.map(\.mode) == ["autoframe", "manual", "autoframe", "manual", "autoframe", "autoframe"] }
+    }
+
+    /// A Cut just before the end of a piece is found with the next one. By then the user has split there and Autoframe has
+    /// looked at pictures of both sides.
+    func testACutIsFoundInTheShotMeanwhile() async throws {
+        try await openDuringTheSearch(TestVideo(scenes: [297, 200, 123], pictures: [0: .film("schnitt-a"), 1: .film("k01"), 2: .shapes]))
+        words("von bisher 1")
+        position.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        tap("Shot teilen oder verbinden")
+        tap("Hier teilen")
+        wait("the split") { (try? starts) == [0, 299] }
+        tap("Shot 1")
+        tap("Autoframe")
+        words("Autoframe sucht in Shot 1")
+        try Data().write(to: goOn)
+        wait("the Cut") { (try? starts) == [0, 297, 299, 497] }
+        try letAutoframeGoOn()
+        words("Der Shot hat jetzt andere Schnitte. Autoframe hat dort nichts geändert.")
+        picture("autoframe-verworfen")
+        XCTAssert(try framed.allSatisfy { $0 == Framed(mode: "manual", cx: 0.5, isChangedByHand: false) })
     }
 
     /// The app, the export and the Library end a run. Nothing has changed then, and it can be started again.
@@ -255,14 +323,34 @@ final class AutoframeTests: AppCase {
         wait("the second Shot once more", timeout: 60) { progress.label == "Autoframe: Shot 2 von 6" }
         tap("Zurück")
         text("Deine Videos")
-        try Data().write(to: goOn)
+        app.cells.buttons.firstMatch.tap()
+
+        // In the editor it is said once, and not every time the app comes back.
+        tap("Shot 1")
+        tap("Alle Shots zusammen")
+        mode.tap()
+        wait("the second Shot in the editor", timeout: 60) { progress.label == "Autoframe: Shot 2 von 6" }
+        let interrupted = app.staticTexts["Autoframe wurde unterbrochen und hat nichts geändert."]
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.activate()
+        XCTAssert(interrupted.waitForExistence(timeout: 10))
+        XCTAssert(interrupted.waitForNonExistence(timeout: 15))
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.activate()
+        XCTAssertFalse(interrupted.waitForExistence(timeout: 3))
+        tap("Alle Shots")
+        tap("Zurück")
+        text("Deine Videos")
+        try letAutoframeGoOn()
         app.cells.buttons.firstMatch.tap()
         XCTAssert(card.waitForExistence(timeout: 20))
         sleep(3)
         XCTAssertEqual(try framed, before)
         // To the end, and then a run is broken off by deleting the Project.
         card.tap()
-        saved("the result", timeout: 60) { $0.map(\.mode) == ["autoframe", "autoframe", "manual", "autoframe", "autoframe", "autoframe"] }
+        kept("the result", timeout: 60) { $0.map(\.mode) == ["autoframe", "autoframe", "manual", "autoframe", "autoframe", "autoframe"] }
         text("Deine Videos", after: "Zurück")
         app.cells.buttons.firstMatch.tap()
         XCTAssert(card.waitForExistence(timeout: 20))
@@ -286,9 +374,9 @@ final class AutoframeTests: AppCase {
         let file = try await video(Self.video, named: "Grachtenfilm_final.mov")
         launch(file: file)
         tap("Aus Dateien wählen")
-        XCTAssert(app.buttons["Shot 6"].waitForExistence(timeout: 120))
+        overview(6)
         card.tap()
-        saved("the result", timeout: 60) { $0[5].mode == "autoframe" }
+        kept("the result", timeout: 60) { $0[5].mode == "autoframe" }
         for look in Look.allCases {
             launch(file: file, holdAutoframe: 2, look: look)
             text("Deine Videos")
@@ -327,22 +415,24 @@ final class AutoframeTests: AppCase {
         }
     }
 
+    private func audit() throws {
+        guard !hasFailed else { return }
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { issue in
+            // Because its text changes often, the audit takes it for something to tap.
+            issue.auditType == .hitRegion && ["Autoframe: Shot", "Autoframe sucht in Shot"].contains { issue.element?.label.hasPrefix($0) == true }
+        }
+    }
+
     func testAccessibility() async throws {
         try await open(holdAutoframe: 2)
-        let audit = {
-            try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { issue in
-                // Because its text changes often, the audit takes it for something to tap.
-                issue.auditType == .hitRegion && issue.element?.label.hasPrefix("Autoframe: Shot") == true
-            }
-        }
         card.tap()
         wait("the third Shot", timeout: 60) { progress.label == "Autoframe: Shot 3 von 6" }
         try audit()
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 10))
         try audit()
-        try Data().write(to: goOn)
-        saved("the result", timeout: 60) { $0[1].mode == "autoframe" }
+        try letAutoframeGoOn()
+        kept("the result", timeout: 60) { $0[1].mode == "autoframe" }
         try audit()
         tap("Shot 1")
         tap("Mehr")

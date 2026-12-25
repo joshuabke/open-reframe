@@ -3,6 +3,7 @@
 import CoreGraphics
 import Foundation
 @testable import ReframeCore
+import Synchronization
 import Testing
 
 extension FrameSourceTests {
@@ -33,15 +34,13 @@ extension FrameSourceTests {
                 let source = try await Source(url: url)
                 let proxy = folder.appendingPathComponent("proxy")
                 let range = 50 ..< 420
-                let result = try await ProxyPass(source, range: range, folder: proxy).run()
+                let found = Mutex<FoundShots?>(nil)
+                let result = try await ProxyPass(source, range: range, folder: proxy).run(found: { news in found.withLock { $0 = news } })
                 #expect(result.cuts == [100, 350])
-                let found = try #require(await FoundShots.read(proxy: proxy, range: range))
-                #expect(found == FoundShots(range: range, cuts: [100, 350], settled: 420, done: 370))
-                #expect(found.shots == [50 ..< 100, 100 ..< 350, 350 ..< 420])
-                #expect(await FoundShots.read(proxy: proxy, range: 0 ..< 420) == nil)
+                #expect(found.withLock { $0 } == FoundShots(range: range, cuts: [100, 350], settled: 420, done: 370))
 
                 let pictures = ShotPictures(folder: folder.appendingPathComponent("thumbs"))
-                let shots = found.shots + [99 ..< 100, 100 ..< 101, 349 ..< 350, 350 ..< 351]
+                let shots = [50 ..< 100, 100 ..< 350, 350 ..< 420, 99 ..< 100, 100 ..< 101, 349 ..< 350, 350 ..< 351]
                 try await pictures.make(for: shots, proxy: proxy, range: range, rate: source.timeline.rate)
                 var colours: [[Int]] = []
                 for shot in shots { colours.append(try await colour(pictures.file(for: shot))) }
@@ -62,7 +61,6 @@ extension FrameSourceTests {
                 _ = try await ProxyPass(source, folder: proxy).run()
                 let films = try FileManager.default.contentsOfDirectory(at: proxy, includingPropertiesForKeys: nil)
                 for file in films where file.lastPathComponent.hasPrefix("0001") { try FileManager.default.removeItem(at: file) }
-                #expect(await FoundShots.read(proxy: proxy, range: 0 ..< 320)?.done == 300)
 
                 let pictures = ShotPictures(folder: folder.appendingPathComponent("thumbs"))
                 try await pictures.make(for: [0 ..< 100, 304 ..< 320], proxy: proxy, range: 0 ..< 320, rate: source.timeline.rate)

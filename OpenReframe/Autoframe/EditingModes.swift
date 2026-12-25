@@ -10,6 +10,9 @@ extension Editing {
     /// Autoframe is looking for what is selected.
     var isBeingFramed: Bool { project.autoframing.run?.wish == wish }
 
+    /// Autoframe cannot look yet, and there is no suggestion from before.
+    var isWaitingForCuts: Bool { project.autoframing.waits(for: wish) && (isAll || !shot.hasSuggestion) }
+
     private var wish: Autoframing.Wish { isAll ? .all : .shot(shot.frames) }
 
     func choose(_ mode: Mode) {

@@ -14,14 +14,17 @@ struct CutSheet: View {
     init(editing: Editing) {
         self.editing = editing
         // The new Shot begins with the frame that is seen, and the old one keeps at least one.
-        let shot = editing.shot
-        _cut = State(initialValue: max(shot.start + 1, min(editing.player.frame, shot.end - 1)))
-        _pictures = State(initialValue: CutPictures(editing.player.film))
+        let places = Self.places(editing)
+        _cut = State(initialValue: max(editing.shot.start + 1, min(editing.player.frame, places.upperBound - 1)))
+        _pictures = State(initialValue: CutPictures(editing.player))
     }
+
+    /// Where a new Shot can begin: only where there are pictures.
+    private static func places(_ editing: Editing) -> Range<Int> { editing.shot.frames.clamped(to: editing.there).dropFirst() }
 
     var body: some View {
         let (index, count) = (editing.index, editing.project.project.shots.count)
-        let places = editing.shot.frames.dropFirst()
+        let places = Self.places(editing)
         BottomSheet {
             Text("Schnitt korrigieren").lettering(.sheetTitle).padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
             Group {
@@ -48,6 +51,8 @@ struct CutSheet: View {
             .buttonStyle(.tap)
         }
         .onChange(of: cut, initial: true) { pictures.show(cut) }
+        // The search has found a Cut in this Shot, or its end.
+        .onChange(of: places) { if !places.isEmpty { cut = min(max(cut, places.lowerBound), places.upperBound - 1) } }
     }
 
     @ViewBuilder private func split(_ places: Range<Int>, _ index: Int) -> some View {
@@ -130,11 +135,11 @@ struct CutSheet: View {
 private final class CutPictures {
     private(set) var before: CGImage?
     private(set) var after: CGImage?
-    private let film: PreviewFilm
+    private let player: PreviewPlayer
     private var wanted: Int?
     private var isBusy = false
 
-    init(_ film: PreviewFilm) { self.film = film }
+    init(_ player: PreviewPlayer) { self.player = player }
 
     func show(_ cut: Int) {
         wanted = cut
@@ -143,6 +148,7 @@ private final class CutPictures {
         Task {
             while let cut = wanted {
                 wanted = nil
+                let film = player.film
                 async let before = film.still(at: cut - 1, longSide: 600)
                 async let after = film.still(at: cut, longSide: 600)
                 (self.before, self.after) = (try? await before, try? await after)
