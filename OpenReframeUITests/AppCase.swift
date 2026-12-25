@@ -25,9 +25,9 @@ class AppCase: XCTestCase {
     /// show another screen than their name says.
     var hasFailed: Bool { (testRun?.totalFailureCount ?? 0) > 0 }
 
-    /// At the moment of the first failure, before anything else can happen on screen.
+    /// At the moment of the first failure, before anything else can happen on screen. Warnings of Xcode come here as well.
     override func record(_ issue: XCTIssue) {
-        if Thread.isMainThread {
+        if issue.isFailure, Thread.isMainThread {
             nonisolated(unsafe) let test = self
             MainActor.assumeIsolated { test.attachFailure() }
         }
