@@ -231,10 +231,15 @@ func openGroups(_ source: Source) async throws -> Int {
     @Test func aPauseAfterALongPicture() async throws {
         // Picture 10 stands for 12 frames, the pause after it lasts 5.
         let ticks = (0 ... Int64(10)).map { $0 * 24 } + (0 ... Int64(30)).map { 528 + $0 * 24 }
-        try await TestVideo(timescale: 600, ticks: ticks).use { url in
+        var video = TestVideo(timescale: 600, ticks: ticks)
+        // The second part takes along all pictures from the last keyframe on. Without one at its start, they would be in
+        // the file twice, and the second time they would lie where picture 10 has to stand.
+        video.keyframeInterval = 1
+        try await video.use { url in
             let target = url.deletingLastPathComponent().appendingPathComponent("long.mov")
             let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from, timescale: 600), end: CMTime(value: to, timescale: 600)) }
             try await splice(url, [part(0, 528), part(528, 1008)], pause: CMTime(value: 120, timescale: 600), at: CMTime(value: 528, timescale: 600), to: target)
+            try #require(try await keyframes(target) == Array(0 ..< 31), "the file does not hold every picture once")
             let source = try await Source(url: target)
             #expect(source.timeline.rate == FrameRate(25))
             let expected = Array(0 ..< 10) + Array(repeating: 10, count: 17) + Array(11 ..< 31)
@@ -404,6 +409,54 @@ func openGroups(_ source: Source) async throws -> Int {
         }
     }
 
+    /// The reader decodes ahead and gives up at a damaged picture. If the good ones before it are fetched slowly, as on a
+    /// busy phone, it does not hand them out any more.
+    @Test(arguments: [AVVideoCodecType.h264, .hevc, .proRes422], [60, 119]) func fetchingSlowlyLosesNoGoodPicture(_ codec: AVVideoCodecType, _ damaged: Int) async throws {
+        switch codec {
+        case .hevc: guard await Capability.hevc8.isThere else { return }
+        case .proRes422: guard await Capability.prores422.isThere else { return }
+        default: break
+        }
+        var video = TestVideo.constant((25, 1), timescale: 600, count: 120)
+        video.codec = codec
+        try await video.use { url in
+            try await damage(url, [damaged])
+            let source = try await Source(url: url)
+            let range = damaged - 10 ..< min(damaged + 10, 120)
+            let frames = try await framesOfDamaged(source, range)
+            #expect(frames[10].isReplaced)
+            if codec == .proRes422 { #expect(frames.map(\.shown) == range.map { $0 == damaged ? damaged - 1 : $0 }) }
+            for start in [range.lowerBound, damaged - 1, damaged] {
+                let slow = try await FrameSource.$onFetch.withValue({ usleep(20_000) }) { try await framesOfDamaged(source, start ..< range.upperBound) }
+                #expect(slow.map(\.shown) == frames.dropFirst(start - range.lowerBound).map(\.shown), "from \(start)")
+            }
+        }
+    }
+
+    /// The file is good, so every frame is its own picture or there is an error, whenever the decoder fails and for how long.
+    @Test(arguments: [1, 2, 5, 20, 63, 70, 200]) func aDecoderThatFailsForAMoment(_ length: Int) async throws {
+        final class Counter: Sendable { let calls = Mutex(0) }
+        try await TestVideo.constant((25, 1), timescale: 600, count: 60).use { url in
+            let source = try await Source(url: url)
+            for first in [0, 1, 2, 20, 50, 57, 58, 59] {
+                let counter = Counter()
+                let fail: @Sendable () throws -> Void = {
+                    let call = counter.calls.withLock { $0 += 1; return $0 - 1 }
+                    if (first ..< first + length).contains(call) { throw NSError(domain: AVFoundationErrorDomain, code: AVError.decodeFailed.rawValue) }
+                }
+                try await FrameSource.$onFetch.withValue(fail) {
+                    do {
+                        let frames = try await framesOfDamaged(source)
+                        #expect(frames.map(\.shown) == Array(0 ..< 60), "\(length) from \(first)")
+                    } catch SourceError.readFailed(let frame, _) {
+                        // It gives up only if the decoder still fails when it is asked for a picture that was good before.
+                        #expect(length > 5 || first + length > 59, "\(length) from \(first) stopped at \(frame)")
+                    }
+                }
+            }
+        }
+    }
+
     /// Here the reader leaves pictures out and calls it a success, or gives up with good ones still in its hands.
     @Test(arguments: [1, 2, 5]) func aDamagedEndOfAGroup(_ damaged: Int) async throws {
         try await TestVideo.constant((25, 1), timescale: 600, count: 150).use { url in
@@ -440,8 +493,8 @@ func openGroups(_ source: Source) async throws -> Int {
             let source = try await Source(url: url)
             let (frames, starts) = try await counted(source, 240 ..< 295)
             #expect(frames?.map(\.shown) == Array(repeating: 39, count: 50) + Array(290 ..< 295))
-            // Once back to the last good picture and once forward to the next.
-            #expect(starts < 500)
+            // Once back to the last good picture and twice forward to the next: nothing counts as damaged after one try.
+            #expect(starts < 750)
         }
     }
 
