@@ -36,6 +36,11 @@ struct Scene: Sendable {
         case fast
         /// One disc that goes round at the left, always in the same small place.
         case left
+        /// One disc that goes through the picture from left to right, once in the length of the scene.
+        case across
+
+        /// Where the middle of that disc is, 0 to 1.
+        static func across(_ k: Int, of length: Int) -> Double { 0.12 + 0.76 * Double(k) / Double(length - 1) }
     }
 
     enum Disturbance: Hashable, Sendable {
@@ -158,6 +163,9 @@ struct Painter {
         case .left:
             let t = Double(k) / 8
             context.fillEllipse(in: CGRect(x: 0.15 + 0.04 * sin(t), y: 0.5 + 0.08 * cos(t), width: 0.09, height: 0.09 * Double(width) / Double(height)))
+        case .across:
+            let height = 0.12 * Double(width) / Double(self.height)
+            context.fillEllipse(in: CGRect(x: Scene.Objects.across(k, of: scene.length) - 0.06, y: 0.45 - height / 2, width: 0.12, height: height))
         case .fast:
             for phase in [0.0, 1.7] {
                 let t = Double(k) / 2.5 + phase

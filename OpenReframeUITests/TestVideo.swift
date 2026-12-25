@@ -15,6 +15,8 @@ struct TestVideo {
     enum Picture {
         /// Shapes only: no Subject.
         case shapes
+        /// A disc goes through the picture from left to right, once in the length of the scene.
+        case across
         /// A picture of the film in the mockups, with people.
         case film(String)
 
@@ -39,13 +41,20 @@ struct TestVideo {
         writer.startSession(atSourceTime: .zero)
         var number: Int64 = 0
         for (index, length) in scenes.enumerated() {
-            let background = background(index), hasDisc = pictures[index] == nil
+            let background = background(index)
+            let disc = { (k: Int) -> Double? in
+                switch pictures[index] {
+                case nil: 0.4 + 0.3 * sin(Double(k) / 60)
+                case .across?: 0.05 + 0.8 * Double(k) / Double(length)
+                default: nil
+                }
+            }
             for k in 0 ..< length {
                 while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
                 var buffer: CVPixelBuffer?
                 if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) }
                 guard let buffer else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-                draw(background, hasDisc ? k : nil, into: buffer)
+                draw(background, disc(k), into: buffer)
                 adaptor.append(buffer, withPresentationTime: CMTime(value: number, timescale: rate))
                 number += 1
             }
@@ -76,8 +85,8 @@ struct TestVideo {
         }.cgImage!
     }
 
-    /// The still background with a disc that drifts.
-    private func draw(_ background: CGImage, _ k: Int?, into buffer: CVPixelBuffer) {
+    /// The still background with a disc at this place, from the left.
+    private func draw(_ background: CGImage, _ disc: Double?, into buffer: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         let context = CGContext(
@@ -86,10 +95,9 @@ struct TestVideo {
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         )!
         context.draw(background, in: CGRect(origin: .zero, size: size))
-        guard let k else { return }
+        guard let disc else { return }
         context.setFillColor(gray: 1, alpha: 1)
-        let t = Double(k) / 60
-        context.fillEllipse(in: CGRect(x: size.width * (0.4 + 0.3 * sin(t)), y: size.height * 0.4, width: 60, height: 60))
+        context.fillEllipse(in: CGRect(x: size.width * disc, y: size.height * 0.4, width: 60, height: 60))
     }
 
     /// The same numbers in every run.

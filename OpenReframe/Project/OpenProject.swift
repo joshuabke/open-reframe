@@ -125,6 +125,9 @@ final class OpenProject {
 
     func redo() { saving { $0.redo() } }
 
+    /// What belongs to an edit but took longer, see `ProjectEditor`. Not while a finger is down.
+    func complete(_ change: (ShotList) -> ShotList) { saving { $0.complete(change) } }
+
     /// For every movement of the fingers, see `ProjectEditor`. Saved once, at its end.
     func gesture(_ change: (ShotList) -> ShotList) { editor.gesture(change) }
     func endGesture() { saving { $0.endGesture() } }

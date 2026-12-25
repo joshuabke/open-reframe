@@ -169,14 +169,15 @@ extension FrameSourceTests {
 
         /// What is drawn from the picture of the player is the picture of the film, right up to every Cut. The pictures
         /// carry numbers, so one frame or one Crop too early or too late is far more than the encoders change.
-        @Test(.needs(.h264), arguments: [0, 90, 180]) func theFilmLooksLikeThePreview(_ rotation: Int) async throws {
+        /// Every Mode, in a ratio of its own for every way the Source may lie.
+        @Test(.needs(.h264), arguments: [(0, TargetRatio(1, 1)!), (90, .portrait), (180, TargetRatio(4, 5)!)]) func theFilmLooksLikeThePreview(_ rotation: Int, _ ratio: TargetRatio) async throws {
             var video = TestVideo.constant((30000, 1001), timescale: 600, count: 360)
             (video.width, video.height, video.rotation) = (rotation == 90 ? 180 : 480, rotation == 90 ? 480 : 180, rotation)
             video.scenes = (0 ..< 9).map { Scene(length: 40, look: $0 % 4 + 1, objects: .fast) }
             try await video.preview(20 ..< 340) { source, film in
                 var project = Project(
                     name: "", fileExtension: "mov", source: source.facts,
-                    timeline: .init(rate: source.timeline.rate, isConstant: true, length: source.timeline.length, zero: MediaTime(source.timeline.zero)), targetRatio: TargetRatio(1, 1)!
+                    timeline: .init(rate: source.timeline.rate, isConstant: true, length: source.timeline.length, zero: MediaTime(source.timeline.zero)), targetRatio: ratio
                 )
                 project.startSearch(in: 20 ..< 340)
                 project.finishSearch(cuts: [80, 81, 200, 320])
@@ -185,6 +186,8 @@ extension FrameSourceTests {
                     .zoomed(2, to: 1.3).dragged(2, x: 0.3, y: 0.1, with: formula).dragged(4, x: -0.2, y: 0, with: formula)
                 let path = CropPath(start: KeyCrop(cx: 0.2, cy: 0.5, s: 1), end: KeyCrop(cx: 0.8, cy: 0.5, s: 0.8))
                 project.shots = project.shots.withFraming(Framing(path: path), in: .movement, at: 3)
+                project.shots = project.shots.suggested(Framing(path: CropPath(still: KeyCrop(cx: 0.3, cy: 0.5, s: 1))), at: 4)
+                #expect(Set(project.shots.map(\.mode)) == Set(Mode.allCases))
 
                 let url = source.asset.url.deletingLastPathComponent().appendingPathComponent("film.mp4")
                 let export = try Export(source, project, size: .maximum, codec: .h264)
@@ -321,7 +324,7 @@ struct FingersTests {
     @Test func oneThumbZooms() {
         var fingers = Fingers()
         fingers.down(1, at: Point(x: 100, y: 100), time: 0)
-        #expect(fingers.up(1, time: 0.05) == nil)
+        #expect(fingers.up(1, time: 0.05) == .tapped)
         fingers.down(2, at: Point(x: 110, y: 105), time: 0.2)
         #expect(fingers.move(2, to: Point(x: 150, y: 107)) == nil)
         let way = fingers.move(2, to: Point(x: 150, y: 265))
@@ -336,9 +339,9 @@ struct FingersTests {
     @Test(arguments: [(0.2, 5.0, true), (0.5, 5, false), (0.2, 80, false)]) func twoTaps(_ pause: Double, _ distance: Double, _ isDouble: Bool) {
         var fingers = Fingers()
         fingers.down(1, at: Point(x: 100, y: 100), time: 0)
-        #expect(fingers.up(1, time: 0) == nil)
+        #expect(fingers.up(1, time: 0) == .tapped)
         fingers.down(1, at: Point(x: 100 + distance, y: 100), time: pause)
-        #expect(fingers.up(1, time: pause + 0.1) == (isDouble ? .tappedTwice : nil))
+        #expect(fingers.up(1, time: pause + 0.1) == (isDouble ? .tappedTwice : .tapped))
     }
 
     /// A Crop as high as the picture never moves up or down, so only the edge across counts there.

@@ -11,6 +11,8 @@ struct PictureView: UIViewRepresentable {
     let project: Project
     let look: Editing.Look
     let isDragging: Bool
+    let isMovement: Bool
+    let end: Framing.End?
 
     func makeUIView(context: Context) -> Stage { Stage(editing) }
 
@@ -20,11 +22,14 @@ struct PictureView: UIViewRepresentable {
         private let editing: Editing
         private let corner = UIView()
         private let frameOfAll = CropFrame(lineWidth: 2, dimming: 0.62)
+        private let ends = EndsView()
         private let frameInCorner = CropFrame(lineWidth: 1.5, dimming: 0.6)
         private var link: CADisplayLink?
         private var fingers = Fingers()
         /// Of the picture, in points.
         private var place = CGRect.zero
+        /// The end of a Movement the first finger came down on.
+        private var held: Framing.End?
 
         init(_ editing: Editing) {
             self.editing = editing
@@ -33,6 +38,7 @@ struct PictureView: UIViewRepresentable {
             clipsToBounds = true
             layer.addSublayer(editing.screens.large.layer)
             layer.addSublayer(frameOfAll)
+            addSubview(ends)
             corner.layer.addSublayer(editing.screens.small.layer)
             corner.layer.addSublayer(frameInCorner)
             (corner.alpha, corner.clipsToBounds, corner.isUserInteractionEnabled) = (0, true, false)
@@ -83,8 +89,12 @@ struct PictureView: UIViewRepresentable {
             let (crop, all, isWhole) = (project.crop(at: picture.frame), Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), editing.look == .whole)
             let place = fitted(isWhole ? project.source.aspectRatio : project.targetRatio.value, in: bounds)
             self.place = place
-            editing.screens.large.show(picture, isWhole ? all : crop, in: place, scale: traitCollection.displayScale) { [frameOfAll] in
+            let shot = project.shots.index(at: picture.frame).map { project.shots[$0] }
+            let movement = editing.isMovementOpen && shot?.mode == .movement ? shot?.ends(with: project.formula) : nil
+            editing.screens.large.show(picture, isWhole ? all : crop, in: place, scale: traitCollection.displayScale) { [frameOfAll, ends, end = editing.end] in
+                frameOfAll.isHidden = isWhole && movement != nil
                 if isWhole { frameOfAll.show(crop, of: place) } else { frameOfAll.show(place) }
+                if isWhole, let movement { ends.show(movement, crop, picked: end, on: place) } else { ends.hide() }
             }
 
             let showsCorner = editing.isDragging && !isWhole
@@ -93,7 +103,9 @@ struct PictureView: UIViewRepresentable {
                 let size = ratio > 1 ? CGSize(width: 116, height: 116 / ratio) : CGSize(width: 150 * ratio, height: 150)
                 corner.frame = CGRect(x: bounds.width - 10 - size.width, y: 10, width: size.width, height: size.height)
                 let place = CGRect(origin: .zero, size: size)
-                editing.screens.small.show(picture, all, in: place, scale: traitCollection.displayScale) { [frameInCorner] in frameInCorner.show(crop, of: place) }
+                editing.screens.small.show(picture, all, in: place, scale: traitCollection.displayScale) { [frameInCorner] in
+                    frameInCorner.show(crop, of: place, ends: movement)
+                }
             }
             guard corner.alpha != (showsCorner ? 1 : 0) else { return }
             UIView.animate(withDuration: 0.15) { self.corner.alpha = showsCorner ? 1 : 0 }
@@ -110,19 +122,23 @@ struct PictureView: UIViewRepresentable {
         // MARK: Fingers
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-            for touch in touches { fingers.down(touch.hash, at: point(touch), time: touch.timestamp) }
+            for touch in touches {
+                if !fingers.isDown { held = ends.boxes?.end(at: touch.location(in: self)) }
+                fingers.down(touch.hash, at: point(touch), time: touch.timestamp)
+            }
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
             // Two fingers in one event are one step.
             let ways = touches.compactMap { fingers.move($0.hash, to: point($0)) }
-            if let way = ways.last { editing.drag(way, isZooming: fingers.isZooming, over: place.size) }
+            if let way = ways.last { editing.drag(way, isZooming: fingers.isZooming, over: place.size, on: held) }
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             for touch in touches {
                 switch fingers.up(touch.hash, time: touch.timestamp) {
                 case .ofGesture: editing.endDragging()
+                case .tapped: editing.tapped(on: held)
                 case .tappedTwice: editing.resetZoom()
                 case nil: break
                 }
@@ -148,6 +164,8 @@ private final class CropFrame: CALayer {
     private let dark = CAShapeLayer()
     private let line = CALayer()
     private let outline = CALayer()
+    /// Of a Movement, both ends.
+    private let ends = CAShapeLayer()
     private let lineWidth: CGFloat
 
     init(lineWidth: CGFloat, dimming: Double) {
@@ -156,7 +174,8 @@ private final class CropFrame: CALayer {
         dark.fillRule = .evenOdd
         dark.fillColor = UIColor(.stage.opacity(dimming)).cgColor
         (outline.borderWidth, outline.borderColor) = (1, UIColor(.stage.opacity(0.45)).cgColor)
-        for part in [dark, outline, line] { addSublayer(part) }
+        (ends.fillColor, ends.strokeColor, ends.lineWidth) = (nil, UIColor(.frame.opacity(0.6)).cgColor, 1)
+        for part in [dark, ends, outline, line] { addSublayer(part) }
     }
 
     override init(layer: Any) {
@@ -166,11 +185,10 @@ private final class CropFrame: CALayer {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a file") }
 
-    func show(_ crop: Crop, of picture: CGRect) {
-        let hole = CGRect(
-            x: picture.minX + (crop.cx - crop.w / 2) * picture.width, y: picture.minY + (crop.cy - crop.h / 2) * picture.height,
-            width: crop.w * picture.width, height: crop.h * picture.height
-        )
+    func show(_ crop: Crop, of picture: CGRect, ends: (start: Crop, end: Crop)? = nil) {
+        let hole = crop.place(on: picture), both = CGMutablePath()
+        if let ends { both.addRects([ends.start.place(on: picture), ends.end.place(on: picture)]) }
+        self.ends.path = both
         let path = CGMutablePath()
         path.addRects([picture, hole])
         dark.path = path

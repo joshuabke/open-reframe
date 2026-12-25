@@ -8,7 +8,10 @@ extension Editing {
     var mode: Mode { shot.mode }
 
     /// Autoframe is looking at this Shot.
-    var isBeingFramed: Bool { project.autoframing.run?.wish == wish }
+    private var isBeingFramed: Bool { project.autoframing.run?.wish == wish || isMovementSearched }
+
+    /// The Shot has just been switched to Movement, and a better one is looked for.
+    var isMovementSearched: Bool { project.autoframing.movementSearch == shot.frames }
 
     /// Autoframe cannot look yet, and there is no suggestion from before.
     var isWaitingForCuts: Bool { project.autoframing.waits(for: wish) && !shot.hasSuggestion }
@@ -16,13 +19,13 @@ extension Editing {
     private var wish: Autoframing.Wish { .shot(shot.frames) }
 
     func choose(_ mode: Mode) {
+        // Who chooses another Mode does not want the suggestion any more.
+        if mode != .autoframe, mode != self.mode, isBeingFramed { project.autoframing.cancel() }
         switch mode {
         case .autoframe where shot.hasSuggestion: change { [index] in $0.withMode(.autoframe, at: index) }
         case .autoframe: project.autoframing.start(wish)
-        case .manual, .movement:
-            // Who chooses another Mode does not want the suggestion any more.
-            if isBeingFramed { project.autoframing.cancel() }
-            change { [index] in $0.withMode(mode, at: index) }
+        case .movement: chooseMovement()
+        case .manual: change { [index] in $0.withMode(.manual, at: index) }
         }
     }
 
@@ -50,11 +53,17 @@ extension Shot {
     }
 
     /// How its Crop was found. None after the search for Cuts.
-    var sign: ImageResource? { mode == .autoframe ? .iconAutoframe : isChangedByHand ? .iconMove : nil }
+    var sign: ImageResource? {
+        switch mode {
+        case .autoframe: .iconAutoframe
+        case .movement: .iconMovement
+        case .manual: isChangedByHand ? .iconMove : nil
+        }
+    }
 
     /// The signs on its picture, for VoiceOver.
     var signsInWords: String {
-        [isUnsure ? "Autoframe war hier unsicher" : mode == .autoframe ? "Autoframe" : nil, isChangedByHand ? "einzeln geändert" : nil]
+        [isUnsure ? "Autoframe war hier unsicher" : mode == .autoframe ? "Autoframe" : mode == .movement ? "Bewegung" : nil, isChangedByHand ? "einzeln geändert" : nil]
             .compactMap(\.self).joined(separator: ", ")
     }
 }

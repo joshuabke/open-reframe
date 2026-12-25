@@ -35,12 +35,7 @@ public struct Autoframe: Sendable {
         let study = PictureStudy()
         var found = AutoframeResult()
         for (index, shot) in shots.enumerated() {
-            precondition(!shot.isEmpty && shot.clamped(to: range) == shot)
-            var sightings: [Sighting] = []
-            try await pictures.visit(Self.samples(of: shot, formula.rate)) { number, frame, turn in
-                sightings.append(try await study.sight(frame, number: number - shot.lowerBound, turn: turn))
-            }
-            if let choice = try CropChoice(formula: formula, sourceRatio: sourceRatio, count: shot.count, sightings: sightings).result() {
+            if let choice = try await look(at: shot, in: &pictures, study).result() {
                 found.suggestions.append(Suggestion(
                     shot: shot, crop: choice.crop, confidence: choice.confidence, doubts: choice.doubts, movement: choice.movement
                 ))
@@ -51,6 +46,24 @@ public struct Autoframe: Sendable {
         }
         try Task.checkCancellation()
         return found
+    }
+
+    /// Both ends of a Movement that follows the Subject, or whatever else moves in this Shot. Nil if none makes sense.
+    /// - Parameter shot: its frames.
+    public func movement(in shot: Range<Int>) async throws -> CropPath? {
+        var pictures = ProxyPictures(proxy: proxy, range: range, rate: formula.rate)
+        let path = try await look(at: shot, in: &pictures, PictureStudy()).movement()
+        try Task.checkCancellation()
+        return path
+    }
+
+    private func look(at shot: Range<Int>, in pictures: inout ProxyPictures, _ study: PictureStudy) async throws -> CropChoice {
+        precondition(!shot.isEmpty && shot.clamped(to: range) == shot)
+        var sightings: [Sighting] = []
+        try await pictures.visit(Self.samples(of: shot, formula.rate)) { number, frame, turn in
+            sightings.append(try await study.sight(frame, number: number - shot.lowerBound, turn: turn))
+        }
+        return CropChoice(formula: formula, sourceRatio: sourceRatio, count: shot.count, sightings: sightings)
     }
 
     /// Three frames a second, at least three, with the first and the last one.

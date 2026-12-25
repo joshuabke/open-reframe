@@ -15,6 +15,12 @@ final class Editing {
         case edge
         case soft(pixels: Int, wanted: Int)
         case unsure(String)
+        /// The Movement does not go as far as it is stored.
+        case limited(MovementLimit)
+        /// A Movement is looked for.
+        case searching
+        /// What to do with the two boxes.
+        case howToMove
         /// The video has caught up with the search.
         case waiting
     }
@@ -26,7 +32,20 @@ final class Editing {
     /// The picture on the screen. Its Crop always comes from its own frame number.
     @ObservationIgnored private(set) var picture: PreviewPicture?
 
-    var look = Look.finished
+    /// Movement remembers its own: it begins with the Whole View, where both ends are seen.
+    private var looks = (still: Look.finished, movement: Look.whole)
+    var look: Look {
+        get { isOnMovement ? looks.movement : looks.still }
+        set { if isOnMovement { looks.movement = newValue } else { looks.still = newValue } }
+    }
+    /// The Shot that is looked at is in Movement. While the video runs on into other Shots, nothing around the picture changes.
+    private var isOnMovement: Bool { player.isPlaying ? startedInMovement : mode == .movement }
+    private var startedInMovement = false
+    var isMovementOpen: Bool { isOnMovement && mode == .movement }
+    /// One end of a Movement, and the frame its Shot starts with. See `end`.
+    var picked: (end: Framing.End, shot: Int)?
+    /// The user knows by now how it works.
+    private var hasMovedEnds = false
     /// The bar runs over the whole video, not only over the Shot. That stays when another Shot is picked.
     private(set) var showsWholeVideo = false
     /// The Shot of the frame that is seen.
@@ -39,7 +58,7 @@ final class Editing {
     private(set) var there: Range<Int>
 
     /// The Crop a gesture began with, and the frame its Shot starts with. The index of the Shot may change when Cuts are found.
-    @ObservationIgnored private var start: (crop: Crop, shot: Int)?
+    @ObservationIgnored private var start: (crop: Crop, held: Crop, shot: Int, end: Framing.End?)?
     /// Something else was done while the finger was down. What it still does counts for nothing until it is lifted.
     @ObservationIgnored private var isDropped = false
     /// What the bar runs over while a finger is on it, and whether it goes on afterwards.
@@ -97,16 +116,23 @@ final class Editing {
             if !player.isPlaying { player.show(shots[held].end - 1) }
         }
         if now != index { index = now }
+        if !player.isPlaying { seeMode() }
         // While a finger holds a Shot, the video does not run out of it.
         let repeated = isRepeating || isDragging ? shots[now].frames : nil
         if player.repeated != repeated { player.repeated = repeated }
     }
+
+    private func seeMode() { if startedInMovement != (mode == .movement) { startedInMovement.toggle() } }
 
     func togglePlaying() { if player.isPlaying { pause() } else { play() } }
 
     /// The system may take a moment to make room for the sound. Whoever pauses meanwhile hears nothing.
     func play() {
         starting?.cancel()
+        // Whoever has just placed an end wants to see the whole Movement.
+        if end != nil { player.show(shot.start) }
+        picked = nil
+        seeMode()
         starting = Task {
             await PlayerSound.begin()
             if !Task.isCancelled { player.play() }
@@ -139,7 +165,7 @@ final class Editing {
 
     var stretch: Stretch {
         if let scrubbing { return scrubbing.stretch }
-        if showsWholeVideo { return Stretch(frames: there, share: Double(there.count) / Double(shots.range.count)) }
+        if showsWholeVideo, !isMovementOpen { return Stretch(frames: there, share: Double(there.count) / Double(shots.range.count)) }
         let frames = shot.frames.clamped(to: there)
         // Nobody knows how long the last Shot will be.
         return Stretch(frames: frames, share: shot.end >= there.upperBound && there.upperBound < shots.range.upperBound ? 0.78 : 1)
@@ -147,7 +173,7 @@ final class Editing {
 
     /// - Parameter position: on the bar, 0 to 1.
     func scrub(to position: Double) {
-        if scrubbing == nil { scrubbing = (stretch, player.isPlaying) }
+        if scrubbing == nil { (scrubbing, picked) = ((stretch, player.isPlaying), nil) }
         let stretch = stretch
         player.show(stretch.frames.lowerBound + Int((min(max(position / stretch.share, 0), 1) * Double(stretch.frames.count - 1)).rounded()))
         follow()
@@ -165,6 +191,7 @@ final class Editing {
     }
 
     private func show(_ frame: Int) {
+        picked = nil
         let wasPlaying = player.isPlaying
         player.show(frame)
         follow()
@@ -186,11 +213,18 @@ final class Editing {
 
     /// - Parameter way: all of it since the gesture began.
     /// - Parameter size: of the picture on the screen.
-    func drag(_ way: Fingers.Way, isZooming: Bool, over size: CGSize) {
+    /// - Parameter box: of a Movement, the one the first finger came down in. Two fingers do not pick one.
+    func drag(_ way: Fingers.Way, isZooming: Bool, over size: CGSize, on box: Framing.End? = nil) {
         guard !isDropped, size.width > 0, size.height > 0 else { return }
         let project = project.project, formula = project.formula
         if start == nil {
-            start = (project.crop(at: player.frame), shot.start)
+            if isMovementOpen, look == .whole, !isZooming, box != end { pick(box) }
+            start = (project.crop(at: player.frame), held(of: end), shot.start, end)
+            if mode == .movement {
+                hasMovedEnds = true
+                // What it finds would come too late.
+                if isMovementSearched { self.project.autoframing.cancel() }
+            }
             isDragging = true
             follow()
         }
@@ -199,11 +233,16 @@ final class Editing {
         if look == .finished { (way.x, way.y) = start.crop.shift(draggingPictureX: way.x, y: way.y) }
         self.project.gesture { shots in
             let index = shots.index(at: start.shot) ?? 0
-            return shots.dragged(index, x: way.x, y: way.y, with: formula).pinched(index, by: way.scale)
+            return shots.dragged(index, x: way.x, y: way.y, of: start.end, with: formula).pinched(index, by: way.scale, of: start.end)
         }
         if self.isZooming != isZooming { self.isZooming = isZooming }
-        let isHeldBack = !isZooming && self.project.project.crop(at: player.frame).isHeldBack(from: start.crop, x: way.x, y: way.y)
+        let isHeldBack = !isZooming && held(of: start.end).isHeldBack(from: start.held, x: way.x, y: way.y)
         if self.isHeldBack != isHeldBack { self.isHeldBack = isHeldBack }
+    }
+
+    /// The Crop that stops at the edge. Both ends of a Movement stop together, so one of them is enough.
+    private func held(of end: Framing.End?) -> Crop {
+        project.project.formula.effective(shot.framing.path[end ?? .start], zoom: shot.framing.zoom)
     }
 
     /// All fingers are lifted.
@@ -231,19 +270,20 @@ final class Editing {
     /// Without fingers on the picture, for VoiceOver.
     func move(x: Double, y: Double) {
         let formula = project.project.formula
-        change { [index] in $0.dragged(index, x: x, y: y, with: formula) }
+        change { [index, end] in $0.dragged(index, x: x, y: y, of: end, with: formula) }
     }
 
     func zoom(by step: Double) {
         let zoom = min(max(zoom + step, 1), Framing.highestZoom)
-        change { [index] in $0.zoomed(index, to: zoom) }
+        change { [index, end] in $0.zoomed(index, to: zoom, of: end) }
     }
 
-    var zoom: Double { shot.framing.zoom }
+    /// Of the picked end, if there is one.
+    var zoom: Double { shot.framing.zoomValue(of: end) }
 
     func resetZoom() {
         guard abs(zoom - 1) > 0.001 else { return }
-        change { [index] in $0.zoomed(index, to: 1) }
+        change { [index, end] in $0.zoomed(index, to: 1, of: end) }
         say("Zoom zurückgesetzt")
     }
 
@@ -251,8 +291,11 @@ final class Editing {
         if isHeldBack { return .edge }
         if player.isWaiting { return .waiting }
         if shot.isUnsure { return isDragging ? nil : .unsure(shot.doubtInWords) }
-        let (pixels, wanted) = (project.project.pixelsAcross(shot), project.project.film(.social).width)
-        return pixels < wanted && shot.framing.zoom > 1.05 ? .soft(pixels: pixels, wanted: wanted) : nil
+        if let limit = shot.movementLimit(with: project.project.formula) { return .limited(limit) }
+        if isMovementSearched { return .searching }
+        if isMovementOpen, look == .whole, !hasMovedEnds { return .howToMove }
+        let (pixels, wanted) = (project.project.pixelsAcross(shot, at: end), project.project.film(.social).width)
+        return pixels < wanted && zoom > 1.05 ? .soft(pixels: pixels, wanted: wanted) : nil
     }
 
     // MARK: Edits
@@ -261,6 +304,7 @@ final class Editing {
         dropDragging()
         project.edit(edit)
         follow()
+        seeMode()
     }
 
     func undo() { goBack(project.undo) }
@@ -275,6 +319,7 @@ final class Editing {
             show(shots[changed].start)
         }
         follow()
+        seeMode()
     }
 
     func copyPrevious() { change { [index] in $0.likePrevious(index) } }

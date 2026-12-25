@@ -194,6 +194,22 @@ extension TestVideo {
         }
     }
 
+    /// A disc goes from one side to the other in eight seconds, or from the top to the bottom.
+    @Test(arguments: [0, 90]) func theMovementHitsWhatMoves(_ rotation: Int) async throws {
+        let scenes = [Scene(length: 200, look: 5, objects: .across), Scene(length: 60, look: 5, objects: .left), Scene(length: 60, look: 3, objects: .none)]
+        try await TestVideo.stills(scenes, rotation: rotation).suggest(rotation == 0 ? .portrait : TargetRatio(16, 9)!) { autoframe, _ in
+            let path = try #require(try await autoframe.movement(in: 0 ..< 200))
+            for frame in 0 ..< 200 {
+                let crop = autoframe.formula.crop(path, zoom: 1, at: frame, of: 200), disc = Scene.Objects.across(frame, of: 200)
+                let (centre, size) = rotation == 0 ? (crop.cx, crop.w) : (crop.cy, crop.h)
+                #expect(abs(disc - centre) + 0.06 < size / 2, "frame \(frame): \(disc) and \(centre)")
+            }
+            // It goes round in one place, and here is nothing at all.
+            #expect(try await autoframe.movement(in: 200 ..< 260) == nil)
+            #expect(try await autoframe.movement(in: 260 ..< 320) == nil)
+        }
+    }
+
     @Test func twoPeopleAreUnsure() async throws {
         try await TestVideo.stills([Scene(length: 30, still: .init(name: "k01"))]).suggest { autoframe, _ in
             let found = try await autoframe.run([0 ..< 30]).suggestions

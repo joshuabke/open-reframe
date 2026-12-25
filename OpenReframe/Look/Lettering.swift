@@ -60,15 +60,20 @@ struct Lettering {
     /// For a few words in a text of another kind.
     func font(for size: DynamicTypeSize) -> Font { font(size: scaled(for: size), isBold: false) }
 
+    /// For what is not drawn by SwiftUI.
+    func uiFont(for size: DynamicTypeSize) -> UIFont { uiFont(size: scaled(for: size), isBold: UIAccessibility.isBoldTextEnabled) }
+
+    fileprivate func font(size: CGFloat, isBold: Bool) -> Font { Font(uiFont(size: size, isBold: isBold)) }
+
     /// Instrument Sans is one file with two axes. All digits are equally wide, so numbers that change do not jump.
-    fileprivate func font(size: CGFloat, isBold: Bool) -> Font {
+    private func uiFont(size: CGFloat, isBold: Bool) -> UIFont {
         let axes: [Int: CGFloat] = [0x7767_6874: min(weight + (isBold ? 100 : 0), 700), 0x7764_7468: width]
         let digits: [[String: Any]] = [[kCTFontOpenTypeFeatureTag as String: "tnum", kCTFontOpenTypeFeatureValue as String: 1]]
-        return Font(UIFont(descriptor: UIFontDescriptor(fontAttributes: [
+        return UIFont(descriptor: UIFontDescriptor(fontAttributes: [
             .name: "InstrumentSans-Regular",
             UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): axes,
             UIFontDescriptor.AttributeName(rawValue: kCTFontFeatureSettingsAttribute as String): digits,
-        ]), size: size))
+        ]), size: size)
     }
 
     /// Height of a line in the font itself, as a multiple of the size.

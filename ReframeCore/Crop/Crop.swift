@@ -74,14 +74,21 @@ public struct CropFormula: Hashable, Sendable {
     /// The two ends as they will be in a Shot of `n` frames: a movement that is too fast gets shorter from both.
     public func ends(_ path: CropPath, zoom: Double, of n: Int) -> (start: Crop, end: Crop) {
         let (a, b) = (effective(path.start, zoom: zoom), effective(path.end, zoom: zoom))
-        let (w, h) = (min(a.w, b.w), min(a.h, b.h))
-        let d = max(abs(b.cx - a.cx) / w, abs(b.cy - a.cy) / h, abs(b.w - a.w) / w)
-        // 1.875 is the steepest point of the curve.
-        let q = d == 0 ? 1 : min(1, vmax * Double(n - 1) / rate.framesPerSecond / (1.875 * d))
+        let q = share(a, b, of: n)
         if q == 1 { return (a, b) }
         let m = Crop.lerp(a, b, 0.5)
         return (Crop.lerp(m, a, q), Crop.lerp(m, b, q))
     }
+
+    /// So much of the way between two Crops fits into `n` frames, 0 to 1.
+    func share(_ a: Crop, _ b: Crop, of n: Int) -> Double {
+        let (w, h) = (min(a.w, b.w), min(a.h, b.h))
+        let d = max(abs(b.cx - a.cx) / w, abs(b.cy - a.cy) / h, abs(b.w - a.w) / w)
+        return d == 0 ? 1 : min(1, longestWay(in: n) / d)
+    }
+
+    /// How far a Movement can go in `n` frames, in widths of the Crop. 1.875 is the steepest point of the curve.
+    func longestWay(in n: Int) -> Double { vmax * Double(n - 1) / rate.framesPerSecond / 1.875 }
 
     /// The Crop in frame `k` of the `n` frames of a Shot.
     public func crop(_ path: CropPath, zoom: Double, at k: Int, of n: Int) -> Crop {

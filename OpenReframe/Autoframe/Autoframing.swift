@@ -27,6 +27,8 @@ final class Autoframing {
     /// Shots that are finished. Apart from `run`, so that only the views that show it are drawn again.
     private(set) var done = 0
     private(set) var note: Note?
+    /// The Shot for which a Movement is looked for. That is no run: it gives way to everything else.
+    private(set) var movementSearch: Range<Int>?
     /// The overview shows only the Shots with a "?".
     var showsOnlyUnsure = false
 
@@ -54,6 +56,7 @@ final class Autoframing {
         let start = project.project.shots
         let shots = if case .shot(let frames) = wish { [frames] } else { start.forAutoframe }
         guard !shots.isEmpty else { return end(.allChangedByHand) }
+        cancel()
         (run, done, note, isUntold) = (Run(wish: wish, count: shots.count), 0, nil, false)
         let (last, autoframe) = (work, project.autoframe)
         work = Task { [project] in
@@ -82,17 +85,49 @@ final class Autoframing {
         }
     }
 
+    /// For a Shot that was just switched to Movement. What it began with stays until something better is found. If nothing is,
+    /// if Autoframe is running or the end of the Shot is not found yet, that is not worth a word.
+    func findMovement(in shot: Range<Int>) {
+        guard run == nil, !waits(for: .shot(shot)) else { return }
+        cancel()
+        movementSearch = shot
+        let (last, autoframe, start) = (work, project.autoframe, project.project.shots)
+        work = Task { [project] in
+            await last?.value
+            do {
+                let found = try await autoframe.movement(in: shot)
+                #if DEBUG
+                await TestHooks.holdMovement()
+                #endif
+                // The finger comes first.
+                while project.isInGesture { try await Task.sleep(for: .milliseconds(50)) }
+                try Task.checkCancellation()
+                movementSearch = nil
+                guard let found else { return }
+                let before = project.project.shots
+                project.complete { $0.withMovement(found, for: shot, since: start) }
+                if project.project.shots != before { AccessibilityNotification.Announcement("Start und Ende folgen jetzt dem, was sich bewegt.").post() }
+            } catch {
+                // There may be another one by now.
+                guard !Task.isCancelled else { return }
+                Logger.app.error("movement: \(error.logText, privacy: .public)")
+                movementSearch = nil
+            }
+        }
+    }
+
     /// Nothing has changed until then, so nothing has to be taken back.
     func cancel() {
         work?.cancel()
-        run = nil
+        (run, movementSearch) = (nil, nil)
     }
 
     /// By the background or an export, which both need the decoder.
     /// - Parameter isLeaving: nobody sees it now, so it is said when the app is back.
     func interrupt(isLeaving: Bool = false) {
-        guard run != nil else { return }
+        let isRun = run != nil
         cancel()
+        guard isRun else { return }
         (note, isUntold) = (.interrupted, isLeaving)
     }
 
