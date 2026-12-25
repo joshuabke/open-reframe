@@ -58,7 +58,7 @@ enum TestHooks {
 
     /// Time for a second tap.
     static func openSlowly() async {
-        if value("STALL") == "opening" { try? await Task.sleep(for: .seconds(2)) }
+        if value("STALL") == "opening" { try? await Task.sleep(for: .seconds(4)) }
     }
 
     /// The search stands still after so many frames until it is cancelled. That happens once in each start of the app.
