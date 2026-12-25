@@ -100,15 +100,22 @@ One folder per Project with a random id, in Application Support:
 | `thumbs/` | one picture per Shot, named after its middle frame, and `cover.jpg` for the Library |
 | `export.mp4` | the last finished export |
 
-A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence, "movement possible" and changed by hand. The Shots always cover the whole Range without a gap, so the Range is not stored a second time; before the search for Cuts it is one Shot.
+A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence, "movement possible" and changed by hand. The Shots always cover the whole Range without a gap, so the Range is not stored a second time. What the search for Cuts has not reached yet is stored there too, marked as unsearched.
 
 - Every change is saved at once, a gesture at its end, in the background, in order and atomically: first a draft, completely on the disk, then it takes the name `project.json`. If the disk is full, the old file stays and the change is kept in memory for the next attempt.
 - Fields a version does not know survive reading and writing, at any depth. Those of a Shot move with it through split, join and undo. This works because a field never changes its meaning: a new meaning gets a new name. The higher format version stays in the file.
 - A file that cannot be read, or whose values do not fit together, is never overwritten. The Project stays in the Library and can only be deleted.
 - A new Project is put together under a name that starts with `.new-`, and a deleted one first gets a name that starts with `.deleted-`. The next start of the app deletes what a crash leaves of them.
 - Splitting a Shot gives both parts its Framing. Of two joined Shots the first one decides.
-- With another Range the search runs again, because the Proxy has to match. In the part that has been searched before, Shots and Cuts stay as the user left them; the new Cuts count only outside. Undo starts anew. Another target ratio changes nothing that is stored.
+- With another Range the search runs again, because the Proxy has to match. In the part that has been searched before, Shots and Cuts stay as the user left them; the new Cuts count only outside. Undo starts anew. Another target ratio changes nothing that is stored. If the new search meets a Shot from before and there is no Cut, the two become one: with the Framing of the one that was changed by hand, otherwise of the older one. If both were changed, they stay two.
 - Undo and redo keep whole Shot lists as values, in memory, until the Project is closed.
+- **Shots can be changed while the search is running.** With every finished piece the new Cuts are added:
+  - The last Shot found is open and reaches to the end of what has been searched. It can be changed like any other and keeps its Framing when it gets longer or a Cut ends it.
+  - Behind it lies the rest. It has no Shots, cannot be changed by itself and is not exported, but "All Shots" changes it too. A new Shot takes its Framing from there: the centre, or where "All Shots" has put the video.
+  - The Cuts go into the present Shots, into those a gesture began with and into every step of undo and redo. So undo never removes a Cut that was found, and a Cut never removes a step. Only a step that does nothing any more goes, because the user had split a Shot where the Cut is now.
+  - Whether there is a Cut in the last frames of a piece is certain only with the next one, and what is black needs its end. `searched` in `project.json` ends where everything is certain, so a Cut that lies before the end of the open Shot is still added. It splits the Shot there: the part before it keeps the Framing.
+  - Before the end of `searched` no Cut is ever added, so what the user has joined stays joined. The state of the pieces and the Project are written one after the other, in this order. If the app is closed in between, the Cuts are added at the next start, and none twice.
+  - The index of a Shot can change with a new Cut, the frame it starts with cannot. A gesture finds its Shot by that frame.
 - Projects are left out of the iCloud backup: they are large, and Shots without their video are of no use. On a new iPhone the Library is empty.
 - The user's file name is only a display name. It is never part of a path.
 
@@ -149,7 +156,9 @@ iOS takes decoder and writer away when the app goes to the background, and the p
 
 A piece counts only when its film and its state are both completely written, the state last. The film is written first under a name of its own in every pass, and passes in the same folder run one after the other: one that was cancelled needs a moment to stop. If the disk is full, the finished pieces stay and the pass can go on later.
 
-The pass itself reports only the number of finished frames. The Shots found so far are read from the state of the last finished piece, and their pictures from its film. The last Shot has no picture yet, because its end is not known.
+After every frame the pass reports how many are finished, and after every piece the Cuts that are certain by then. They are also in the state of the last finished piece. The pictures of the Shots come from the films. The last Shot has no picture yet, because its end is not known.
+
+The pass can be told to wait. It stops before its next frame and goes on there, and the piece it is working on is not lost. So playing and dragging can come first if an iPhone cannot decode both; whether that is needed has to be measured.
 
 ## Suggestions
 
@@ -171,6 +180,9 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 - Drawing waits neither for the GPU nor for the main thread: one picture is on its way, and of those that come in the meantime only the last one counts. The frame around the Crop moves in the same transaction as the picture.
 - The picture on the screen has the size of its place in pixels, so it is as sharp as the Proxy allows. Pixels that are missing in the Source are not seen here; the editor says so in words.
 - The app is heard with the ringer switched off. Music from other apps goes on until something is played here.
+- **While the pass is running** the film has the finished pieces and grows with every one. A composition cannot change while it is played. So shortly before the end of what is there, a second player gets the longer film ready and starts at the moment the first one ends, by the same clock. Picture and sound come from one composition each, so they stay together. While nothing is played, the longer film is taken when a frame from it is asked for.
+- If the player catches up with the pass, the last picture stays and it reports that it waits. With the next piece it goes on by itself. `play` on the last picture there is waits too, instead of going back to the start.
+- The sound is put into every longer film as a whole, so it has no seam between two pieces.
 - If a piece of the Proxy is missing or damaged, the pass makes it again on request. The Shots stay as they are.
 
 ## Editor

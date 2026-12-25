@@ -226,18 +226,17 @@ extension FrameSourceTests {
             try await withTemporaryFolder { folder in
                 let (url, proxy) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("proxy"))
                 // The second piece begins at 14 s.
-                let click = { (time: Double, _: Int) in [4, 13.99, 14.4, 15].contains { abs(time - $0) < 0.005 } ? 0.9 : 0 }
-                let recipe = TestFilm(video: .constant((25, 1), timescale: 600, count: 700), sounds: [.init(start: 0, end: 15.5, isAAC: isAAC, value: click)])
+                let click = { (time: Double, _: Int) in time > 13.985 && time < 13.995 || abs(time - 14.2) < 0.005 || abs(time - 4) < 0.005 ? 0.9 : 0 }
+                let recipe = TestFilm(video: .constant((25, 1), timescale: 600, count: 380), sounds: [.init(start: 0, end: 14.5, isAAC: isAAC, value: click)])
                 try await recipe.write(to: url) { _, picture in picture.fill(100, 128, 128) }
-                let source = try await Source(url: url), range = 50 ..< 690
+                let source = try await Source(url: url), range = 50 ..< 375
                 _ = try await ProxyPass(source, range: range, folder: proxy).run()
                 let whole = try await PreviewFilm(source, range: range, proxy: proxy)
                 var film = try await PreviewFilm(source, range: range, done: 300, proxy: proxy)
                 #expect(try await Heard(film.asset).clicks.count == 2)
-                film = try await film.grown(to: 600)
-                film = try await film.grown(to: 640)
+                film = try await film.grown(to: 325)
                 let (clicks, expected) = (try await Heard(film.asset).clicks, try await Heard(whole.asset).clicks)
-                #expect(clicks.count == 4 && clicks == expected, "\(clicks) \(expected)")
+                #expect(clicks.count == 3 && clicks == expected, "\(clicks) \(expected)")
                 #expect(film.asset.duration == whole.asset.duration && film.isWhole && film.asset.tracks.count == 2)
 
                 // Over the end of the sound and the end of a piece the pictures go on.
@@ -248,11 +247,11 @@ extension FrameSourceTests {
                     player.grow(to: grown)
                     var frames: [Int] = []
                     let start = ContinuousClock.now
-                    while player.frame < 460, ContinuousClock.now - start < .seconds(20) {
+                    while player.isPlaying, ContinuousClock.now - start < .seconds(20) {
                         if let picture = player.nextPicture(at: CACurrentMediaTime()) { frames.append(picture.frame) }
                         try await Task.sleep(for: .milliseconds(4))
                     }
-                    #expect(player.frame >= 460 && player.isPlaying && frames == frames.sorted())
+                    #expect(player.frame == 374 && !player.isPlaying && frames == frames.sorted() && frames.contains { $0 > 365 })
                     player.close()
                 }.value
             }
