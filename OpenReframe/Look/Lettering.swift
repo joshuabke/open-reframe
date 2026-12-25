@@ -25,6 +25,8 @@ struct Lettering {
     static var button: Lettering { Lettering(size: 17, weight: 600) }
     static var quietButton: Lettering { Lettering(size: 16, weight: 500) }
     static var choice: Lettering { Lettering(size: 14, weight: 500, growsLike: .footnote) }
+    static var choiceRow: Lettering { Lettering(size: 16, weight: 500) }
+    static var choiceNote: Lettering { Lettering(size: 13.5, lineHeight: 1.3, growsLike: .footnote) }
     static var chosen: Lettering { Lettering(size: 14, weight: 600, growsLike: .footnote) }
     static var percent: Lettering { Lettering(size: 60, weight: 600, width: 85, lineHeight: 1, tracking: -0.03, growsLike: .largeTitle) }
     static var value: Lettering { Lettering(size: 15, growsLike: .subheadline) }
@@ -62,6 +64,9 @@ struct Lettering {
 
     /// For what is not drawn by SwiftUI.
     func uiFont(for size: DynamicTypeSize) -> UIFont { uiFont(size: scaled(for: size), isBold: UIAccessibility.isBoldTextEnabled) }
+
+    /// For what is drawn into a picture and does not grow with the text.
+    var fixedFont: UIFont { uiFont(size: size, isBold: false) }
 
     fileprivate func font(size: CGFloat, isBold: Bool) -> Font { Font(uiFont(size: size, isBold: isBold)) }
 

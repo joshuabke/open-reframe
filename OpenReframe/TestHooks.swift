@@ -13,6 +13,9 @@ enum TestHooks {
     /// Every test has a Library of its own.
     static var library: URL? { value("LIBRARY").map { URL(filePath: $0, directoryHint: .isDirectory) } }
 
+    /// Every test begins without settings. They stay from one start of the app to the next.
+    static var settings: UserDefaults? { library.flatMap { UserDefaults(suiteName: $0.deletingLastPathComponent().lastPathComponent) } }
+
     /// Instead of the picker of Files.
     static var file: URL? { value("FILE").map { URL(filePath: $0, directoryHint: .notDirectory) } }
 
@@ -136,8 +139,8 @@ enum TestHooks {
         wasExportHeld.withLock { $0 = true }
     }
 
-    /// How often something was drawn or loaded, for a test that finds it in a file at this place after every drag in the
-    /// overview.
+    /// How often something was drawn or loaded, for a test that finds it in a file at this place: after every drag in the
+    /// overview, and whenever an overlay was drawn.
     @MainActor static func count(_ what: String) { if value("COUNTS") != nil { counts[what, default: 0] += 1 } }
 
     @MainActor static func saveCounts() {

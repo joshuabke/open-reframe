@@ -24,3 +24,4 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Doubt | | A reason why the Confidence is not higher, such as "only one of two people fits". |
 | Finished View | Fertiges Bild | The editor's default: only the Crop, as large as possible, on black. |
 | Whole View | Ganzes Bild | The whole Source picture with the frame on it, dimmed outside. |
+| Overlay | Oberfläche | The interface of TikTok, Instagram, Facebook or YouTube, laid over the Finished View to see what it will cover. Never part of the film. |

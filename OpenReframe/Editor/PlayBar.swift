@@ -7,6 +7,8 @@ import SwiftUI
 /// between the two and says how long what the bar shows is.
 struct PlayBar: View {
     let editing: Editing
+    /// With another app's interface over the picture, the picture ends above the bar.
+    static let height: CGFloat = 54
 
     var body: some View {
         HStack(spacing: 6) {
@@ -22,8 +24,15 @@ struct PlayBar: View {
             }
         }
         .padding(EdgeInsets(top: 4, leading: 4, bottom: 6, trailing: 12))
+        .frame(minHeight: Self.height)
         .foregroundStyle(.overPicture)
-        .background(LinearGradient(colors: [.clear, .stage.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+        .background {
+            if editing.shownOverlay == nil {
+                LinearGradient(colors: [.clear, .stage.opacity(0.72)], startPoint: .top, endPoint: .bottom)
+            } else {
+                Color.stage
+            }
+        }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 

@@ -10,6 +10,7 @@ struct PictureView: UIViewRepresentable {
     // Everything the picture depends on, so that SwiftUI calls `updateUIView` when it changes.
     let project: Project
     let look: Editing.Look
+    let overlay: AppOverlay?
     let isDragging: Bool
     let isMovement: Bool
     let end: Framing.End?
@@ -21,6 +22,7 @@ struct PictureView: UIViewRepresentable {
     final class Stage: UIView {
         private let editing: Editing
         private let corner = UIView()
+        private let overlay = OverlayLayer()
         private let frameOfAll = CropFrame(lineWidth: 2, dimming: 0.62)
         private let ends = EndsView()
         private let frameInCorner = CropFrame(lineWidth: 1.5, dimming: 0.6)
@@ -38,6 +40,7 @@ struct PictureView: UIViewRepresentable {
             clipsToBounds = true
             layer.addSublayer(editing.screens.large.layer)
             layer.addSublayer(frameOfAll)
+            layer.addSublayer(overlay.layer)
             addSubview(ends)
             corner.layer.addSublayer(editing.screens.small.layer)
             corner.layer.addSublayer(frameInCorner)
@@ -87,11 +90,16 @@ struct PictureView: UIViewRepresentable {
             guard let picture = editing.picture, bounds.width > 0, bounds.height > 0 else { return }
             let project = editing.project.project
             let (crop, all, isWhole) = (project.crop(at: picture.frame), Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), editing.look == .whole)
-            let place = fitted(isWhole ? project.source.aspectRatio : project.targetRatio.value, in: bounds)
+            let shown = editing.shownOverlay
+            // The bar must not lie on the text of the other app.
+            let space = shown == nil ? bounds : bounds.divided(atDistance: PlayBar.height, from: .maxYEdge).remainder
+            let place = fitted(isWhole ? project.source.aspectRatio : project.targetRatio.value, in: space)
             self.place = place
             let shot = project.shots.index(at: picture.frame).map { project.shots[$0] }
             let movement = editing.isMovementOpen && shot?.mode == .movement ? shot?.ends(with: project.formula) : nil
-            editing.screens.large.show(picture, isWhole ? all : crop, in: place, scale: traitCollection.displayScale) { [frameOfAll, ends, end = editing.end] in
+            let scale = traitCollection.displayScale
+            editing.screens.large.show(picture, isWhole ? all : crop, in: place, scale: scale) { [frameOfAll, overlay, ends, end = editing.end] in
+                overlay.show(shown, over: place, scale: scale)
                 frameOfAll.isHidden = isWhole && movement != nil
                 if isWhole { frameOfAll.show(crop, of: place) } else { frameOfAll.show(place) }
                 if isWhole, let movement { ends.show(movement, crop, picked: end, on: place) } else { ends.hide() }
@@ -103,7 +111,7 @@ struct PictureView: UIViewRepresentable {
                 let size = ratio > 1 ? CGSize(width: 116, height: 116 / ratio) : CGSize(width: 150 * ratio, height: 150)
                 corner.frame = CGRect(x: bounds.width - 10 - size.width, y: 10, width: size.width, height: size.height)
                 let place = CGRect(origin: .zero, size: size)
-                editing.screens.small.show(picture, all, in: place, scale: traitCollection.displayScale) { [frameInCorner] in
+                editing.screens.small.show(picture, all, in: place, scale: scale) { [frameInCorner] in
                     frameInCorner.show(crop, of: place, ends: movement)
                 }
             }
