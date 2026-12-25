@@ -262,7 +262,7 @@ public struct FrameSource: AsyncSequence, Sendable {
             // the part of the edit list: a reader that goes on into the next one now and then hangs.
             let end = isAlone ? start + CMTime(value: 1, timescale: timeline.timescale) : timeline.endOfPart(with: index)
             // It decodes everything from the keyframe on before it hands out the first picture. A second for ten pictures is
-            // more than ten times what a Mac needs for large ones.
+            // more than three times what an iPhone needs for the largest ones.
             let entry = timeline.entries.partitioningIndex { $0 > index } - 1
             let way = entry >= 0 ? index - timeline.entries[entry] : index
             return PictureReader(

@@ -5,8 +5,8 @@ import Foundation
 /// An `AVAssetReader` did not come back. With a good file too it now and then waits for ever, seen when it read across two
 /// parts of an edit list. To read the same place again with a new one helps.
 struct ReaderHangs: Error {
-    /// How long somebody waits for one picture or piece of sound. On a Mac one of 5760x4320 takes about 10 ms, so a hot
-    /// iPhone may be a thousand times slower. And a bar that stands still for 20 seconds still finds patience.
+    /// How long somebody waits for one picture or piece of sound. The slowest one measured on
+    /// an iPhone, HEVC with 7680x4320 and 4:2:2, takes 28 ms. That leaves a lot of room for a hot one.
     @TaskLocal static var limit = 20
 }
 
