@@ -366,7 +366,7 @@ final class EditorTests: EditorCase {
             tap("Export")
             XCTAssert(app.buttons["H.264, Läuft überall, HDR wird zu normalen Farben"].waitForExistence(timeout: 20))
             XCTAssert(app.buttons["HEVC, 10 Bit, Bleibt HDR, nicht für jedes Gerät"].exists)
-            words("Bilder/s, HDR")
+            words("Bilder/\u{2060}s, HDR")
             sleep(1)
             picture("export-hdr-\(look)")
         }

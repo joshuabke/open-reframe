@@ -94,7 +94,7 @@ private struct ExportChoice: View {
             ShotPicture(project: project, frames: shot.frames, framing: shot.framing).frame(width: width, height: width / ratio).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: video.name).lettering(.heading).lineLimit(3).truncationMode(.middle)
-                Text("\(video.shots.count == 1 ? "1 Shot" : "\(video.shots.count) Shots") in \(video.targetRatio.description), \(Texts.clock(seconds.rounded())) \(seconds < 3600 ? "min" : "h"), \(Texts.rate(video.timeline.rate.framesPerSecond))\u{A0}Bilder/s\(video.source.isHDR ? ", HDR" : "")")
+                Text("\(video.shots.count == 1 ? "1 Shot" : "\(video.shots.count) Shots") in \(video.targetRatio.description), \(Texts.clock(seconds.rounded())) \(seconds < 3600 ? "min" : "h"), \(Texts.rate(video.timeline.rate.framesPerSecond))\u{A0}Bilder/\u{2060}s\(video.source.isHDR ? ", HDR" : "")")
                     .lettering(.small).foregroundStyle(.muted)
             }
         }
