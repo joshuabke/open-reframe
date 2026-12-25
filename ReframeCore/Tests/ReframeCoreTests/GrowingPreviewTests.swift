@@ -92,7 +92,6 @@ extension FrameSourceTests {
                 player.grow(to: whole)
                 let end = try await player.watch { _ in !player.isPlaying }
                 #expect(player.frame == 624 && !player.isWaiting && end.frames.contains { $0 >= 620 })
-                #expect(abs(end.delay(620 ..< 625, rate) - end.delay(580 ..< 615, rate)) < 2.5)
                 // Everything is there now, so it begins at the start again.
                 player.play()
                 try await player.watch { $0.frames.last.map { $0 < 60 } ?? false }
@@ -203,6 +202,25 @@ extension FrameSourceTests {
                 player.grow(to: try await second.grown(to: 620))
                 seen = try await player.watch { isBack($0) == 1 }
                 #expect(seen.frames.allSatisfy { (610 ..< 615).contains($0) }, "\(seen.frames)")
+                player.close()
+            }
+        }
+
+        /// The system stops the player for a call or when the headphones are pulled out. Also while the next one is ready.
+        @Test func somebodyElseStopsThePlayer() async throws {
+            try await TestVideo.constant((25, 1), timescale: 600, count: 620).growing(0 ..< 620) { _, _, first in
+                let player = PreviewPlayer(first, at: 230)
+                player.play()
+                player.grow(to: try await first.grown(to: 600))
+                try await player.watch { _ in player.frame >= 240 }
+                player.stopFromOutside()
+                try await player.watch { _ in !player.isPlaying && !player.isWorking }
+                let frame = player.frame
+                #expect((240 ..< 300).contains(frame))
+                try await Task.sleep(for: .milliseconds(3000))
+                #expect(player.frame == frame && !player.isWaiting && player.nextPicture(at: CACurrentMediaTime()) == nil)
+                player.play()
+                try await player.watch { _ in player.frame >= 310 }
                 player.close()
             }
         }

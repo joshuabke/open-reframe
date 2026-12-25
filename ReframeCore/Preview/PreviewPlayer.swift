@@ -252,9 +252,18 @@ public struct PreviewPicture: @unchecked Sendable {
         if event == .failed, deck !== previous { return fail(deck) }
         guard deck === self.deck, isPlaying, !isWaiting, !isSeeking else { return }
         if event == .ended { return ended() }
-        // Somebody else stopped the player: a call, the headphones that were pulled out.
-        if deck.player.rate == 0, deck.player.currentTime() < deck.film.clock.middle(of: min(goal, end) - 1) { pause() }
+        // At the end of the film it stops as well, and that is reported right after this. The time does not tell the two
+        // apart: on a slow machine it can be zero at that moment. If nothing follows, somebody else has stopped the player:
+        // a call, the headphones that were pulled out.
+        guard deck.player.rate == 0 else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            if deck === self.deck, isPlaying, !isWaiting, !isSeeking, deck.player.rate == 0 { pause() }
+        }
     }
+
+    /// For tests: as the system does it.
+    func stopFromOutside() { deck?.player.pause() }
 
     private func ended() {
         if nextStart != nil {
