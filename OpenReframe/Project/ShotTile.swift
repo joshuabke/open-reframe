@@ -13,8 +13,21 @@ struct ShotTile: View {
     var isOpen = false
     var showsLength = false
 
+    private var length: Double { project.project.timeline.rate.seconds(of: frames.count) }
+
     var body: some View {
-        let length = project.project.timeline.rate.seconds(of: frames.count)
+        // An element with a name stays in the tree for VoiceOver, even if it is hidden. So the open one gets none.
+        if isOpen {
+            tile.accessibilityHidden(true)
+        } else {
+            tile
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Shot \(number)")
+                .accessibilityValue(showsLength ? Text(Duration.seconds(length), format: .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: 1))) : Text(verbatim: ""))
+        }
+    }
+
+    private var tile: some View {
         VStack(alignment: .leading, spacing: 5) {
             picture
                 .aspectRatio(project.project.targetRatio.value, contentMode: .fit)
@@ -32,10 +45,6 @@ struct ShotTile: View {
                 .minimumScaleFactor(0.7)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Shot \(number)")
-        .accessibilityValue(showsLength ? Text(Duration.seconds(length), format: .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: 1))) : Text(verbatim: ""))
-        .accessibilityHidden(isOpen)
     }
 
     /// The whole picture lies behind, moved and sized so that the Crop fills the tile.
