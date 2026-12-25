@@ -12,11 +12,12 @@ OpenReframe/           the app: SwiftUI screens, player view, import, share
 OpenReframeUITests/
 ReframeCore/           Swift package for iOS and macOS, no SwiftUI
   Timeline/            frame index, constant rate, FrameSource
-  Crop/                the formula, Key Crops, Zoom Factor, drag and pinch
+  Crop/                the formula, Key Crops, Zoom Factor, drag and pinch, what the fingers mean
   Cuts/                the search for Cuts and its second check
   Proxy/               the pass over the Source, the pieces and their state
   Suggest/             Autoframe and suggestions for Movement
   Render/              the Metal drawing routine, export
+  Preview/             the player of the editor and its picture on the screen
   Projects/            files, autosave, undo
   Pictures/            the small pictures of the Shots, and what the pass has found so far
   Import/              picking a part of a long video, what errors mean, what the log may say
@@ -101,7 +102,7 @@ One folder per Project with a random id, in Application Support:
 
 A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence, "movement possible" and changed by hand. The Shots always cover the whole Range without a gap, so the Range is not stored a second time; before the search for Cuts it is one Shot.
 
-- Every change is saved at once, in the background, in order and atomically: first a draft, completely on the disk, then it takes the name `project.json`. If the disk is full, the old file stays and the change is kept in memory for the next attempt.
+- Every change is saved at once, a gesture at its end, in the background, in order and atomically: first a draft, completely on the disk, then it takes the name `project.json`. If the disk is full, the old file stays and the change is kept in memory for the next attempt.
 - Fields a version does not know survive reading and writing, at any depth. Those of a Shot move with it through split, join and undo. This works because a field never changes its meaning: a new meaning gets a new name. The higher format version stays in the file.
 - A file that cannot be read, or whose values do not fit together, is never overwritten. The Project stays in the Library and can only be deleted.
 - A new Project is put together under a name that starts with `.new-`, and a deleted one first gets a name that starts with `.deleted-`. The next start of the app deletes what a crash leaves of them.
@@ -162,7 +163,24 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 
 ## Preview
 
-`AVPlayer` plays a composition of all Proxy pieces with the sound of the Source. A video output hands over each picture with its time, the time gives the frame number, and the drawing routine draws `crop(k, n)` of exactly this picture, in the Shot this frame belongs to. Picture and Crop can never be one frame apart. At the end of a Shot it goes on into the next one. Repeating one Shot is an option that is off at first; then the player jumps back, and the last picture stays until the first one is there.
+`AVPlayer` plays a composition of all Proxy pieces with the sound of the Source. A video output hands over each picture with its time, the time gives the frame number, and the drawing routine draws `crop(k, n)` of exactly this picture, in the Shot this frame belongs to. Picture and Crop can never be one frame apart. At the end of a Shot it goes on into the next one. Repeating one Shot is an option that is off at first; then the player jumps back, and the last picture stays until the first one is there. As long as a finger holds a Shot, the video does not run out of it either.
+
+- Every piece lies in the composition at the time of its first frame, so a rounded time never adds up. The frame of a picture is found as in the Timeline, with half a frame to absorb the rounding.
+- While the player searches for another frame, the picture before stays, together with its number. So the Crop never belongs to a frame that is not seen, and the mark on the bar moves on at once.
+- It draws only when there is another picture, another Crop or another size. Its display link sleeps as long as the player stands still.
+- Drawing waits neither for the GPU nor for the main thread: one picture is on its way, and of those that come in the meantime only the last one counts. The frame around the Crop moves in the same transaction as the picture.
+- The picture on the screen has the size of its place in pixels, so it is as sharp as the Proxy allows. Pixels that are missing in the Source are not seen here; the editor says so in words.
+- The app is heard with the ringer switched off. Music from other apps goes on until something is played here.
+- If a piece of the Proxy is missing or damaged, the pass makes it again on request. The Shots stay as they are.
+
+## Editor
+
+- `OpenProject` holds the Shots. The editor knows only what is looked at: which picture, one Shot or all, Finished or Whole View.
+- A gesture starts from the Shots it began with, see `Framing`. It is one step for undo and is saved at its end, or when the app leaves the screen.
+- Undo goes to the Shot it changes if that one is out of sight.
+- The pictures of the Shots are read when they come on screen and dropped when they leave it.
+- Everything the fingers do can also be done with VoiceOver: zoom by swiping up and down, moving through the actions of the picture.
+- The editor is closed before an export starts, because both need a decoder and memory.
 
 ## Drawing and export
 
@@ -172,7 +190,7 @@ FrameSource -> Metal (Crop and scale per frame) -> AVAssetWriter (H.264 or HEVC,
 
 - One Metal routine for Proxy, preview and export, `PictureDrawing`. It takes the Crop in fractions of a pixel and works directly on the brightness and colour planes, each with its own sample position, which the file names (left if it does not). ProRes is asked for in planes too, which the decoder fills itself: 4:2:2 with 10 bit, 4:4:4 with 12 bit in planes of 16 bit. Whether every value survives that is not measured yet.
 - It works in two steps, rows and then columns. The weights of the filter (spline over three samples to each side) are worked out on the CPU in double precision for every column and row of the result, so the GPU only multiplies and adds. The filter gets wider when the picture shrinks, otherwise fine detail flickers. Rotation, mirroring and pixels that are not square are only another place to read from.
-- The second step is a function in the shader. What comes after it is the only part that differs: storing the values, turning HDR into Rec.709, and later the picture for the screen.
+- The second step is a function in the shader. What comes after it is the only part that differs: storing the values, turning HDR into Rec.709, and the picture for the screen: there the stored values become red, green and blue in the colour space the file names, and the system does the rest.
 - Because nothing is converted to RGB, Rec.709 and log pass through unchanged and keep primaries, transfer, matrix and range, also where the file leaves one out. MP4 has no place for the name of a log curve (Apple Log), so that one is lost. From 10 to 8 bit the values are rounded, without dithering.
 - **HDR** (HLG, PQ) becomes Rec.709 for the Proxy and 8 bit exports, after scaling. Both are turned into the light of a display, HLG as on one with 1000 cd/m², then into the primaries of Rec.709 and a gamma of 2.4. Light up to half of white on paper (203 cd/m²) stays what it is; above, a curve bends it so that 1000 cd/m² just reaches the end of the range. White on paper becomes 211 of 235 in both. The strongest of red, green and blue decides for all three, so highlights keep their hue. A 10 bit HEVC export stays HDR; the data of Dolby Vision are not copied.
 - One encode. At most 8 drawn pictures wait for the encoder; a 5952x3968 frame in 10 bit takes 71 MB (4:2:0) or 94 MB (4:2:2).
