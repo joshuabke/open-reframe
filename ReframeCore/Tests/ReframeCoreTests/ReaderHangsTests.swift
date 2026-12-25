@@ -119,23 +119,22 @@ private final class Hanging: Sendable {
     }
 
     /// The first picture comes only after all others from the keyframe on, also if a part of the edit list begins there.
+    /// The keyframes of this file are 0 and 75. A busy encoder puts them where it likes.
     @Test(arguments: [false, true]) func aLongWayFromTheKeyframeIsNoHang(_ isCut: Bool) async throws {
-        var video = TestVideo.constant((25, 1), timescale: 600, count: 100)
-        video.keyframeInterval = 100
-        try await video.use { url in
-            var url = url
+        var url = try #require(Bundle.module.url(forResource: "long-b-groups", withExtension: "mov"))
+        try await withTemporaryFolder { folder in
             if isCut {
-                let part = { (from: Int, to: Int) in CMTimeRange(start: video.time(video.ticks[from]), end: video.time(video.ticks[to])) }
-                let target = url.deletingLastPathComponent().appendingPathComponent("cut.mov")
-                try await splice(url, [part(0, 90), part(90, 100)], to: target)
+                let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from, timescale: 25), end: CMTime(value: to, timescale: 25)) }
+                let target = folder.appendingPathComponent("cut.mov")
+                try await splice(url, [part(0, 70), part(70, 150)], to: target)
                 url = target
             }
             let source = try await Source(url: url)
             #expect(source.timeline.parts.count == (isCut ? 2 : 1))
             // Longer than any other picture may take.
             try await Hanging.taking({ $0 == 1 ? ReaderHangs.limit + 5 : nil }) { hang in
-                let numbers = try await FrameSource.$onFetch.withValue(hang.fetch) { try await source.frames(90 ..< 100).numbers() }
-                #expect(numbers == Array(90 ..< 100) && hang.ranOut == 0)
+                let numbers = try await FrameSource.$onFetch.withValue(hang.fetch) { try await source.frames(70 ..< 80).numbers() }
+                #expect(numbers == Array(70 ..< 80) && hang.ranOut == 0)
             }
         }
     }
