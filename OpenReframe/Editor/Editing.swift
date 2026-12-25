@@ -298,7 +298,7 @@ final class Editing {
         if player.isWaiting { return .waiting }
         if shot.isUnsure { return isDragging ? nil : .unsure(shot.doubtInWords) }
         if let limit = shot.movementLimit(with: project.project.formula) { return .limited(limit) }
-        if isMovementSearched { return .searching }
+        if isMovementSearched, mode == .movement { return .searching }
         if isMovementOpen, look == .whole, !hasMovedEnds { return .howToMove }
         let (pixels, wanted) = (project.project.pixelsAcross(shot, at: end), project.project.film(.social).width)
         return pixels < wanted && zoom > 1.05 ? .soft(pixels: pixels, wanted: wanted) : nil
