@@ -78,9 +78,15 @@ enum TestHooks {
         while !Task.isCancelled, !(value("GO_ON").map(FileManager.default.fileExists) ?? false) { usleep(20000) }
     }
 
-    /// The video cannot be read after so many frames, once in each start of the app.
+    /// The video cannot be read after so many frames, once in each start of the app. Or iOS takes the decoder away there
+    /// every time, until there is a file at the place to go on.
     @MainActor static func breakSearch(after frames: Int) throws {
-        guard let end = value("BREAK").flatMap(Int.init), frames >= end, !wasBroken else { return }
+        guard let end = value("BREAK").flatMap(Int.init), frames >= end else { return }
+        if value("STALL") == "searching" {
+            if value("GO_ON").map(FileManager.default.fileExists) ?? false { return }
+            throw SourceError.readFailed(frame: frames, underlying: NSError(domain: AVFoundationErrorDomain, code: -11847))
+        }
+        guard !wasBroken else { return }
         wasBroken = true
         throw SourceError.readFailed(frame: frames, underlying: nil)
     }

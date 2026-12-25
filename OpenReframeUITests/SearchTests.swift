@@ -203,6 +203,18 @@ final class SearchTests: EditorCase {
         XCTAssertEqual(try placed[1], second)
     }
 
+    /// The finished pieces come first in every new try. That is no progress, so at some point it says that it has stopped.
+    func testTheDecoderStaysAway() async throws {
+        launch(file: try await video(Self.short), stall: "searching", breakSearch: 301)
+        tap("Aus Dateien wählen")
+        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
+        XCTAssert(app.buttons["Weitersuchen"].firstMatch.waitForExistence(timeout: 45), "it never gives up")
+        guard !hasFailed else { return }
+        try goOnSearching()
+        tap("Weitersuchen")
+        overview(6)
+    }
+
     /// Then there is nothing to edit yet.
     func testFailedBeforeTheFirstPiece() async throws {
         launch(file: try await video(Self.short), breakSearch: 100)

@@ -313,10 +313,13 @@ final class OpenProject {
         last?.cancel()
         searching = Task {
             await last?.value
-            var interruptions = 0
+            // A new try begins with what the one before had finished. Only a frame that none has reached is progress.
+            var (interruptions, furthest) = (0, 0)
             while !Task.isCancelled {
                 do {
-                    return try await runPass { interruptions = 0 }
+                    return try await runPass { frames in
+                        if frames > furthest { (interruptions, furthest) = (0, frames) }
+                    }
                 } catch {
                     if Task.isCancelled { return }
                     // Not even an unknown error says anything about the video there, and `pause` may still be on its way.
@@ -330,7 +333,7 @@ final class OpenProject {
         }
     }
 
-    private func runPass(onProgress: () -> Void) async throws {
+    private func runPass(onProgress: (Int) -> Void) async throws {
         let source = try await openSource()
         let pass = try ProxyPass(source, range: project.range, folder: file.folder.proxy)
         let (found, brake) = (LastFound(), brake)
@@ -346,11 +349,11 @@ final class OpenProject {
             }
         } to: { (frames, found) in
             done = frames
-            onProgress()
             if let found { try await take(found) }
             #if DEBUG
             try TestHooks.breakSearch(after: frames)
             #endif
+            onProgress(frames)
         }
         try Task.checkCancellation()
         saving { $0.finishSearch(cuts: result.cuts) }

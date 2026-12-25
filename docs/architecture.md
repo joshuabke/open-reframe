@@ -201,6 +201,7 @@ They run only when the user asks for them, for all Shots or for one, and can be 
   - The bar shows what can be seen as a line and the rest dashed: for all Shots the rest of the Range, for the last Shot a fixed part, because nobody knows its length.
   - A finger keeps its Shot. If a Cut is found in front of the frame that is seen, the picture goes to the last frame of that Shot.
   - Export waits until all Cuts are found. Its button is dimmed, not disabled, and says so when it is tapped.
+  - If iOS takes the decoder away, the search starts again after a second, at the last finished piece. After three more tries without a new frame it has failed.
   - If the search fails, the Shots stay and can be edited, and a message offers to go on. The player does not wait then. Only without a finished piece the problem takes the whole screen.
   - The screen stays on as long as the search is running, because iOS stops it in the background. Back in the app it goes on by itself.
 - A gesture starts from the Shots it began with, see `Framing`. It is one step for undo and is saved at its end, or when the app leaves the screen.

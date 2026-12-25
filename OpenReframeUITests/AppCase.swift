@@ -31,7 +31,8 @@ class AppCase: XCTestCase {
     /// - Parameter file: what "Aus Dateien wählen" picks.
     /// - Parameter stall: what goes wrong or takes long, see `TestHooks`.
     /// - Parameter hold: frames after which the search stands still until it is cancelled or `goOn` exists.
-    /// - Parameter breakSearch: frames after which the video cannot be read, once.
+    /// - Parameter breakSearch: frames after which the video cannot be read, once. With the stall "searching" iOS takes the
+    ///   decoder away there every time, until `goOn` exists.
     /// - Parameter brake: the search waits while something is played.
     /// - Parameter holdExport: the same for the export.
     /// - Parameter holdSaving: Photos gets the film only when there is a file here.
@@ -108,8 +109,9 @@ class AppCase: XCTestCase {
 
     func picture(_ name: String) { if !hasFailed { attach(name) } }
 
+    /// Of the whole screen: the app may not be running any more, and asking it then never ends.
     private func attach(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
