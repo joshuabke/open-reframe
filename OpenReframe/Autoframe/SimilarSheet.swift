@@ -1,5 +1,6 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
+import OSLog
 import ReframeCore
 import SwiftUI
 
@@ -43,7 +44,11 @@ struct SimilarSheet: View {
         .task(id: project.returns) {
             guard found == nil else { return }
             isBroken = false
-            do { found = try await project.looks.similar(to: frames) } catch { isBroken = !Task.isCancelled }
+            do { found = try await project.looks.similar(to: frames) } catch {
+                guard !Task.isCancelled else { return }
+                Logger.app.error("similar: \(error.logText, privacy: .public)")
+                isBroken = true
+            }
         }
     }
 

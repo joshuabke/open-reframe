@@ -36,14 +36,29 @@ actor PictureStudy {
 
     /// What the picture looks like, as numbers: Vision's feature print.
     func look(_ frame: Frame, turn: PictureTurn) throws -> [Float] {
+        #if targetEnvironment(simulator)
+        // Vision cannot tell pictures apart there. So that the app can be tested, brightness takes their place.
+        return try GrayPicture(frame.pixelBuffer, turn: turn).contrast
+        #else
         let request = VNGenerateImageFeaturePrintRequest()
         request.revision = VNGenerateImageFeaturePrintRequestRevision2
-        try request.prepareForSimulator()
         try VNImageRequestHandler(cvPixelBuffer: frame.pixelBuffer, orientation: turn.orientation).perform([request])
         guard let print = request.results?.first, print.elementType == .float else { throw CocoaError(.featureUnsupported) }
         return print.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        #endif
     }
 }
+
+#if targetEnvironment(simulator)
+extension GrayPicture {
+    /// As far apart as feature prints: 0 for the same picture, around 1 for pictures that have nothing in common.
+    fileprivate var contrast: [Float] {
+        let mean = values.reduce(0, +) / Float(values.count)
+        let length = max((2 * values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) }).squareRoot(), 1)
+        return values.map { ($0 - mean) / length }
+    }
+}
+#endif
 
 extension VNRequest {
     /// The simulator has neither a Neural Engine nor a GPU that Vision can use, and fails instead of taking the CPU.

@@ -328,6 +328,7 @@ final class AutoframeTests: AppCase {
     }
 
     func testAccessibility() async throws {
+        continueAfterFailure = true
         try await open(holdAutoframe: 2)
         let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
         card.tap()

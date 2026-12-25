@@ -16,6 +16,8 @@ private struct RunProgress: View {
                 Text("Autoframe: Shot \(min(project.autoframing.done + 1, run.count)) von \(run.count)")
             }
         }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityIdentifier("autoframe-progress")
     }
@@ -28,17 +30,16 @@ struct RunPanel: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 6) {
-                RunProgress(project: project, run: run).lettering(.choice)
-                Bar(autoframing: project.autoframing, run: run)
-            }
+            RunProgress(project: project, run: run).lettering(.choice)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { Bar(autoframing: project.autoframing, run: run) }
             Button(action: project.autoframing.cancel) {
                 Text("Abbrechen").lettering(.chosen).padding(.horizontal, 12).frame(minHeight: 44)
             }
             .buttonStyle(.tap)
             .accessibilityLabel("Autoframe abbrechen")
         }
-        .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 0))
+        .padding(EdgeInsets(top: 4, leading: 12, bottom: 10, trailing: 0))
         .background(.panel, in: .rect(cornerRadius: Look.radius))
     }
 
@@ -84,6 +85,7 @@ struct RunMessage: View {
 /// The first words of the overview: where the Crops are, and what Autoframe made of them.
 struct OverviewWords: View {
     let project: OpenProject
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let (shots, autoframing) = (project.project.shots, project.autoframing)
@@ -115,7 +117,7 @@ struct OverviewWords: View {
                 : Text("Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll.")
         }
         var words = set == shots.count ? Text("Autoframe hat den Ausschnitt gesetzt.") : Text("Autoframe hat den Ausschnitt in \(set) von \(shots.count) Shots gesetzt.")
-        if unsure > 0 { words = words + Text(" Bei \(Text("?").bold()) war es unsicher.") }
+        if unsure > 0 { words = words + Text(" Bei \(Text("?").font(Lettering.heading.font(for: typeSize))) war es unsicher.") }
         if none > 0 { words = words + Text(verbatim: " " + Texts.withoutSubject(none)) }
         return words
     }

@@ -53,6 +53,9 @@ struct Lettering {
         return UIFontMetrics(forTextStyle: growsLike).scaledValue(for: self.size, compatibleWith: traits)
     }
 
+    /// For a few words in a text of another kind.
+    func font(for size: DynamicTypeSize) -> Font { font(size: scaled(for: size), isBold: false) }
+
     /// Instrument Sans is one file with two axes. All digits are equally wide, so numbers that change do not jump.
     fileprivate func font(size: CGFloat, isBold: Bool) -> Font {
         let axes: [Int: CGFloat] = [0x7767_6874: min(weight + (isBold ? 100 : 0), 700), 0x7764_7468: width]
