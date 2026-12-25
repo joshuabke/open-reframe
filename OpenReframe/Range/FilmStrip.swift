@@ -60,6 +60,7 @@ struct FilmStrip: View {
             .frame(width: Self.handle)
             .padding(.vertical, -3)
             .frame(width: Self.reach)
+            .contentShape(.accessibility, .rect)
             .accessibilityElement()
             .accessibilityLabel(edge == .start ? "Anfang des Teils" : "Ende des Teils")
             .accessibilityValue(Texts.clock(Double(pick.rate.wholeSeconds(of: edge == .start ? pick.range.lowerBound : pick.range.upperBound))))
