@@ -89,15 +89,15 @@ public enum AppOverlay: String, CaseIterable, Sendable {
         let x = 923.0
         return [
             .symbol(.plus, x: 159, y: 172, size: 70),
-            label("Reels", x: 416, y: 172, size: 46),
-            .text("Freunde", x: 592, y: 172, size: 46, isBold: true, isCentred: true, tone: .faint),
+            label("Reels", x: 404, y: 172, size: 46),
+            .text("Freunde", x: 574, y: 172, size: 46, isBold: true, isCentred: true, tone: .faint),
             disc(x: 711, y: 172, size: 46), disc(x: 748, y: 172, size: 46),
-            .symbol(.sliders, x: 920, y: 172, size: 62),
+            .symbol(.sliders, x: 920, y: 172, size: 68),
 
             .symbol(.heart, x: x, y: 1008, size: 81), label("12,4 K", x: x, y: 1067, size: 31),
             .symbol(.bubble, x: x, y: 1164, size: 81), label("318", x: x, y: 1221, size: 31),
             .symbol(.repost, x: x, y: 1318, size: 81), label("204", x: x, y: 1376, size: 31),
-            .symbol(.plane, x: x, y: 1474, size: 81), label("96", x: x, y: 1531, size: 31),
+            .symbol(.plane, x: x, y: 1474, size: 72), label("96", x: x, y: 1531, size: 31),
             .box(x: x, y: 1631, width: 77, height: 77, radius: 17, .light),
 
             disc(x: 172, y: 1559, size: 71),
@@ -146,8 +146,8 @@ public enum AppOverlay: String, CaseIterable, Sendable {
 
             disc(x: 154, y: 1685, size: 84),
             .text("@dein.name", x: 215, y: 1685, size: 30, isBold: true),
-            .box(x: 498, y: 1685, width: 195, height: 84, radius: 42, .light),
-            .text("Abonnieren", x: 498, y: 1685, size: 30, isBold: true, isCentred: true, tone: .dark),
+            .box(x: 508, y: 1685, width: 195, height: 84, radius: 42, .light),
+            .text("Abonnieren", x: 508, y: 1685, size: 30, isBold: true, isCentred: true, tone: .dark),
             .text("Hier steht dein Text", x: 117, y: 1774, size: 36),
             .box(x: 283, y: 1856, width: 346, height: 66, radius: 14, .dark),
             .symbol(.music, x: 146, y: 1856, size: 44), .text("Originalton", x: 180, y: 1856, size: 30),
