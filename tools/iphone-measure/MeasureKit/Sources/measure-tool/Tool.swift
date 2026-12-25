@@ -15,12 +15,12 @@ struct Tool {
         }
         let frames = value("--frames").flatMap(Int.init), longFrames = value("--long-frames").flatMap(Int.init)
         let copied = value("--copied")
-        let spec = value("--spec")
-        guard arguments.count == 2, frames ?? 1 > 0, longFrames ?? 1 > 0 else {
+        let spec = value("--spec"), pairs = value("--pairs").flatMap(Int.init)
+        guard arguments.count == 2, frames ?? 1 > 0, longFrames ?? 1 > 0, pairs ?? 1 > 0 else {
             print("""
             measure-tool videos <folder> [--frames n]
             measure-tool run <folder> [--frames n] [--long-frames n] [--copied <folder>]
-            measure-tool search <folder> [--frames n] [--copied <folder>] [--spec \(ClipSpec.search.id)]
+            measure-tool search <folder> [--frames n] [--copied <folder>] [--pairs n] [--spec \(ClipSpec.search.id)]
             """)
             exit(64)
         }
@@ -34,6 +34,7 @@ struct Tool {
                 var options = MeasureOptions(
                     workDirectory: folder.appending(path: "work"), copiedVideos: copied.map { URL(filePath: $0) })
                 if let frames { (options.frames, options.searchFrames) = (frames, frames) }
+                if let pairs { options.searchPairs = pairs }
                 if let longFrames { options.longFrames = longFrames }
                 let store = ReportStore(directory: folder)
                 store.startOver()

@@ -1,5 +1,6 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
+import CoreVideo
 import Synchronization
 
 /// How a pass works. The app always takes it as it is; for measuring it can be compared with less.
@@ -9,6 +10,8 @@ import Synchronization
     /// See `PictureDrawing`.
     public var isQuick = true
     public var times: PassTimes?
+    /// Done with every drawn picture before it is encoded, for work that a pass no longer does.
+    public var extra: (@Sendable (CVPixelBuffer) throws -> Void)?
 
     public init() {}
 
@@ -25,11 +28,11 @@ import Synchronization
     public enum Step: CaseIterable, Sendable {
         /// Waiting for the decoder.
         case decoding
-        /// Waiting for the drawn frame and its small picture.
+        /// Waiting for the GPU.
         case drawing
         /// What the GPU says it worked.
         case gpu
-        /// Making the small picture for the search for Cuts, beside the other steps.
+        /// Reading the small picture for the search for Cuts.
         case shrinking
         /// Handing over to the encoder, and waiting until it takes the next frame.
         case encoding

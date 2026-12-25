@@ -11,8 +11,10 @@ public struct MeasureOptions: Sendable {
     /// 40 minutes at 25 pictures per second.
     public var longFrames = 60_000
     public var includesLongRun = true
-    /// Pictures the pass of the app goes over: two pieces of the Proxy.
-    public var searchFrames = 600
+    /// Pictures the pass of the app goes over: a whole piece of the Proxy and half of the next one.
+    public var searchFrames = 450
+    /// So often the pass runs the old way and the new way.
+    public var searchPairs = 3
     /// Where the test videos are written.
     public var workDirectory: URL
     /// Videos from elsewhere, decoded as well.
@@ -63,21 +65,21 @@ public func foregroundSteps(_ options: MeasureOptions, specs: [ClipSpec] = ClipS
 
 let searchPrefix = "search-"
 
-/// Only the pass of the app itself, about two minutes.
+/// Only the pass of the app itself, about three minutes.
 public func searchSteps(_ options: MeasureOptions, spec: ClipSpec = .search) -> [MeasureStep] {
     let folder = options.workDirectory.appending(path: "search")
     return [MeasureStep(id: "\(searchPrefix)\(spec.id)", title: "Suche nach Schnitten in \(spec.title)") { context in
         let url = options.workDirectory.appending(path: "search-\(spec.id).mov")
         defer { try? FileManager.default.removeItem(at: url) }
         // One of them is on the last frame of a piece.
-        let cuts = [97, 160, 299, 420, 470].filter { $0 < options.searchFrames }
+        let cuts = [97, 160, 299, 380].filter { $0 < options.searchFrames }
         try await makeClip(spec, frames: options.searchFrames, cuts: cuts, at: url) {
             context.progress("Testvideo, Bild \($0) von \(options.searchFrames)")
         }
-        try await measureSearch(url, frames: options.searchFrames, cuts: cuts, in: folder, context)
+        try await measureSearch(url, frames: options.searchFrames, pairs: options.searchPairs, cuts: cuts, in: folder, context)
     }] + ownVideos(in: options.copiedVideos).map { index, url in
         MeasureStep(id: "\(searchPrefix)copied-\(index + 1)", title: "Suche nach Schnitten: eigenes Video \(index + 1)") {
-            try await measureSearch(url, frames: options.searchFrames, in: folder, $0)
+            try await measureSearch(url, frames: options.searchFrames, pairs: options.searchPairs, in: folder, $0)
         }
     }
 }

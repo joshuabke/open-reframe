@@ -116,56 +116,80 @@ final class PictureDrawing {
     func draw(_ picture: CVPixelBuffer, _ crop: Crop, into result: CVPixelBuffer) throws { try start(picture, crop, into: result).wait() }
 
     /// The same without waiting. The next picture can be started at once: the GPU draws them one after the other.
-    func start(_ picture: CVPixelBuffer, _ crop: Crop, into result: CVPixelBuffer) throws -> Pending {
-        guard let target else { throw DrawingError.pixelFormat(CVPixelBufferGetPixelFormatType(result)) }
-        let planes = try textures(of: result, target)
+    /// - Parameter next: draws the whole result once more into another buffer, in the same go.
+    func start(
+        _ picture: CVPixelBuffer, _ crop: Crop, into result: CVPixelBuffer, then next: (drawing: PictureDrawing, result: CVPixelBuffer)? = nil
+    ) throws -> Pending {
+        try commit { encoder in
+            let stored = try planes(of: picture)
+            let drawn = try encode(encoder, picture, stored, crop, into: result)
+            guard let next else { return stored + drawn }
+            // Read through the textures it was written to, so Metal knows that one depends on the other.
+            return try stored + drawn + next.drawing.encode(encoder, result, drawn, Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), into: next.result)
+        }
+    }
+
+    /// Gives back the planes of the result.
+    private func encode(
+        _ encoder: any MTLComputeCommandEncoder, _ picture: CVPixelBuffer, _ from: [Plane], _ crop: Crop, into result: CVPixelBuffer
+    ) throws -> [Plane] {
+        guard target != nil else { throw DrawingError.pixelFormat(CVPixelBufferGetPixelFormatType(result)) }
+        let planes = try planes(of: result)
         mark(result, like: picture)
-        return try start(picture, crop, into: planes.map(\.texture), planes.map(\.holder), width: CVPixelBufferGetWidth(result), height: CVPixelBufferGetHeight(result))
+        try encode(encoder, picture, from, crop, into: planes.map(\.texture), width: CVPixelBufferGetWidth(result), height: CVPixelBufferGetHeight(result))
+        return planes
     }
 
     /// Fills a texture for the screen with the values of `tags` as RGB.
     func draw(_ picture: CVPixelBuffer, _ crop: Crop, onto screen: any MTLTexture) throws {
-        try start(picture, crop, into: [screen], [], width: screen.width, height: screen.height).wait()
+        try commit { encoder in
+            let stored = try planes(of: picture)
+            try encode(encoder, picture, stored, crop, into: [screen], width: screen.width, height: screen.height)
+            return stored
+        }.wait()
     }
 
-    /// - Parameter holders: of the textures in `to`, if they belong to a pixel buffer.
-    private func start(
-        _ picture: CVPixelBuffer, _ crop: Crop, into to: [any MTLTexture], _ holders: [CVMetalTexture], width: Int, height: Int
-    ) throws -> Pending {
-        guard let stored = PlaneFormat(CVPixelBufferGetPixelFormatType(picture)) else {
-            throw DrawingError.pixelFormat(CVPixelBufferGetPixelFormatType(picture))
-        }
-        let from = try textures(of: picture, stored)
+    /// - Parameter body: gives back what has to live until the GPU is done. What it encodes runs one after the other.
+    private func commit(_ body: (any MTLComputeCommandEncoder) throws -> [Plane]) throws -> Pending {
         guard let command = queue.makeCommandBuffer(), let encoder = command.makeComputeCommandEncoder() else { throw DrawingError.noMetal }
+        nonisolated(unsafe) let used: [Plane]
         do {
             defer { encoder.endEncoding() }
-            for plane in to.indices {
-                // The light of a sample depends on both planes, each at the place of the sample that is drawn.
-                let needsBoth = becomesRec709 || target == nil
-                let inputs = try (needsBoth ? [0, 1] : [plane]).map { input in
-                    let (columns, rows) = try axes(plane, from: input, stored, picture, crop, to[plane], width: width, height: height)
-                    let texture = try scaledTexture(2 * plane + input, columns.grid.count, rows.samples, like: from[input].texture)
-                    scale(encoder, from[input].texture, columns, rows, into: texture)
-                    return (texture: texture, rows: rows)
-                }
-                let finish = target == nil ? kernels.finishScreen : becomesRec709 ? kernels.finishRec709 : kernels.finishPlane
-                encoder.setComputePipelineState(finish)
-                for (index, input) in inputs.enumerated() {
-                    encoder.setTexture(input.texture, index: index)
-                    encoder.setBuffer(input.rows.first, offset: 0, index: 2 * index)
-                    encoder.setBuffer(input.rows.weights, offset: 0, index: 2 * index + 1)
-                }
-                encoder.setTexture(to[plane], index: inputs.count)
-                var values = values(plane, stored)
-                (values.taps, values.colorTaps) = (Int32(inputs[0].rows.taps), Int32(inputs[inputs.count - 1].rows.taps))
-                encoder.setBytes(&values, length: MemoryLayout<Finish>.stride, index: 4)
-                run(encoder, finish, width: to[plane].width, height: to[plane].height)
-            }
+            used = try body(encoder)
         }
-        nonisolated(unsafe) let used = from.map(\.holder) + holders
         command.addCompletedHandler { _ in withExtendedLifetime(used) {} }
         command.commit()
         return Pending(command: command)
+    }
+
+    private func encode(
+        _ encoder: any MTLComputeCommandEncoder, _ picture: CVPixelBuffer, _ from: [Plane], _ crop: Crop, into to: [any MTLTexture], width: Int, height: Int
+    ) throws {
+        guard let stored = PlaneFormat(CVPixelBufferGetPixelFormatType(picture)) else {
+            throw DrawingError.pixelFormat(CVPixelBufferGetPixelFormatType(picture))
+        }
+        for plane in to.indices {
+            // The light of a sample depends on both planes, each at the place of the sample that is drawn.
+            let needsBoth = becomesRec709 || target == nil
+            let inputs = try (needsBoth ? [0, 1] : [plane]).map { input in
+                let (columns, rows) = try axes(plane, from: input, stored, picture, crop, to[plane], width: width, height: height)
+                let texture = try scaledTexture(2 * plane + input, columns.grid.count, rows.samples, like: from[input].texture)
+                scale(encoder, from[input].texture, columns, rows, into: texture)
+                return (texture: texture, rows: rows)
+            }
+            let finish = target == nil ? kernels.finishScreen : becomesRec709 ? kernels.finishRec709 : kernels.finishPlane
+            encoder.setComputePipelineState(finish)
+            for (index, input) in inputs.enumerated() {
+                encoder.setTexture(input.texture, index: index)
+                encoder.setBuffer(input.rows.first, offset: 0, index: 2 * index)
+                encoder.setBuffer(input.rows.weights, offset: 0, index: 2 * index + 1)
+            }
+            encoder.setTexture(to[plane], index: inputs.count)
+            var values = values(plane, stored)
+            (values.taps, values.colorTaps) = (Int32(inputs[0].rows.taps), Int32(inputs[inputs.count - 1].rows.taps))
+            encoder.setBytes(&values, length: MemoryLayout<Finish>.stride, index: 4)
+            run(encoder, finish, width: to[plane].width, height: to[plane].height)
+        }
     }
 
     // MARK: Where the samples lie
@@ -313,9 +337,12 @@ final class PictureDrawing {
         return texture
     }
 
-    /// The planes of a buffer as textures. The holder has to live as long as the GPU uses the texture.
-    private func textures(of buffer: CVPixelBuffer, _ format: PlaneFormat) throws -> [(texture: any MTLTexture, holder: CVMetalTexture)] {
-        try format.textures.enumerated().map { plane, pixelFormat in
+    /// A plane of a buffer as a texture. The holder has to live as long as the GPU uses the texture.
+    private typealias Plane = (texture: any MTLTexture, holder: CVMetalTexture)
+
+    private func planes(of buffer: CVPixelBuffer) throws -> [Plane] {
+        guard let format = PlaneFormat(CVPixelBufferGetPixelFormatType(buffer)) else { throw DrawingError.pixelFormat(CVPixelBufferGetPixelFormatType(buffer)) }
+        return try format.textures.enumerated().map { plane, pixelFormat in
             var holder: CVMetalTexture?
             let usage = [kCVMetalTextureUsage: MTLTextureUsage([.shaderRead, .shaderWrite]).rawValue] as CFDictionary
             CVMetalTextureCacheCreateTextureFromImage(

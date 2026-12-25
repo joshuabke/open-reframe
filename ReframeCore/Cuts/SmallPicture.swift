@@ -18,28 +18,22 @@ struct SmallPicture: Equatable, Sendable {
         (self.width, self.height, self.brightness, self.color) = (width, height, brightness, color)
     }
 
-    /// - Parameter buffer: a picture of the Proxy, 8 bit in two planes, video range.
-    init(_ buffer: CVPixelBuffer) throws {
-        precondition(CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
-        let isUpright = CVPixelBufferGetWidth(buffer) < CVPixelBufferGetHeight(buffer)
-        let (width, height) = isUpright ? (Self.short, Self.long) : (Self.long, Self.short)
+    /// 8 bit in two planes, with a colour for every cell. The drawing routine makes it from the picture of the Proxy.
+    static let pixelFormat = kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
+
+    static func size(of width: Int, _ height: Int) -> (width: Int, height: Int) { width < height ? (short, long) : (long, short) }
+
+    /// - Parameter buffer: as large as `size` says, in `pixelFormat`.
+    init(_ buffer: CVPixelBuffer) {
+        precondition(CVPixelBufferGetPixelFormatType(buffer) == Self.pixelFormat)
+        let (width, height) = (CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer))
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        let shrink = { (plane: Int, channels: Int, scale: (UnsafePointer<vImage_Buffer>, UnsafePointer<vImage_Buffer>, UnsafeMutableRawPointer?, vImage_Flags) -> vImage_Error) in
-            var source = vImage_Buffer(
-                data: CVPixelBufferGetBaseAddressOfPlane(buffer, plane), height: vImagePixelCount(CVPixelBufferGetHeightOfPlane(buffer, plane)),
-                width: vImagePixelCount(CVPixelBufferGetWidthOfPlane(buffer, plane)), rowBytes: CVPixelBufferGetBytesPerRowOfPlane(buffer, plane)
-            )
-            var error = vImage_Error(kvImageNoError)
-            let cells = [UInt8](unsafeUninitializedCapacity: width * height * channels) { cells, count in
-                var target = vImage_Buffer(data: cells.baseAddress, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width * channels)
-                error = scale(&source, &target, nil, vImage_Flags(kvImageDoNotTile))
-                count = width * height * channels
-            }
-            guard error == kvImageNoError else { throw CocoaError(.featureUnsupported) }
-            return cells
+        let cells = { (plane: Int) in
+            let (base, stride) = (CVPixelBufferGetBaseAddressOfPlane(buffer, plane)!, CVPixelBufferGetBytesPerRowOfPlane(buffer, plane))
+            return (0 ..< height).flatMap { UnsafeRawBufferPointer(start: base + $0 * stride, count: width * (plane + 1)) }
         }
-        self.init(width: width, height: height, brightness: try shrink(0, 1, vImageScale_Planar8), color: try shrink(1, 2, vImageScale_CbCr8))
+        self.init(width: width, height: height, brightness: cells(0), color: cells(1))
     }
 
     /// Mean change of a cell, colour counted half: 0 for the same picture, about 50 for a usual Cut.

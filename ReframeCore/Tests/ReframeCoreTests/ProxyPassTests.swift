@@ -370,6 +370,32 @@ extension FrameSourceTests {
             }
         }
 
+        /// Every cell is the mean of its place, in wide and in upright pictures.
+        @Test(arguments: [(1920, 1080), (1080, 1920), (5760, 4320)]) func theSmallPicture(_ width: Int, _ height: Int) async throws {
+            let facts = try facts(width, height)
+            let picture = makePicture(width, height, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
+            let value = { (x: Double, y: Double) in (200 + 400 * x + 200 * y, 400 + 200 * x, 700 - 300 * y) }
+            picture.paint(0) { x, y in (value((Double(x) + 0.5) / Double(width), (Double(y) + 0.5) / Double(height)).0, 0) }
+            picture.paint(1) { x, y in
+                let value = value((2 * Double(x) + 0.5) / Double(width), (2 * Double(y) + 1) / Double(height))
+                return (value.1, value.2)
+            }
+            try await withTemporaryFolder { folder in
+                let writer = try PieceWriter(url: folder.appendingPathComponent("film.mov"), facts: facts, rate: FrameRate(25), first: 0)
+                let small = try await writer.append(Frame(number: 0, pixelBuffer: picture, isReplaced: false))
+                try await writer.finish()
+                #expect((small.width, small.height) == (width < height ? (36, 64) : (64, 36)))
+                for y in 0 ..< small.height {
+                    for x in 0 ..< small.width {
+                        let cell = y * small.width + x
+                        let expected = value((Double(x) + 0.5) / Double(small.width), (Double(y) + 0.5) / Double(small.height))
+                        let off = [Double(small.brightness[cell]) - expected.0 / 4, Double(small.color[2 * cell]) - expected.1 / 4, Double(small.color[2 * cell + 1]) - expected.2 / 4]
+                        #expect(off.allSatisfy { abs($0) <= 1.5 }, "\(x) \(y): \(off)")
+                    }
+                }
+            }
+        }
+
         @Test func sdrKeepsItsValues() async throws {
             let (primaries, transfer, matrix) = (kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferTransferFunction_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_709_2)
             for y in [64, 200, 400, 721, 940] {

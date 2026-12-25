@@ -10,8 +10,8 @@ final class FrameReader {
     private let output: AVAssetReaderTrackOutput
     private(set) var frames = 0
 
-    /// Without a pixel format the decoder hands out what it likes best.
-    init(_ url: URL, format: OSType?) async throws {
+    /// Without a pixel format the decoder hands out what it likes best, without a size the pictures as they are.
+    init(_ url: URL, format: OSType?, size: (width: Int, height: Int)? = nil) async throws {
         let (asset, track) = try await videoTrack(url)
         let reader = try AVAssetReader(asset: asset)
         var settings: [String: Any] = [
@@ -19,6 +19,10 @@ final class FrameReader {
             kCVPixelBufferMetalCompatibilityKey as String: true,
         ]
         if let format { settings[kCVPixelBufferPixelFormatTypeKey as String] = format }
+        if let size {
+            settings[kCVPixelBufferWidthKey as String] = size.width
+            settings[kCVPixelBufferHeightKey as String] = size.height
+        }
         output = try catchingException {
             let output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
             output.alwaysCopiesSampleData = false
