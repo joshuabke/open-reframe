@@ -12,35 +12,47 @@ public struct PreviewPicture: @unchecked Sendable {
 
 /// Plays a `PreviewFilm` or shows one frame of it. It hands out every picture together with its frame number. Whoever
 /// draws takes the Crop from that number, so the two cannot be a frame apart.
+///
+/// The film may get longer at any time. If the end of what is there comes close while it plays, a second player gets
+/// ready with the longer film and takes over exactly where the first one ends.
 @MainActor @Observable public final class PreviewPlayer {
-    @ObservationIgnored public let film: PreviewFilm
+    /// The last one it got.
+    @ObservationIgnored public private(set) var film: PreviewFilm
     /// The frame that is asked for, while playing the last one that was handed out.
     public private(set) var frame: Int
+    /// Also true while it is waiting: it goes on by itself.
     public private(set) var isPlaying = false
+    /// It has played everything that is there, and the film is not whole yet. The last picture stays until `grow`.
+    public private(set) var isWaiting = false
     /// The film cannot be played on this device any more. `reload` tries again.
     public private(set) var isBroken = false
-    /// Played again and again. Without it the film runs to the end and stops there.
+    /// Played again and again, as far as the film has it. Without it the film runs to the end and stops there.
     public var repeated: Range<Int>? {
         didSet {
             guard repeated != oldValue else { return }
             limit()
-            guard isPlaying, let repeated, !repeated.contains(frame) else { return }
-            frame = repeated.lowerBound
+            if goal <= end { dropNext() }
+            guard isPlaying, let loop, isWaiting || !loop.contains(frame) else { return prepare() }
+            isWaiting = false
+            frame = loop.lowerBound
             ask()
         }
     }
     /// Called when `nextPicture` has something to do again.
     @ObservationIgnored public var onWork: () -> Void = {}
 
-    @ObservationIgnored private var player = AVPlayer()
-    @ObservationIgnored private var output: AVPlayerItemVideoOutput?
-    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
-    @ObservationIgnored private var status: NSKeyValueObservation?
+    @ObservationIgnored private var deck: PreviewDeck?
+    /// Has a longer film and starts where `deck` ends.
+    @ObservationIgnored private var next: PreviewDeck?
+    /// When it does, by the clock of the screen. Nil until it is ready.
+    @ObservationIgnored private var nextStart: CFTimeInterval?
+    /// While this one plays no other gets ready: that has failed once.
+    @ObservationIgnored private weak var alone: PreviewDeck?
+    /// The one before, until its last sound is heard.
+    @ObservationIgnored private var previous: PreviewDeck?
     /// Only one seek at a time, or the player never gets to show a picture while a finger moves.
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var isAsked = false
-    /// The number of the item. What an older one still reports does not count.
-    @ObservationIgnored private var generation = 0
     @ObservationIgnored private var last: Int?
     @ObservationIgnored private var patience = 0
 
@@ -55,31 +67,36 @@ public struct PreviewPicture: @unchecked Sendable {
     public func reload() {
         close()
         isBroken = false
-        let item = AVPlayerItem(asset: film.asset)
-        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            kCVPixelBufferMetalCompatibilityKey as String: true, kCVPixelBufferIOSurfacePropertiesKey as String: [String: any Sendable](),
-        ])
-        item.add(output)
-        (player, self.output) = (AVPlayer(playerItem: item), output)
-        // Everything is on the disk.
-        player.automaticallyWaitsToMinimizeStalling = false
-        observe(item)
+        deck = open()
         limit()
         ask()
     }
 
     /// Nothing is played or handed out any more.
     public func close() {
-        generation += 1
-        observers.forEach(NotificationCenter.default.removeObserver)
-        (observers, status, output) = ([], nil, nil)
-        player.pause()
-        player.replaceCurrentItem(with: nil)
-        (isPlaying, isSeeking, isAsked, last) = (false, false, false, nil)
+        for deck in [deck, next, previous] { deck?.close() }
+        (deck, next, nextStart, previous) = (nil, nil, nil, nil)
+        (isPlaying, isWaiting, isSeeking, isAsked, last) = (false, false, false, false, nil)
     }
 
-    /// Stops and shows this frame, or the nearest one of the Range. While a finger moves every call replaces the wish
+    /// The pass has finished more pieces. What is shown or played goes on, and if it was waiting for this, it plays.
+    /// - Parameter film: the one from before, `grown`. A shorter one changes nothing.
+    public func grow(to film: PreviewFilm) {
+        let old = self.film.range
+        guard film.range.lowerBound == old.lowerBound, film.range.upperBound > old.upperBound else { return }
+        self.film = film
+        limit()
+        if isWaiting {
+            isWaiting = false
+            frame = old.upperBound
+        } else if !isPlaying || bounds.contains(frame) {
+            return prepare()
+        }
+        if !bounds.contains(frame) { frame = bounds.lowerBound }
+        ask()
+    }
+
+    /// Stops and shows this frame, or the nearest one that is there. While a finger moves every call replaces the wish
     /// before it.
     public func show(_ wish: Int) {
         pause()
@@ -89,15 +106,19 @@ public struct PreviewPicture: @unchecked Sendable {
         ask()
     }
 
-    /// Plays from the frame that is shown. From the start if that is the last one, or not one of the repeated frames.
+    /// Plays from the frame that is shown. From the start if that is the last one, or not one of the repeated frames. If
+    /// it is only the last one so far, it waits for the next.
     public func play() {
-        guard !isPlaying, output != nil else { return }
-        let bounds = repeated ?? film.range
+        guard !isPlaying, deck != nil else { return }
+        let bounds = bounds
         isPlaying = true
-        if frame == bounds.upperBound - 1 && bounds.count > 1 || !bounds.contains(frame) {
+        if !bounds.contains(frame) || frame == bounds.upperBound - 1 && bounds.count > 1 && (loop != nil || film.isWhole) {
             frame = bounds.lowerBound
             isAsked = true
-        } else if last != frame {
+        } else if frame == film.range.upperBound - 1, loop == nil, !film.isWhole {
+            isWaiting = true
+            isAsked = last != frame
+        } else if last != frame || isBehind {
             isAsked = true
         }
         go()
@@ -105,35 +126,76 @@ public struct PreviewPicture: @unchecked Sendable {
 
     public func pause() {
         guard isPlaying else { return }
-        isPlaying = false
-        player.pause()
+        (isPlaying, isWaiting) = (false, false)
+        deck?.player.pause()
+        dropNext()
+        dropPrevious()
         // The clock is a little ahead of the picture that is seen. The film stays on that one.
         ask()
     }
 
     /// Whether `nextPicture` may have something new soon. Nobody has to ask before `onWork` otherwise.
-    public var isWorking: Bool { output != nil && !isBroken && (isPlaying || isSeeking || last != frame && patience > 0) }
+    public var isWorking: Bool {
+        deck != nil && !isBroken && (isPlaying && !isWaiting || isSeeking || last != frame && patience > 0)
+    }
 
     /// The picture that belongs on the screen, if it is another than before.
     /// - Parameter time: when it will be seen, by the clock of the screen.
     public func nextPicture(at time: CFTimeInterval) -> PreviewPicture? {
-        guard let output else { return nil }
-        if !isPlaying && !isSeeking && last != frame { patience -= 1 }
-        let now = output.itemTime(forHostTime: time)
-        var start = CMTime.invalid
-        guard output.hasNewPixelBuffer(forItemTime: now), let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: &start), start.isValid
-        else { return nil }
-        let number = film.clock.frame(at: start)
-        if isPlaying {
+        if let nextStart, time >= nextStart { change() }
+        guard let deck else { return nil }
+        let isMoving = isPlaying && !isWaiting
+        if !isMoving && !isSeeking && last != frame { patience -= 1 }
+        guard let picture = deck.picture(at: time) else { return nil }
+        if isMoving {
             // The first picture behind the end may come before the player stops or goes back.
-            guard (repeated ?? film.range).contains(number) else { return nil }
-            if !isSeeking { frame = number }
+            guard bounds.contains(picture.frame) else { return nil }
+            if !isSeeking {
+                frame = picture.frame
+                prepare()
+            }
         }
-        last = number
-        return PreviewPicture(frame: number, buffer: buffer)
+        last = picture.frame
+        return picture
     }
 
-    // MARK: The player
+    // MARK: How far it goes
+
+    /// What is repeated of the frames that are there.
+    private var loop: Range<Int>? {
+        let part = repeated?.clamped(to: film.range)
+        return part?.isEmpty == false ? part : nil
+    }
+
+    private var bounds: Range<Int> { loop ?? film.range }
+    /// It plays up to here.
+    private var goal: Int { bounds.upperBound }
+    /// The deck has frames up to here.
+    private var end: Int { deck?.film.range.upperBound ?? film.range.upperBound }
+
+    /// The end of the deck is close, and the film goes on behind it. Three seconds are enough to get another one ready.
+    private var isBehind: Bool { goal > end && Double(end - frame) < 3 * film.clock.rate.framesPerSecond }
+
+    /// The first frame behind the last repeated one is not to be seen.
+    private func limit() {
+        for deck in [deck, next] { if let deck { deck.stop(at: goal < deck.film.range.upperBound ? goal : nil) } }
+    }
+
+    // MARK: The decks
+
+    private func open() -> PreviewDeck {
+        PreviewDeck(film) { [weak self] deck, event in self?.handle(event, of: deck) }
+    }
+
+    private func dropNext() {
+        next?.close()
+        (next, nextStart) = (nil, nil)
+    }
+
+    private func dropPrevious() {
+        previous?.close()
+        previous = nil
+    }
 
     private func ask() {
         isAsked = true
@@ -141,69 +203,106 @@ public struct PreviewPicture: @unchecked Sendable {
     }
 
     private func go() {
-        guard !isSeeking, output != nil else { return }
+        guard !isSeeking, deck != nil else { return }
         if isAsked {
             (isAsked, isSeeking) = (false, true)
             // About two seconds of a screen. A picture that does not come must not keep it awake.
             patience = 200
-            let generation = generation
-            player.seek(to: film.clock.middle(of: frame), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self, self.generation == generation else { return }
-                    self.isSeeking = false
-                    self.go()
-                }
+            dropPrevious()
+            if frame >= end || isPlaying && isBehind {
+                // Nothing is heard now, so another deck may simply take its place.
+                deck?.close()
+                (deck, next, nextStart) = (next ?? open(), nil, nil)
+                limit()
+            } else {
+                dropNext()
             }
-        } else if isPlaying {
-            player.play()
+            let deck = deck
+            deck?.seek(to: frame) { [weak self] in
+                guard let self, self.deck === deck else { return }
+                isSeeking = false
+                go()
+            }
+        } else if isPlaying, !isWaiting {
+            deck?.player.play()
         }
         onWork()
     }
 
-    /// The end of the last repeated frame. The first frame behind it is not to be seen.
-    private func limit() {
-        guard let item = player.currentItem else { return }
-        item.forwardPlaybackEndTime = repeated.map { film.clock.time(of: $0.upperBound) } ?? .invalid
+    /// Gets the next deck ready in time.
+    private func prepare() {
+        guard isPlaying, !isWaiting, !isSeeking, isBehind, next == nil, let deck, deck !== alone else { return }
+        let next = open()
+        self.next = next
+        limit()
+        Task {
+            let start = await next.follow(deck)
+            // Without a start it takes over when the first one has ended, a moment later.
+            if self.next === next { nextStart = start }
+        }
     }
 
+    /// The next deck is playing now. The one before still has a moment of sound.
+    private func change() {
+        dropPrevious()
+        (previous, deck, next, nextStart) = (deck, next, nil, nil)
+    }
+
+    private func handle(_ event: PreviewDeck.Event, of deck: PreviewDeck) {
+        if deck === previous, event != .stopped { return dropPrevious() }
+        // The device may have no decoder left for a second one. When the first one has ended there is one again.
+        if event == .failed, deck === next {
+            previewLogger.error("nobody goes on for the player: \(deck.error?.logText ?? "-", privacy: .public)")
+            alone = self.deck
+            return dropNext()
+        }
+        if event == .failed { return fail(deck) }
+        guard deck === self.deck, isPlaying, !isWaiting, !isSeeking else { return }
+        if event == .ended { return ended() }
+        // At the end of the film it stops as well, and that is reported right after this. The time does not tell the two
+        // apart: on a slow machine it can be zero at that moment. If nothing follows, somebody else has stopped the player:
+        // a call, the headphones that were pulled out.
+        guard deck.player.rate == 0 else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            if deck === self.deck, isPlaying, !isWaiting, !isSeeking, deck.player.rate == 0 { pause() }
+        }
+    }
+
+    /// For tests: as if the device could not play the next one. False if there is none.
+    func failNext() -> Bool {
+        guard let next else { return false }
+        handle(.failed, of: next)
+        return true
+    }
+
+    /// For tests: as the system does it.
+    func stopFromOutside() { deck?.player.pause() }
+
     private func ended() {
-        guard isPlaying, !isSeeking else { return }
-        if let repeated {
-            frame = repeated.lowerBound
+        if nextStart != nil {
+            change()
+            dropPrevious()
+        } else if goal > end {
+            frame = end
             ask()
-        } else {
+        } else if let loop {
+            frame = loop.lowerBound
+            ask()
+        } else if film.isWhole {
             isPlaying = false
             show(film.range.upperBound - 1)
+            onWork()
+        } else {
+            isWaiting = true
+            frame = film.range.upperBound - 1
+            if last != frame { ask() }
             onWork()
         }
     }
 
-    private func observe(_ item: AVPlayerItem) {
-        let generation = generation
-        let on = { [weak self] (name: Notification.Name, object: AnyObject, body: @escaping @MainActor (PreviewPlayer) -> Void) in
-            NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { _ in
-                MainActor.assumeIsolated { if let self, self.generation == generation { body(self) } }
-            }
-        }
-        observers = [
-            on(AVPlayerItem.didPlayToEndTimeNotification, item) { $0.ended() },
-            on(AVPlayerItem.failedToPlayToEndTimeNotification, item) { $0.fail() },
-            on(AVPlayer.rateDidChangeNotification, player) { $0.rateChanged() },
-        ]
-        status = item.observe(\.status) { [weak self] item, _ in
-            guard item.status == .failed else { return }
-            Task { @MainActor in if let self, self.generation == generation { self.fail() } }
-        }
-    }
-
-    /// Somebody else stopped the player: a call, the headphones that were pulled out.
-    private func rateChanged() {
-        guard isPlaying, !isSeeking, player.rate == 0, player.currentTime() < film.clock.middle(of: (repeated ?? film.range).upperBound - 1) else { return }
-        pause()
-    }
-
-    private func fail() {
-        previewLogger.error("the film stopped: \(self.player.currentItem?.error?.logText ?? "-", privacy: .public)")
+    private func fail(_ deck: PreviewDeck) {
+        previewLogger.error("the film stopped: \(deck.error?.logText ?? "-", privacy: .public)")
         close()
         isBroken = true
         onWork()

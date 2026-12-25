@@ -75,7 +75,8 @@ struct ProjectTests {
 
         project.startSearch(in: 110 ..< 280)
         #expect(project.state == .searchingForCuts)
-        #expect(project.shots.frames == [110 ..< 120, 120 ..< 150, 150 ..< 200, 200 ..< 280])
+        // Behind the Shots that are there everything is open.
+        #expect(project.shots.frames == [110 ..< 120, 120 ..< 150, 150 ..< 200] && project.range == 110 ..< 280)
         project.finishSearch(cuts: [130, 150, 240])
         // 130 lies where the user has decided already. 200 was only the end of the old Range, so that Shot goes on.
         #expect(project.shots.frames == [110 ..< 120, 120 ..< 150, 150 ..< 240, 240 ..< 280])
@@ -231,6 +232,7 @@ struct ProjectTests {
         ("no speed", { $0["highestSpeed"] = 0 }),
         ("no picture", { $0.setValue(0, forKeyPath: "source.height") }),
         ("a search beyond the Range", { $0["searched"] = [0, 400] }),
+        ("parts of a search in the wrong order", { $0["searchedAhead"] = [[20, 40]] }),
         ("no name", { $0["name"] = nil }),
     ]
 

@@ -92,6 +92,10 @@ struct CutSearch: Codable, Equatable, Sendable {
     /// do, the more the hit has to stand out.
     private func isCut(_ hit: Hit) -> Bool { hit.weight * sensitivity >= 1.6 + 10 * max(hit.step.likeness - 0.4, 0) }
 
+    /// Before this frame nothing changes any more: every hit there is decided, and black has ended.
+    var settled: Int { min(hits.first?.frame ?? next, blackFrom ?? next) }
+    var settledCuts: [Int] { cuts.filter { $0 < settled } }
+
     /// The Cuts, if no more pictures come. Black up to the end belongs to the Shot before it.
     var result: [Int] {
         (cuts + hits.filter(isCut).map(\.frame)).filter { $0 < blackFrom ?? .max }

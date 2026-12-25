@@ -18,6 +18,8 @@ public struct Shot: Equatable, Sendable, Identifiable {
     var isMovementSuggested = false
     /// Changed one by one. "All Shots" and suggestions for all leave this Shot alone.
     public internal(set) var isChangedByHand = false
+    /// No Shot yet, but frames the search for Cuts has not reached. The Framing is that of the Shots it will find there.
+    var isUnsearched = false
     /// What another version stored here. It moves with the Shot.
     var unknown: [String: JSONValue] = [:]
 
@@ -91,6 +93,11 @@ public struct Shot: Equatable, Sendable, Identifiable {
     /// Movement that the user has switched on: it is the Crop he sees.
     mutating func forgetSuggestion() {
         (confidence, doubts) = (nil, [])
+        forgetMovement()
+    }
+
+    /// The ends of a suggested Movement belong to the frames that Autoframe has seen, and now there are others.
+    mutating func forgetMovement() {
         guard mode != .movement else { return }
         isMovementPossible = false
         guard isMovementSuggested else { return }
@@ -118,6 +125,7 @@ extension Shot: Codable {
         case isMovementPossible = "movementPossible"
         case isMovementSuggested = "movementSuggested"
         case isChangedByHand = "changedByHand"
+        case isUnsearched = "unsearched"
     }
 
     public init(from decoder: Decoder) throws {
@@ -131,6 +139,7 @@ extension Shot: Codable {
         isMovementPossible = try values.decode(Bool.self, forKey: .isMovementPossible)
         isMovementSuggested = try values.decodeIfPresent(Bool.self, forKey: .isMovementSuggested) ?? false
         isChangedByHand = try values.decode(Bool.self, forKey: .isChangedByHand)
+        isUnsearched = try values.decodeIfPresent(Bool.self, forKey: .isUnsearched) ?? false
         guard framings[mode] != nil, Mode.allCases.allSatisfy({ framings[$0]?.isValid ?? true }) else {
             throw DecodingError.dataCorruptedError(forKey: .framings, in: values, debugDescription: "no Crop for this Mode")
         }

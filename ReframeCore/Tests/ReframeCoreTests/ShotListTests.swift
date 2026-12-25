@@ -204,19 +204,19 @@ struct ShotListTests {
         #expect(zoomed.map(\.framing.zoom) == [1.5, 3, 1.5, 1.5])
         #expect(zoomed.map(\.isChangedByHand) == [false, true, false, false])
         #expect(zoomed.allZoomed(to: 1) == edited)
-        #expect(zoomed.zoomOfAll(seenAt: 0) == 1.5)
-        #expect(edited.zoomed(0, to: 2).zoomOfAll(seenAt: 0) == 1)
-        #expect(ShotList(range: 0 ..< 5, cuts: []).zoomed(0, to: 2).zoomOfAll(seenAt: 0) == nil)
+        #expect(zoomed.zoomOfAll(seenAt: 10) == 1.5)
+        #expect(edited.zoomed(0, to: 2).zoomOfAll(seenAt: 10) == 1)
+        #expect(ShotList(range: 0 ..< 5, cuts: []).zoomed(0, to: 2).zoomOfAll(seenAt: 10) == nil)
     }
 
     /// The Shots may have different zooms. The picture on screen must not jump when two fingers begin.
     @Test func zoomingAllBeginsWithTheShotOnScreen() {
         let mixed = list.allZoomed(to: 2).centred(0).zoomed(1, to: 3)
         #expect(mixed.map(\.framing.zoom) == [1, 3, 2, 2])
-        #expect(mixed.allPinched(by: 1.1, seenAt: 2).map(\.framing.zoom) == [2.2, 3, 2.2, 2.2])
-        #expect(mixed.allPinched(by: 1.1, seenAt: 0).map(\.framing.zoom) == [1.1, 3, 1.1, 1.1])
+        #expect(mixed.allPinched(by: 1.1, seenAt: 45).map(\.framing.zoom) == [2.2, 3, 2.2, 2.2])
+        #expect(mixed.allPinched(by: 1.1, seenAt: 29).map(\.framing.zoom) == [1.1, 3, 1.1, 1.1])
         // This one stays anyway.
-        #expect(mixed.zoomOfAll(seenAt: 1) == 1 && mixed.zoomOfAll(seenAt: 9) == 1)
+        #expect(mixed.zoomOfAll(seenAt: 30) == 1 && mixed.zoomOfAll(seenAt: 99) == 2)
     }
 
     /// Shots that went back to the centre are among all again, with a Zoom Factor of their own.
@@ -226,7 +226,7 @@ struct ShotListTests {
         var editor = ProjectEditor(Project.sample(length: list.range.count))
         editor.update { $0.shots = mixed }
         let gesture = { [formula] (editor: inout ProjectEditor, scale: Double) in
-            editor.gesture { $0.allDragged(x: 0.1, y: 0, with: formula).allPinched(by: scale, seenAt: 0) }
+            editor.gesture { $0.allDragged(x: 0.1, y: 0, with: formula).allPinched(by: scale, seenAt: 10) }
         }
         gesture(&editor, 1)
         #expect(editor.project.shots.map(\.framing.zoom) == zooms)
@@ -235,7 +235,7 @@ struct ShotListTests {
         #expect(Set(editor.project.shots.map(\.framing.zoom)) == [zooms[0] * 1.2])
         gesture(&editor, 1)
         #expect(editor.project.shots == mixed.allDragged(x: 0.1, y: 0, with: formula))
-        #expect(mixed.zoomed(0, to: 2).allPinched(by: 1, seenAt: 0) == mixed.zoomed(0, to: 2))
+        #expect(mixed.zoomed(0, to: 2).allPinched(by: 1, seenAt: 10) == mixed.zoomed(0, to: 2))
     }
 
     @Test func oneModeForAll() {
@@ -315,5 +315,9 @@ struct ProjectEditorTests {
         editor.update { $0.startSearch(in: 20 ..< 250) }
         #expect(!editor.canUndo && !editor.canRedo)
         #expect(editor.project.shots.covers(20 ..< 250))
+        // A finger that is still down goes on from there.
+        editor.gesture { [formula] in $0.dragged(0, x: 0.1, y: 0, with: formula) }
+        editor.update { $0.startSearch(in: 30 ..< 250) }
+        #expect(!editor.canUndo && editor.project.shots.covers(30 ..< 250))
     }
 }

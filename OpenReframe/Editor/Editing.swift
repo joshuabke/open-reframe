@@ -36,8 +36,8 @@ final class Editing {
     private(set) var isHeldBack = false
     private(set) var toast: String?
 
-    /// The Crop a gesture began with, and its Shot.
-    @ObservationIgnored private var start: (crop: Crop, index: Int)?
+    /// The Crop a gesture began with, its Shot and the frame that was seen.
+    @ObservationIgnored private var start: (crop: Crop, index: Int, frame: Int)?
     /// Something else was done while the finger was down. What it still does counts for nothing until it is lifted.
     @ObservationIgnored private var isDropped = false
     /// What the bar runs over while a finger is on it, and whether it goes on afterwards.
@@ -160,7 +160,7 @@ final class Editing {
         guard !isDropped, size.width > 0, size.height > 0 else { return }
         let project = project.project, formula = project.formula
         if start == nil {
-            start = (project.crop(at: player.frame), index)
+            start = (project.crop(at: player.frame), index, player.frame)
             isDragging = true
             follow()
         }
@@ -168,7 +168,7 @@ final class Editing {
         var way = (x: way.x / size.width, y: way.y / size.height, scale: way.scale)
         if look == .finished { (way.x, way.y) = start.crop.shift(draggingPictureX: way.x, y: way.y) }
         self.project.gesture { [isAll] shots in
-            if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allPinched(by: way.scale, seenAt: start.index) }
+            if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allPinched(by: way.scale, seenAt: start.frame) }
             return shots.dragged(start.index, x: way.x, y: way.y, with: formula).pinched(start.index, by: way.scale)
         }
         if self.isZooming != isZooming { self.isZooming = isZooming }
@@ -210,7 +210,7 @@ final class Editing {
         change { [isAll, index] in isAll ? $0.allZoomed(to: zoom) : $0.zoomed(index, to: zoom) }
     }
 
-    var zoom: Double { isAll ? shots.zoomOfAll(seenAt: index) ?? 1 : shot.framing.zoom }
+    var zoom: Double { isAll ? shots.zoomOfAll(seenAt: shot.start) ?? 1 : shot.framing.zoom }
 
     func resetZoom() {
         guard abs(zoom - 1) > 0.001 else { return }

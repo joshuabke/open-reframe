@@ -26,7 +26,7 @@ public struct ProjectEditor: Sendable {
     }
 
     /// For every movement of the fingers. `change` always gets the Shots from the beginning of the gesture and applies
-    /// the whole way since then. All of it is one step.
+    /// the whole way since then, which may have more Shots by now, see `add`. All of it is one step.
     public mutating func gesture(_ change: (ShotList) -> ShotList) {
         let start = gestureStart ?? project.shots
         let result = change(start)
@@ -57,12 +57,31 @@ public struct ProjectEditor: Sendable {
         project.shots = shots
     }
 
-    /// Everything that is no edit of the Shots: target ratio, Range, the end of the search. If the Shots become others,
-    /// the steps so far no longer fit and are dropped.
+    /// Everything that is no edit of the Shots: target ratio, Range, a search that starts or fails. If the Shots become
+    /// others, the steps so far no longer fit and are dropped. Otherwise a gesture goes on.
     public mutating func update(_ change: (inout Project) -> Void) {
-        endGesture()
         let shots = project.shots
         change(&project)
-        if project.shots != shots { (past, future) = ([], []) }
+        if project.shots != shots { (past, future, gestureStart) = ([], [], nil) }
+    }
+
+    /// What the search for Cuts has found so far. It is no step: the new Cuts are in every one, and undo never removes
+    /// them. A gesture goes on.
+    ///
+    /// The index of a Shot may change with this. So `change` of a gesture finds its Shot by the frame it starts with.
+    public mutating func add(_ news: FoundShots) { spread(project.adding(news)) }
+
+    /// - Parameter cuts: the first frame of every new Shot in the whole Range.
+    public mutating func finishSearch(cuts: [Int]) { spread(project.finishing(cuts: cuts)) }
+
+    private mutating func spread(_ change: (ShotList) -> ShotList) {
+        gestureStart = gestureStart.map(change)
+        let now = gestureStart ?? project.shots
+        (past, future) = (Self.steps(past.map(change), to: now), Self.steps(future.map(change), to: now))
+    }
+
+    /// Without those that do nothing any more, because the user had split a Shot where the search has found the Cut now.
+    private static func steps(_ lists: [ShotList], to now: ShotList) -> [ShotList] {
+        zip(lists, lists.dropFirst() + [now]).filter { $0 != $1 }.map(\.0)
     }
 }
