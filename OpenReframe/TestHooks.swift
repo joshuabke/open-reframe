@@ -13,6 +13,9 @@ enum TestHooks {
     /// Every test has a Library of its own.
     static var library: URL? { value("LIBRARY").map { URL(filePath: $0, directoryHint: .isDirectory) } }
 
+    /// Every test begins without settings. They stay from one start of the app to the next.
+    static var settings: UserDefaults? { library.flatMap { UserDefaults(suiteName: $0.deletingLastPathComponent().lastPathComponent) } }
+
     /// Instead of the picker of Files.
     static var file: URL? { value("FILE").map { URL(filePath: $0, directoryHint: .notDirectory) } }
 
@@ -46,20 +49,16 @@ enum TestHooks {
 
     @MainActor private static var taken = 0
 
-    /// The import ends some seconds later, and the app keeps running that long in the background too.
-    @MainActor static func stayInBackground() async {
-        guard value("STALL") == "imported" else { return }
+    /// An import ends some seconds later ("imported"), or a Project opens later ("opening"): time to leave the app or for a
+    /// second tap. The app keeps running that long in the background too.
+    @MainActor static func stayInBackground(during stall: String) async {
+        guard value("STALL") == stall else { return }
         let time = UIApplication.shared.beginBackgroundTask()
         try? await Task.sleep(for: .seconds(6))
         Task {
             try? await Task.sleep(for: .seconds(6))
             UIApplication.shared.endBackgroundTask(time)
         }
-    }
-
-    /// Time for a second tap.
-    static func openSlowly() async {
-        if value("STALL") == "opening" { try? await Task.sleep(for: .seconds(4)) }
     }
 
     /// The opening of a video stands still until it is broken off. That happens once in each start of the app.
@@ -130,8 +129,8 @@ enum TestHooks {
         wasExportHeld.withLock { $0 = true }
     }
 
-    /// How often something was drawn or loaded, for a test that finds it in a file at this place after every drag in the
-    /// overview.
+    /// How often something was drawn or loaded, for a test that finds it in a file at this place: after every drag in the
+    /// overview, and whenever an overlay was drawn.
     @MainActor static func count(_ what: String) { if value("COUNTS") != nil { counts[what, default: 0] += 1 } }
 
     @MainActor static func saveCounts() {

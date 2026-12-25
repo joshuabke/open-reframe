@@ -72,12 +72,17 @@ public struct ShotPictures: Sendable {
 }
 
 extension Source {
-    /// Pictures for orientation while a part of a long video is picked: close to the frames, which is much faster than
-    /// exactly there. Those that cannot be read are left out.
-    public func pictures(at frames: [Int], longSide: Int) -> AsyncStream<(frame: Int, image: CGImage)> {
+    /// Pictures for orientation: close to the frames, which is much faster than exactly there. Those that cannot be read
+    /// are left out.
+    /// - Parameter distance: how many frames a picture may be off. Nil is any number, up to the next keyframe.
+    public func pictures(at frames: [Int], within distance: Int? = nil, longSide: Int) -> AsyncStream<(frame: Int, image: CGImage)> {
         AsyncStream { stream in
             let task = Task.detached(priority: .userInitiated) {
                 let generator = asset.pictureGenerator(longSide: longSide)
+                if let distance {
+                    let time = CMTime(value: Int64(distance) * Int64(timeline.rate.denominator), timescale: timeline.rate.numerator)
+                    (generator.requestedTimeToleranceBefore, generator.requestedTimeToleranceAfter) = (time, time)
+                }
                 for frame in frames {
                     guard !Task.isCancelled else { break }
                     if let image = try? await generator.image(at: timeline.time(of: frame)).image { stream.yield((frame, image)) }

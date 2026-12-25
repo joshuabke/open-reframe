@@ -27,6 +27,8 @@ final class Editing {
     @ObservationIgnored private(set) var picture: PreviewPicture?
 
     var look = Look.finished
+    /// The app whose interface the user wants to see over the picture.
+    var overlay = Settings.overlay { didSet { Settings.overlay = overlay } }
     /// The bar runs over the whole video, not only over the Shot. That stays when another Shot is picked.
     private(set) var showsWholeVideo = false
     /// The Shot of the frame that is seen.
@@ -61,6 +63,10 @@ final class Editing {
 
     var shots: ShotList { project.project.shots }
     var shot: Shot { shots[min(index, shots.count - 1)] }
+
+    /// Only over what will be the film, and only in the shape these apps are made for.
+    var canShowOverlay: Bool { look == .finished && AppOverlay.isPossible(in: project.project.targetRatio) }
+    var shownOverlay: AppOverlay? { canShowOverlay ? overlay : nil }
 
     // MARK: The search behind
 

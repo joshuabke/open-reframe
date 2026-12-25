@@ -7,7 +7,7 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Project | Video | One Source with its Range, Shots, settings and exports. |
 | Library | Deine Videos | All Projects on this iPhone. |
 | Source | Original | The app's own copy of the video the user picked. It is never changed. Exports always read it. |
-| Range | Teil | The frames of the Source the user wants to work on. The whole Source, unless the user picks a part of a long one. |
+| Range | Teil | The frames of the Source the user wants to work on. The whole Source, unless the user picks a part. |
 | Proxy | Vorschau | Small copy of the Range, on the same Timeline, without sound. Suggestions and the editor's picture read only this. |
 | Timeline | | The one constant frame rate chosen for a Source. Frame *n* is the same picture in Proxy, analysis, editor and export. |
 | Shot | Shot | Frames `start` (inclusive) to `end` (exclusive) between two Cuts. |
@@ -24,3 +24,4 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Doubt | | A reason why the Confidence is not higher, such as "only one of two people fits". |
 | Finished View | Fertiges Bild | The editor's default: only the Crop, as large as possible, on black. |
 | Whole View | Ganzes Bild | The whole Source picture with the frame on it, dimmed outside. |
+| Overlay | Oberfläche | The interface of TikTok, Instagram, Facebook or YouTube, laid over the Finished View to see what it will cover. Never part of the film. |

@@ -20,7 +20,8 @@ ReframeCore/           Swift package for iOS and macOS, no SwiftUI
   Preview/             the player of the editor and its picture on the screen
   Projects/            files, autosave, undo
   Pictures/            the small pictures of the Shots, and what the pass has found so far
-  Import/              picking a part of a long video, what errors mean, what the log may say
+  Overlay/             where the interfaces of other apps lie over the film
+  Import/              picking a part of a video, what errors mean, what the log may say
   reframe-tool         command line for macOS: cuts, suggestions, export and measurements without the app
   Tests/
 docs/
@@ -49,6 +50,8 @@ docs/
    - A decoder that fails for a moment reports the same error as for a damaged picture. So a picture counts as damaged only if it fails twice and the decoder gives a picture that is known to be good in between; behind the next 16 pictures and 64 keyframes one attempt has to do, or long damage would take twice as long. If it does not, the pass stops with an error and can be started again. A good file thus shows its own pictures or an error.
    - If nothing good comes any more and at most one second is missing to the end of the Timeline, the last good picture stays until the end and those frames count as replaced. If more is missing, it stops with an error that names the frame.
    - It also stops if the system took the decoder away. That is no damage, and skipping pictures then would lose good ones. As the error does not always tell, the picture that was decoded when the Source was opened is tried again after 64 failures in a row, and before an end counts as damaged. If it fails too, it is the decoder.
+   - Every part of the edit list gets a decoder of its own. One that reads across the border of two parts hangs now and then and never comes back (on a Mac 13 of 2958 times, with one for each part 0 of 8780).
+   - Nobody waits for a decoder that hangs all the same. After 20 seconds without a picture (counted one by one, so the time in which iOS suspends the app does not count; more for the first picture, by its distance from the keyframe) it is left behind, and a new one gets the same picture. It is never cancelled from outside: that crashes the app while it waits. If a second one hangs at the same picture, or the third one in a pass, the pass stops with an error and can be started again. Whoever cancels a pass does not wait either.
 8. Cuts, Shots and the Range are frame numbers on the Timeline of the whole Source, so they stay valid when the Range changes.
 
 The tests try the rule on 450 constant combinations of rate, time base (600 to 90000) and length, rounded and cut off: no double or missing frame. They also try 600 pictures with a gap of 1 to 20000 missing ones in the middle, for every standard rate in the same time bases: all get their exact rate. Below 300 pictures the neighbouring rate may fit as well and be taken, 30 instead of 29.97, mostly in a time base of 600 or 1000. Without a gap that makes no difference at that length. With a very long gap in so short a clip the Timeline gets a thousandth longer or shorter. It also holds when time stamps are off by one tick at random, except at 119.88 in a time base of 600.
@@ -130,9 +133,12 @@ A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, C
 - The video is copied into the Project. A reference would break as soon as the user deletes or moves the original. On the same volume the copy is a clone, which takes no extra space until the original is gone. So the copy is tried first; the free space is checked for what is written afterwards, at least 500 MB.
 - What iOS cannot decode is refused right after picking, with a message that says what helps. So is everything but H.264, HEVC and ProRes, even if iOS decodes it, as AV1 on newer iPhones: only for these three the depth of the pictures is known from the file. An alpha channel is ignored.
 - Only damage or an unknown format counts as undecodable. If iOS takes the decoder away while a video is opened, as in the background, that says nothing about the video: it is tried again when the app is back on screen, or after a second if it never left, up to three times. What Photos has loaded is kept for that. Nor does it say anything if the app itself breaks off the opening, because the user goes on to the search or comes back to the app.
-- Up to 5 minutes the work starts by itself, but never in the background. For a longer Source the user picks the Range first and starts it. The first minute is selected to begin with. The Project is in the Library by then, so the app can be closed while a part is picked.
-- Cancelling before the video is in the Library leaves nothing behind. Cancelling while the first piece of the Proxy is made keeps the Project: opened again, it goes on there. A long Source goes back to picking the Range.
-- The screen after the import lasts only until the first piece is finished (300 frames). Then the editor opens at the first Shot, and the search goes on behind it, see Editor.
+- After every import the user picks the Range, and the search starts with that. Up to 5 minutes the whole Source is selected and one tap goes on. Of a longer one it is the first minute, and "Ganzes Video" takes all. The screen does not wait until the video is open, and neither does the button that goes on.
+- The Range is picked in frames. The shortest is the number of frames closest to a second, or the whole of a Source that has fewer. The screen shows the closest second.
+- The Project is in the Library by then, so the app can be closed while a part is picked. A Project with a Range is never asked for one again when it is opened, whether its search is over or not.
+- Cancelling before the video is in the Library leaves nothing behind. Cancelling while the first piece of the Proxy is made goes back to picking the Range, with the one from before selected. The Project stays: opened again, it goes on where the search was.
+- A search never starts in the background, also if the Project was opened there.
+- The screen after the Range is picked lasts only until the first piece is finished (300 frames). Then the editor opens at the first Shot, and the search goes on behind it, see Editor.
 
 ## One pass over the Source: Proxy and Cuts
 
@@ -214,6 +220,7 @@ They run only when the user asks for them, for all Shots or for one, and can be 
   - If iOS takes the decoder away, the search starts again after a second, at the last finished piece. After three more tries without a new frame it has failed.
   - If the search fails, the Shots stay and can be edited, and a message offers to go on. The player does not wait then. Only without a finished piece the problem takes the whole screen.
   - The screen stays on as long as the search is running, because iOS stops it in the background. Back in the app it goes on by itself.
+- **Overlay:** the interface of TikTok, Instagram Reels, Facebook Reels or YouTube Shorts can be laid over the Finished View, if the target ratio is 9:16. Which one is kept in the settings of the app, not in the Project. It is a layer of the picture view, between the picture and the small one in the corner: no finger and no VoiceOver meets it, it is drawn once for each app and size, and nothing of it can get into the Proxy, the pictures of the Shots or the export. With it the picture ends above the bar.
 - A gesture starts from the Shots it began with, see `Framing`. It is one step for undo and is saved at its end, or when the app leaves the screen.
 - Undo goes to the Shot it changes if that one is out of sight.
 - The pictures of the Shots are read when they come on screen and dropped when they leave it.
@@ -229,6 +236,23 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 - A finger that sets out up or down scrolls the list if the picture under it has no room there, or if there is none under it. This is decided once, in the first 5 points, and then holds until the finger is lifted. The list waits for it.
 - In the list two taps mean nothing: whoever stops a list that rolls and pushes it on taps twice too.
 - Undo in "One" picks the Shot it changes.
+
+## Interfaces of other apps
+
+The places are in `AppOverlay`, in pixels of a film of 1080x1920, and nowhere else. They were measured on 2026-12-25 in pictures the services publish themselves:
+
+| App | Measured in | What the service asks advertisers to keep free (top, bottom, left, right) |
+| --- | --- | --- |
+| TikTok | App Store, version 48.3.0 of 2026-12-22 | 240, 660, 120, 120, and 300 on the right below 840 ([template](https://ads.tiktok.com/help/article/tiktok-auction-in-feed-ads), June 2026, 720x1280 there) |
+| Instagram Reels | App Store, version 460.0.0 of 2026-12-22 | 14 %, 35 %, 6 %, 6 % ([Ads Guide](https://www.facebook.com/business/ads-guide/update/video/instagram-reels)) |
+| Facebook Reels | App Store, version 591.0.0 of 2026-12-17 | no page of its own found, taken as for Instagram |
+| YouTube Shorts | Google's pictures of the new player, [2026-06-25](https://chromeunboxed.com/youtube-shorts-makeover-adds-2x-speed-and-a-clear-screen-mode-but-removes-the-dislike-button/) | 288, 672, 48, 192 ([template](https://support.google.com/google-ads/answer/13547298)) |
+
+- The free zones are for ads, which have more text and a button at the bottom. So they are a check and not the measure: no part may lie inside of them (`AppOverlayTests`). At the right the buttons of Instagram and Facebook begin higher than 35 %, so there the zone ends at 853.
+- In the pictures the video fills the screen down to the row of tabs, which is taller than 9:16. So the height of that area counts as 1920, and what the phone cuts off at the sides (40 to 96 pixels each) is not shown. That is why the buttons are not right at the edge. How much a phone cuts off depends on its screen.
+- Instagram shows two forms in the App Store, with the row of tabs below the video and floating on it. The second is drawn: it covers more. The first has its name and text about 150 pixels lower.
+- The App Store still shows YouTube's player from before the change of June 2026, with a thumb down.
+- The symbols are our own, the texts are made up, and only the names of the services are used.
 
 ## Drawing and export
 
@@ -253,6 +277,7 @@ FrameSource -> Metal (Crop and scale per frame) -> AVAssetWriter (H.264 or HEVC,
   - Channels without a name, as cameras and recorders write them, get one first, in each track by itself: the system would put them on the left side or drop them. One alone is mono and heard on both sides, of several the first two are left and right, and the others are left out. So two tracks with one channel each are both heard on both sides.
   - Without sound in the exported part the film has no sound track.
   - The film starts with the first frame of the Range, and the sound is moved by the same amount. The packets before it that the decoder needs are in the file, and its edit list hides them.
+  - If the sound cannot be read on for 20 seconds, the export fails and can be started again.
 - Photos gets the film under a second name for the same file. So the next export can take its place, or the user can delete it, while Photos still reads it.
 - The app has to stay open during an export, and the screen stays on: without the GPU there is no drawing, and an iPhone does not promise the GPU in the background. If the export is interrupted, the Shots are safe and it starts again.
 
