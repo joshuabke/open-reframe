@@ -39,8 +39,8 @@ final class PictureDrawing {
 
     /// - Parameter facts: of the Source the pictures come from.
     /// - Parameter pixelFormat: of the buffers to draw into.
-    /// - Parameter isQuick: a third of the work for a picture that shrinks to two fifths or less. The filter then sees the
-    ///   mean of two samples instead of each, which the GPU gives for nothing. For the Proxy, not for an export.
+    /// - Parameter isQuick: less work for a picture that shrinks to two fifths or less. The filter then sees the mean of two
+    ///   samples instead of each, which the GPU gives for nothing. For the Proxy, not for an export.
     convenience init(_ facts: SourceFacts, to pixelFormat: OSType, isQuick: Bool = false) throws {
         guard let target = PlaneFormat(pixelFormat) else { throw DrawingError.pixelFormat(pixelFormat) }
         try self.init(facts, target, isQuick: isQuick)
