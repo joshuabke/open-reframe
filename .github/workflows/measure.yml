@@ -1,10 +1,10 @@
 name: Measuring app
 
-# Only when the tool changes. No simulator: it says nothing about decoding and encoding.
+# Only when the tool changes, or the pass that it measures. No simulator: it says nothing about decoding and encoding.
 on:
   push:
     branches: [main, "feat/**", "fix/**"]
-    paths: ["tools/iphone-measure/**", ".github/workflows/measure.yml"]
+    paths: ["tools/iphone-measure/**", "ReframeCore/Proxy/**", ".github/workflows/measure.yml"]
   workflow_dispatch:
 
 permissions:

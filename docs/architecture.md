@@ -141,7 +141,7 @@ The Range is decoded once at full rate, with the screen kept on. Each frame goes
 **Speed:** the decoder sets the limit, because it has to decode every frame in full size. An iPhone 15 Pro decodes 66 frames per second of 5952x3968 HEVC with 4:2:0 and 50 with 4:2:2, whatever format it is asked for. Everything else runs beside it:
 
 - Up to three frames are on their way at the same time: the GPU draws them while the next one is decoded, and the encoder gets them in order. The GPU also makes the 64 by 36 cells, in the same go. So each result is what it would be one after the other. Three is also the limit, because a decoded frame of 5760x4320 in 10 bit takes 75 MB.
-- Where a picture shrinks to two fifths or less, as from 5760 to 1920, the drawing routine halves it on the way in: the GPU hands out the mean of 2 by 2 samples in one go, and the filter works on those. That is about a third of the work. Exports, the preview and smaller Sources, 4K among them, are drawn with every sample.
+- Where a picture shrinks to two fifths or less, as from 5760 to 1920, the drawing routine halves it on the way in: the GPU hands out the mean of 2 by 2 samples in one go, and the filter works on those. On a Mac that takes a third off the time of the GPU. Exports, the preview and smaller Sources, 4K among them, are drawn with every sample.
 
 A Cut is found like this:
 
