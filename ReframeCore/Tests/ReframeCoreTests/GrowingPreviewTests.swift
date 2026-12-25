@@ -2,6 +2,7 @@
 
 import AVFoundation
 import Foundation
+import Synchronization
 import Testing
 @testable import ReframeCore
 
@@ -161,6 +162,78 @@ extension FrameSourceTests {
                 player.reload()
                 #expect(player.film.range == 0 ..< 600 && player.frame == 598)
                 try await player.watch { $0.frames.last == 598 }
+                player.close()
+            }
+        }
+
+        /// A finger takes a Shot while the video plays, and lets go before the Shot ends, again and again. The player does
+        /// not notice. If its item is touched, even to set the same end again, it goes back a little and stops for a tenth
+        /// of a second or more.
+        @Test func aFingerTakesAShot() async throws {
+            try await TestVideo.withSound(300).growing(0 ..< 300) { _, _, film in
+                let player = PreviewPlayer(film, at: 60)
+                try await player.watch { $0.frames.last == 60 }
+                player.play()
+                try await player.watch { _ in player.frame >= 80 }
+                let deck = try #require(player.deck), jumps = Mutex(0)
+                let observer = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: deck.item, queue: nil) { _ in jumps.withLock { $0 += 1 } }
+                defer { NotificationCenter.default.removeObserver(observer) }
+                let lead = { () throws -> Double in
+                    let clock = try #require(deck.item.timebase)
+                    return clock.convertTime(.zero, to: CMClockGetHostTimeClock()).seconds
+                }
+                let before = try lead()
+                var steps: [(frame: Int, shot: Range<Int>?)] = [(110, 70 ..< 290), (140, nil), (170, 100 ..< 215), (200, nil)]
+                let seen = try await player.watch { _ in
+                    if let step = steps.first, player.frame >= step.frame {
+                        player.repeated = step.shot
+                        steps.removeFirst()
+                    }
+                    return player.frame >= 240
+                }
+                #expect(player.deck === deck && !deck.item.forwardPlaybackEndTime.isValid && jumps.withLock { $0 } == 0)
+                #expect(seen.frames == seen.frames.sorted() && Set(seen.frames).count == seen.frames.count, "\(seen.frames)")
+                // Its clock has not stopped, and every picture has come as long after its time as before.
+                let (late, delay) = (try lead() - before, seen.delay(205 ..< 240, rate) - seen.delay(80 ..< 110, rate))
+                print("held and let go: clock \(late) s late, pictures \(delay) frames, longest pause \(seen.longestPause) s")
+                #expect(abs(late) < 0.03 && abs(delay) < 1.5)
+                player.close()
+            }
+        }
+
+        /// The deck with the longer film is ready when a finger takes a Shot that ends before that is needed.
+        @Test func aFingerTakesAShotBeforeThePieceEnds() async throws {
+            try await TestVideo.withSound(640).growing(20 ..< 625) { _, _, first in
+                let player = PreviewPlayer(first, at: 240)
+                try await player.watch { $0.frames.last == 240 }
+                player.play()
+                let second = try await first.grown(to: 600)
+                player.grow(to: second)
+                try await player.watch { _ in player.frame >= 270 }
+                let next = try #require(player.next)
+                player.repeated = 230 ..< 310
+                var seen = try await player.watch { _ in player.frame >= 290 }
+                player.repeated = nil
+                #expect(player.next === next)
+                let after = try await player.watch { _ in player.frame >= 380 }
+                seen.pictures += after.pictures
+                #expect(player.deck === next && seen.frames == seen.frames.sorted(), "\(seen.frames)")
+                print("into the next piece \(seen.delay(325 ..< 380, rate) - seen.delay(270 ..< 310, rate)) frames later")
+
+                // This time the finger stays until the Shot ends, together with the piece. The other deck must not go on.
+                player.show(560)
+                try await player.watch { $0.frames.last == 560 }
+                player.play()
+                player.grow(to: try await second.grown(to: 605))
+                try await player.watch { _ in player.frame >= 590 && player.next != nil }
+                player.repeated = 580 ..< 620
+                let isBack = { (seen: Seen) in zip(seen.frames, seen.frames.dropFirst()).contains { $0 > $1 } }
+                seen = try await player.watch(until: isBack)
+                #expect(seen.frames.allSatisfy { (580 ..< 620).contains($0) } && seen.frames.contains { $0 > 610 }, "\(seen.frames)")
+                #expect(player.next == nil && player.isPlaying)
+                player.repeated = nil
+                seen = try await player.watch { _ in !player.isPlaying }
+                #expect(seen.frames == seen.frames.sorted() && player.frame == 624, "\(seen.frames)")
                 player.close()
             }
         }

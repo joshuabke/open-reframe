@@ -43,9 +43,9 @@ public struct PreviewPicture: @unchecked Sendable {
     /// Called when `nextPicture` has something to do again.
     @ObservationIgnored public var onWork: () -> Void = {}
 
-    @ObservationIgnored private var deck: PreviewDeck?
+    @ObservationIgnored private(set) var deck: PreviewDeck?
     /// Has a longer film and starts where `deck` ends.
-    @ObservationIgnored private var next: PreviewDeck?
+    @ObservationIgnored private(set) var next: PreviewDeck?
     /// When it does, by the clock of the screen. Nil until it is ready.
     @ObservationIgnored private var nextStart: CFTimeInterval?
     /// While this one plays no other gets ready: that has failed once.
