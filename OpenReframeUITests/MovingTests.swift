@@ -121,7 +121,9 @@ final class MovingTests: EditorCase {
         openFirstProject()
         text("150 Shots")
         startMoving()
-        sleep(20)
+        let pictures = try XCTUnwrap(projectFolder).appending(path: "thumbs").path(percentEncoded: false)
+        wait("a picture of every Shot", timeout: 180) { ((try? FileManager.default.contentsOfDirectory(atPath: pictures).count) ?? 0) >= 150 }
+        sleep(3)
 
         let top = tile(6).frame.minY
         push(tile(6), 3, -150)
