@@ -3,6 +3,7 @@
 import CoreGraphics
 import CoreVideo
 import Foundation
+import ImageIO
 
 /// One Shot of a test video: a still background of its own, things that move in front of it, and what may look like a
 /// Cut although it is none.
@@ -13,6 +14,19 @@ struct Scene: Sendable {
     var look = 0
     var objects = Objects.slow
     var disturbances: Set<Disturbance> = []
+    /// Shown instead of background and objects.
+    var still: Still?
+    /// The camera pans by this share of the picture from one picture to the next, for half a picture at most.
+    var pan = 0.0
+
+    /// A picture of the film in the mockups, upright in the displayed video.
+    struct Still: Sendable {
+        var name: String
+
+        static func file(_ name: String) -> URL {
+            URL(filePath: #filePath).appending(path: "../../../../../docs/mockups/iphone-app/img/\(name).jpg").standardized
+        }
+    }
 
     enum Objects: Sendable {
         case none
@@ -20,6 +34,8 @@ struct Scene: Sendable {
         case slow
         /// Large shapes that cross the picture in a few frames, like hands in front of a still camera.
         case fast
+        /// One disc that goes round at the left, always in the same small place.
+        case left
     }
 
     enum Disturbance: Hashable, Sendable {
@@ -45,6 +61,8 @@ struct Painter {
     let height: Int
     let scenes: [Scene]
     let isNumbered: Bool
+    /// Of the video. Only stills are turned against it.
+    var rotation = 0
 
     func draw(_ number: Int, into buffer: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(buffer, [])
@@ -74,7 +92,36 @@ struct Painter {
         if isNumbered { NumberStrip.draw(number, context) }
     }
 
+    private func paint(_ still: Scene.Still, _ context: CGContext) {
+        guard let source = CGImageSourceCreateWithURL(Scene.Still.file(still.name) as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
+        context.saveGState()
+        switch rotation {
+        case 90: context.concatenate(CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 1))
+        case 180: context.concatenate(CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 1, ty: 1))
+        case 270: context.concatenate(CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 1, ty: 0))
+        default: break
+        }
+        // Images are drawn from the lower left.
+        context.translateBy(x: 0, y: 1)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        context.restoreGState()
+    }
+
+    /// A pan needs more picture than is seen at once.
+    private func pan(_ scene: Scene, _ k: Int, _ context: CGContext, _ draw: () -> Void) {
+        context.saveGState()
+        if scene.pan != 0 {
+            context.translateBy(x: -min(scene.pan * Double(k), 0.5), y: -0.25)
+            context.scaleBy(x: 1.5, y: 1.5)
+        }
+        draw()
+        context.restoreGState()
+    }
+
     private func paint(_ scene: Scene, _ k: Int, seed: Int, _ context: CGContext) {
+        if let still = scene.still { return pan(scene, k, context) { paint(still, context) } }
         let fill = { (color: CGColor, rect: CGRect) in
             context.setFillColor(color)
             context.fill(rect)
@@ -88,7 +135,8 @@ struct Painter {
             }
             return random.color(0.5 ... 1)
         }
-        let shape = background(scene.look)
+        var shape = CGColor(gray: 1, alpha: 1)
+        pan(scene, k, context) { shape = background(scene.look) }
         for case let .pan(at, lasting) in scene.disturbances where k >= at {
             let way = 0.75 * Double(min(k - at + 1, lasting))
             for part in Int(way) ... Int(way) + 1 {
@@ -107,6 +155,9 @@ struct Painter {
                 let t = Double(k) / 90 + phase
                 context.fillEllipse(in: CGRect(x: 0.4 + 0.3 * sin(t), y: 0.35 + 0.2 * cos(1.3 * t), width: size, height: size * Double(width) / Double(height)))
             }
+        case .left:
+            let t = Double(k) / 8
+            context.fillEllipse(in: CGRect(x: 0.15 + 0.04 * sin(t), y: 0.5 + 0.08 * cos(t), width: 0.09, height: 0.09 * Double(width) / Double(height)))
         case .fast:
             for phase in [0.0, 1.7] {
                 let t = Double(k) / 2.5 + phase

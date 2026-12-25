@@ -181,6 +181,31 @@ extension ShotList {
     }
 }
 
+// MARK: Suggestions
+
+extension ShotList {
+    /// The Shots Autoframe may change when it runs for all.
+    public var forAutoframe: [Range<Int>] { filter { !$0.isChangedByHand }.map(\.frames) }
+
+    /// Switches the Shots to Autoframe, in one step. Whatever the user does while Autoframe is at work comes first: a Shot
+    /// that is no longer as it was stays, and so does one that was changed by hand before.
+    /// A Shot without a Subject keeps its Mode and its Crop, and loses what an earlier suggestion said about it.
+    /// - Parameter start: the Shots as they were when Autoframe began.
+    /// - Parameter asked: the Shot for which the user asked for a suggestion. It gets it even if it was changed by hand.
+    public func withSuggestions(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> ShotList {
+        var result = self
+        let change = { (frames: Range<Int>, change: (inout Shot) -> Void) in
+            guard let index = index(at: frames.lowerBound), shots[index].frames == frames,
+                  let before = start.index(at: frames.lowerBound), start[before] == shots[index],
+                  !shots[index].isChangedByHand || frames == asked else { return }
+            change(&result.shots[index])
+        }
+        for suggestion in found.suggestions { change(suggestion.shot) { $0.suggest(suggestion) } }
+        for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion() } }
+        return result
+    }
+}
+
 extension Shot {
     /// What fingers do. A still Shot has no ends to select.
     fileprivate mutating func touch(_ end: Framing.End?, _ change: (Framing, Framing.End?) -> Framing) {

@@ -4,7 +4,7 @@
 public struct Project: Equatable, Sendable {
     /// Goes up when a field is added. A field never changes its meaning, a new meaning gets a new name: so an older
     /// version can open the file, and what it does not know survives.
-    public static let formatVersion = 1
+    public static let formatVersion = 2
 
     public enum State: String, Codable, Sendable {
         /// A long Source: the user picks the Range first.
