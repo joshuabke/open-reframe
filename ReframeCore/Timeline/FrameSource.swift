@@ -23,6 +23,8 @@ public struct FrameSource: AsyncSequence, Sendable {
 
     /// Called whenever a decoder starts, which fails if this does. For tests.
     @TaskLocal static var onStart: (@Sendable () throws -> Void)?
+    /// Called before a picture is fetched from the decoder, which fails if this does. For tests.
+    @TaskLocal static var onFetch: (@Sendable () throws -> Void)?
 
     public func makeAsyncIterator() -> Iterator { Iterator(self) }
 
@@ -264,6 +266,7 @@ actor PictureReader {
             guard let decoder else { return nil }
             while true {
                 try Task.checkCancellation()
+                try FrameSource.onFetch?()
                 guard let sample = decoder.output.copyNextSampleBuffer() else {
                     if decoder.reader.status == .failed { throw decoder.reader.error ?? CocoaError(.fileReadUnknown) }
                     return nil

@@ -109,13 +109,21 @@ extension FrameSourceTests {
         @Test func framesOverlapUpToALimit() async throws {
             try await video([40, 60], .fast).use { url in
                 let (source, folder) = (try await Source(url: url), url.deletingLastPathComponent())
-                let count = Mutex((fetched: 0, done: 0, most: 0))
-                let result = try await FrameSource.$onFetch.withValue({
-                    count.withLock { ($0.fetched, $0.most) = ($0.fetched + 1, max($0.most, $0.fetched + 1 - $0.done)) }
-                }) {
-                    try await ProxyPass(source, folder: folder.appendingPathComponent("proxy")).run { done in count.withLock { $0.done = done } }
+                struct Count { var fetched = 0, done = 0, most = 0 }
+                let count = Mutex(Count())
+                let pass = try ProxyPass(source, folder: folder.appendingPathComponent("proxy"))
+                let onFetch: @Sendable () throws -> Void = {
+                    count.withLock { count in
+                        count.fetched += 1
+                        count.most = max(count.most, count.fetched - count.done)
+                    }
                 }
-                #expect(count.withLock { $0.most } == PassMethod().framesInFlight && PassMethod().framesInFlight > 1)
+                let result = try await FrameSource.$onFetch.withValue(onFetch) {
+                    try await pass.run { done in count.withLock { $0.done = done } }
+                }
+                let most = count.withLock { $0.most }
+                #expect(most == PassMethod().framesInFlight)
+                #expect(most > 1)
                 #expect(result.cuts == [40])
 
                 let alone = try await ProxyPass(source, folder: folder.appendingPathComponent("alone")).run(.oneByOne)
