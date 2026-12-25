@@ -105,7 +105,7 @@ final class AutoframeTests: AppCase {
         tap("Alle Shots")
         words("Autoframe hat den Ausschnitt in 3 von 6 Shots gesetzt. Bei ? war es unsicher. In 1 Shot war kein Motiv zu finden")
         let marked = app.buttons["Shot 2"]
-        XCTAssertEqual(marked.value as? String, "2,0 Sekunden, Autoframe, Autoframe war hier unsicher")
+        XCTAssertEqual(marked.value as? String, "2,0 Sekunden, Autoframe war hier unsicher")
         tap("Den unsicheren ansehen")
         XCTAssert(app.buttons["Shot 1"].waitForNonExistence(timeout: 5))
         XCTAssert(marked.exists && !app.buttons["Shot 6"].exists)
@@ -195,7 +195,7 @@ final class AutoframeTests: AppCase {
         similar.tap()
         text("Diese Shots sehen aus wie Shot 1. Tippe an, welche denselben Ausschnitt bekommen.")
         // Behind the sheet are the Shots of the strip.
-        let tile = app.buttons.matching(NSPredicate(format: "label == 'Shot 5' AND value == '2,0 s'")).firstMatch
+        let tile = app.buttons.matching(NSPredicate(format: "label == 'Shot 5' AND value == '2,0\u{a0}s'")).firstMatch
         XCTAssert(tile.waitForExistence(timeout: 10) && tile.isSelected)
         sleep(1)
         picture("blatt-aehnliche-dark")

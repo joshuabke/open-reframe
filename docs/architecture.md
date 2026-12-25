@@ -84,7 +84,7 @@ crop(k, n):                                         frame k of n in the Shot
 - Autoframe and Manual are the same case with equal ends.
 - After the search for Cuts every Shot is in Manual, with the largest Crop in the centre.
 - What the fingers change in Autoframe, position or zoom, goes on in Manual: the Framing is taken over, and the suggestion stays as it was. Changing the Mode only shows the Framing that Mode has kept.
-- "All Shots" moves every Crop by the same amount, and with two fingers it sets one Zoom Factor for all, as one step for undo. As long as nobody zooms, every Shot keeps its own Zoom Factor. Shots that were changed one by one ("changed by hand") stay as they are. Moving all Shots does not set this mark, so Autoframe for all Shots may still replace the Crop; undo brings it back. A Shot in Autoframe goes to Manual, as when it is changed alone. Going back to the centre removes the mark again.
+- "All Shots" moves every Crop by the same amount, and with two fingers it sets one Zoom Factor for all, beginning with that of the Shot on screen, as one step for undo. As long as nobody zooms, every Shot keeps its own Zoom Factor. Shots that were changed one by one ("changed by hand") stay as they are. Moving all Shots does not set this mark, so Autoframe for all Shots may still replace the Crop; undo brings it back. A Shot in Autoframe goes to Manual, as when it is changed alone. Going back to the centre removes the mark again.
 - A stored `s` can be above 1 in a Movement, at one end or at both. Sizing one end stores the Zoom Factor divided by the zoom this end is shown with, so with a Zoom Factor of 2 the largest Crop is `s` = 2. The formula caps the result, not the stored value.
 - In Movement each end has its own position and size. Two fingers on one end change the size of that end; with no end selected they scale both.
 
@@ -165,6 +165,9 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 - **Similar Shots:** Vision's feature print of a Shot's middle picture. Those with a distance of up to 0.55 are offered as a list, the closest first; those set by hand are in it but not selected, and the user decides.
 - A Shot that was changed by hand is never touched, unless the user asks for this one Shot. Whatever he changes while Autoframe is at work comes first: the suggestion for that Shot is dropped.
 - Suggestions read only a Proxy that was made for the same Range and rate.
+- **In the app** there is one run at a time, for all Shots or for one. The user goes on watching and editing meanwhile. The result comes in one step at the end, and not while a finger is on the picture. Cancelling, the background, an export and closing the Project end the run, and then nothing has changed.
+- The "?" is only on a Shot whose active Mode is Autoframe, so it goes as soon as the user changes the Crop.
+- Shots are compared only while a sheet waits for it. What has been seen is kept until the Project is closed. The Shots that get the Crop of another one count as changed by hand.
 
 ## Preview
 
@@ -181,6 +184,7 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 ## Editor
 
 - `OpenProject` holds the Shots. The editor knows only what is looked at: which picture, one Shot or all, Finished or Whole View.
+- The row of Modes shows the Mode of the Shot, or of all. Choosing Autoframe shows the suggestion the Shot already has, and looks for one only if there is none. For all it always looks.
 - A gesture starts from the Shots it began with, see `Framing`. It is one step for undo and is saved at its end, or when the app leaves the screen.
 - Undo goes to the Shot it changes if that one is out of sight.
 - The pictures of the Shots are read when they come on screen and dropped when they leave it.

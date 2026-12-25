@@ -11,7 +11,9 @@ State of 2026-12-24, second round, copied from the design canvas. Open the HTML 
 | [#5](https://github.com/joshuabke/open-reframe/issues/5) Autoframe | `uebersicht-autoframe`, `hinweis-unsicher`, `blatt-aehnliche` |
 | [#6](https://github.com/joshuabke/open-reframe/issues/6) Movement | `modus-schwenk` (both boxes can be dragged), `modus-schwenk-rand`, `modus-zoom` (one end selected) |
 
-Until #5 and #6 are built, their parts are left out: no "Autoframe" and "Bewegung" in the overview and in the row of Modes, no "?" marks, no entries for similar Shots or a new suggestion, and no mention of Autoframe on the start screen.
+Until #6 is built, its parts are left out: no "Bewegung" in the row of Modes.
+
+While Autoframe is at work, the overview shows a panel with the number of the Shot and "Abbrechen" above the cards, and the editor shows the same as a message on the picture. There is no mockup of it.
 
 The zoom slider is not part of the app. The variable `--zoom-display` still shows it for comparison.
 

@@ -51,7 +51,7 @@ extension Shot {
 
     /// The signs on its picture, for VoiceOver.
     var signsInWords: String {
-        [mode == .autoframe ? "Autoframe" : nil, isUnsure ? "Autoframe war hier unsicher" : nil, isChangedByHand ? "einzeln geändert" : nil]
+        [isUnsure ? "Autoframe war hier unsicher" : mode == .autoframe ? "Autoframe" : nil, isChangedByHand ? "einzeln geändert" : nil]
             .compactMap(\.self).joined(separator: ", ")
     }
 }
