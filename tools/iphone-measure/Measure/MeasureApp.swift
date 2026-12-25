@@ -23,10 +23,11 @@ struct MeasureView: View {
             Text("Tippe auf den Knopf und warte, bis die App dich zum Home-Bildschirm schickt. Öffne sie nach drei "
                 + "Minuten wieder und lass sie dann offen, am besten am Ladekabel.")
                 .foregroundStyle(.secondary)
+            button("Nur die Suche nach Schnitten, 3 Minuten", prominent: false) { model.startSearch(over: true) }
             Toggle("Langer Lauf: 40 Minuten 4K", isOn: $model.includesLongRun).disabled(model.stage != .ready)
 
             if model.canContinue {
-                button("Weiter messen", prominent: true) { model.start(over: false) }
+                button("Weiter messen", prominent: true) { model.goOn() }
                 button("Neu messen", prominent: false) { model.start(over: true) }
             } else {
                 button("Messen", prominent: true) { model.start(over: true) }

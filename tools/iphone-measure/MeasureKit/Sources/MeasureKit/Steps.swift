@@ -61,10 +61,12 @@ public func foregroundSteps(_ options: MeasureOptions, specs: [ClipSpec] = ClipS
     return steps
 }
 
+let searchPrefix = "search-"
+
 /// Only the pass of the app itself, about two minutes.
 public func searchSteps(_ options: MeasureOptions, spec: ClipSpec = .search) -> [MeasureStep] {
     let folder = options.workDirectory.appending(path: "search")
-    return [MeasureStep(id: "search-\(spec.id)", title: "Suche nach Schnitten in \(spec.title)") { context in
+    return [MeasureStep(id: "\(searchPrefix)\(spec.id)", title: "Suche nach Schnitten in \(spec.title)") { context in
         let url = options.workDirectory.appending(path: "search-\(spec.id).mov")
         defer { try? FileManager.default.removeItem(at: url) }
         try await makeClip(spec, frames: options.searchFrames, at: url) {
@@ -72,7 +74,7 @@ public func searchSteps(_ options: MeasureOptions, spec: ClipSpec = .search) -> 
         }
         try await measureSearch(url, frames: options.searchFrames, in: folder, context)
     }] + ownVideos(in: options.copiedVideos).map { index, url in
-        MeasureStep(id: "search-copied-\(index + 1)", title: "Suche nach Schnitten: eigenes Video \(index + 1)") {
+        MeasureStep(id: "\(searchPrefix)copied-\(index + 1)", title: "Suche nach Schnitten: eigenes Video \(index + 1)") {
             try await measureSearch(url, frames: options.searchFrames, in: folder, $0)
         }
     }

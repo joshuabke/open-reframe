@@ -2,7 +2,8 @@
 # Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 #
 # Builds the measuring app, installs it on an iPhone, starts it, and fetches the report.
-#   tools/iphone-measure/run.sh [--no-long] [--no-videos] <device id>
+#   tools/iphone-measure/run.sh [--search | --no-long] [--no-videos] <device id>
+# --search     only the search for Cuts at 5760x4320, before and now in turn, three minutes. Nobody has to leave the app
 # --no-long    leaves out the 40 minutes of 4K
 # --no-videos  does not make and copy the test videos that an iPhone may not be able to encode itself (1.2 GB)
 #
@@ -11,14 +12,16 @@
 # BUILD_LOCK=<file> holds that lock during each build.
 set -eu
 
-usage() { sed -n '4,13s/^# \{0,1\}//p' "$0" >&2; exit 64; }
+usage() { sed -n '4,14s/^# \{0,1\}//p' "$0" >&2; exit 64; }
 
 long=YES
 videos=yes
+run=all
 while [ $# -gt 1 ]; do
 	case $1 in
 	--no-long) long=NO ;;
 	--no-videos) videos=no ;;
+	--search) run=search videos=no ;;
 	*) usage ;;
 	esac
 	shift
@@ -72,8 +75,12 @@ fi
 
 # The app starts a new report. What is on the iPhone may be from a run by hand.
 fetch "${report%.txt}-vorher.txt" || :
-launch all
-echo "Läuft. Wenn die App es sagt: zum Home-Bildschirm wechseln und nach drei Minuten zurück."
+launch $run
+if [ $run = search ]; then
+	echo "Läuft. In der App bleiben, bis dort „Fertig“ steht."
+else
+	echo "Läuft. Wenn die App es sagt: zum Home-Bildschirm wechseln und nach drei Minuten zurück."
+fi
 restarts=0
 failures=0 # in a row, every 20 s
 while [ $failures -lt 90 ]; do

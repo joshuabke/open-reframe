@@ -30,6 +30,9 @@ public struct Report: Codable, Sendable, Equatable {
         return (running ? "läuft" : "nicht fertig") + ", \(ended) von \(steps.count)"
     }
 
+    /// Only the search for Cuts was measured.
+    public var isSearch: Bool { steps.contains { $0.id.hasPrefix(searchPrefix) } }
+
     public var text: String {
         let date = started.formatted(
             .dateTime.day(.twoDigits).month(.twoDigits).year().hour().minute().locale(Locale(identifier: "de_DE")))

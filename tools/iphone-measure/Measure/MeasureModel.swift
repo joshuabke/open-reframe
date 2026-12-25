@@ -20,8 +20,8 @@ final class MeasureModel {
     /// Apart from the other test videos, which survive a restart of the app.
     private let backgroundDirectory: URL
 
-    /// From the launch arguments: `-run all` measures without a tap, `-run rest` goes on after the app was ended, `-long NO`
-    /// leaves out the long run, `-frames` and `-longframes` shorten everything for a try in the simulator.
+    /// From the launch arguments: `-run all` measures without a tap, `-run search` only the search for Cuts, `-run rest`
+    /// goes on after the app was ended, `-long NO` leaves out the long run, `-frames` and `-longframes` shorten everything for a try in the simulator.
     private let launchRun: String?
 
     init() {
@@ -31,7 +31,9 @@ final class MeasureModel {
         backgroundDirectory = caches.appending(path: "Background")
         options = MeasureOptions(
             workDirectory: caches.appending(path: "Clips"), copiedVideos: documents)
-        if arguments.integer(forKey: "frames") > 0 { options.frames = arguments.integer(forKey: "frames") }
+        if arguments.integer(forKey: "frames") > 0 {
+            (options.frames, options.searchFrames) = (arguments.integer(forKey: "frames"), arguments.integer(forKey: "frames"))
+        }
         if arguments.integer(forKey: "longframes") > 0 { options.longFrames = arguments.integer(forKey: "longframes") }
 
         store = ReportStore(directory: documents) { [weak self] _ in
@@ -54,14 +56,38 @@ final class MeasureModel {
     func prepare() async {
         guard stage == .preparing, load == nil else { return }
         // At once, so that whoever fetches the report never takes the last one for the new one.
-        if launchRun == "all" { store.startOver() }
+        if ["all", "search"].contains(launchRun) { store.startOver() }
         await prepareBackgroundLoad()
         stage = .ready
         status = "Bereit"
         switch launchRun {
         case "all": start(over: true)
-        case "rest": start(over: false)
+        case "search": startSearch(over: true)
+        case "rest": goOn()
         default: break
+        }
+    }
+
+    /// Goes on with whatever was begun.
+    func goOn() {
+        if store.report?.isSearch == true { startSearch(over: false) } else { start(over: false) }
+    }
+
+    /// Only the search for Cuts, which nobody has to leave the app for.
+    func startSearch(over: Bool) {
+        guard stage == .ready else { return }
+        stage = .running
+        status = "In der App bleiben, bis hier „Fertig“ steht"
+        UIApplication.shared.isIdleTimerDisabled = true
+        Task {
+            if over { store.startOver() }
+            await runSteps([deviceStep] + searchSteps(options), store: store, phase: phase) { text in
+                Task { @MainActor in self.show(text) }
+            }
+            try? FileManager.default.removeItem(at: options.workDirectory)
+            UIApplication.shared.isIdleTimerDisabled = false
+            stage = .ready
+            status = "Fertig"
         }
     }
 

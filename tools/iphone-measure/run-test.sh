@@ -27,6 +27,7 @@ mode=$(cat "$STUB/mode")
 case "$*" in
 *"process launch"*)
 	n=$(count launches)
+	echo "$*" >>"$STUB/arguments"
 	[ "$mode" = locked ] && [ "$n" -ge 2 ] && [ "$n" -le 16 ] && exit 1
 	exit 0 ;;
 *"copy from"*)
@@ -50,8 +51,8 @@ printf '#!/bin/sh\n[ "$(echo x >>"$STUB/sleeps"; wc -l <"$STUB/sleeps")" -lt 500
 chmod +x "$STUB"/bin/*
 try() {
 	echo "$1" >"$STUB/mode"
-	rm -f "$STUB/launches" "$STUB/sleeps"
-	PATH="$STUB/bin:$PATH" sh "$STUB/tool/run.sh" --no-videos TEST >"$STUB/out" 2>&1
+	rm -f "$STUB/launches" "$STUB/sleeps" "$STUB/arguments"
+	PATH="$STUB/bin:$PATH" sh "$STUB/tool/run.sh" ${2:---no-videos} TEST >"$STUB/out" 2>&1
 }
 says() { grep -q "$1" "$STUB/out"; }
 kept() { grep -rq "$1" "$STUB/tool/.tmp" --include='bericht*'; }
@@ -74,6 +75,11 @@ expect "and says so" says "entsperren"
 try gone
 expect "gives up on an iPhone that is not there" test $? -eq 1
 expect "and says so" says "nicht erreichbar"
+
+try ended --search
+expect "measures only the search" test $? -eq 0
+expect "from the start" grep -q -- "-run search" "$STUB/arguments"
+expect "and nobody is sent to the home screen" says "In der App bleiben"
 
 rm -rf "$STUB"
 exit $failed
