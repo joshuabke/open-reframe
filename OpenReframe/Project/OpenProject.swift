@@ -115,7 +115,8 @@ final class OpenProject {
             guard editing == nil, !isStopped, place != .export, film.range == project.range else { return }
             editing = try Editing(self, film)
         } catch {
-            guard !isStopped, UIApplication.shared.applicationState != .background else { return }
+            // Otherwise it is tried again when the app is back.
+            guard !isStopped, UIApplication.shared.applicationState == .active else { return }
             Logger.app.error("preview: \(error.logText, privacy: .public)")
             problem = .preview
         }

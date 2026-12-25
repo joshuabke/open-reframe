@@ -93,7 +93,7 @@ final class Exporting {
             } catch {
                 // Not even an unknown error says anything about the video in the background, and `interrupt` may still
                 // be on its way.
-                if isInterrupted || UIApplication.shared.applicationState == .background || !Task.isCancelled && error.isInterruption {
+                if isInterrupted || UIApplication.shared.applicationState != .active || !Task.isCancelled && error.isInterruption {
                     return step = .interrupted
                 }
                 guard !Task.isCancelled else { return step = .choice }
