@@ -6,14 +6,14 @@ import XCTest
 final class MovingTests: EditorCase {
     private var counts: URL { folder.appending(path: "counts.json") }
 
-    private func open(_ scenes: [Int]) async throws {
-        launch(file: try await video(TestVideo(scenes: scenes)))
+    private func open(_ scenes: [Int]) throws {
+        launch(file: try video(TestVideo(scenes: scenes)))
         tap("Aus Dateien wählen")
         overview(scenes.count)
     }
 
-    func testAllShots() async throws {
-        try await open([60, 60, 60])
+    func testAllShots() throws {
+        try open([60, 60, 60])
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 20))
         drag(-120)
@@ -58,8 +58,8 @@ final class MovingTests: EditorCase {
         XCTAssert(app.buttons["Shot 3"].isSelected)
     }
 
-    func testOneAfterTheOther() async throws {
-        try await open([60, 60, 60])
+    func testOneAfterTheOther() throws {
+        try open([60, 60, 60])
         startMoving()
         tap("Einzeln")
         XCTAssert(oneMoving.waitForExistence(timeout: 10))
@@ -108,8 +108,8 @@ final class MovingTests: EditorCase {
 
     /// Up and down scrolls as long as the pictures have no room there. A drag draws only the pictures that are seen, and
     /// loads none of them again.
-    func testManyShots() async throws {
-        try await open([300, 300])
+    func testManyShots() throws {
+        try open([300, 300])
         app.terminate()
         let file = try XCTUnwrap(projectFolder).appending(path: "project.json")
         var project = try project()
@@ -161,8 +161,8 @@ final class MovingTests: EditorCase {
 
     private func count() throws -> [String: Int] { try JSONDecoder().decode([String: Int].self, from: Data(contentsOf: counts)) }
 
-    func testAccessibility() async throws {
-        try await open([60, 60])
+    func testAccessibility() throws {
+        try open([60, 60])
         startMoving()
         let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
         XCTAssertEqual(allMoving.label, "Ausschnitt aller Shots")
@@ -174,9 +174,9 @@ final class MovingTests: EditorCase {
     }
 
     /// The whole picture of a tall video leaves room for the others.
-    func testOtherSources() async throws {
+    func testOtherSources() throws {
         for (name, size, target) in [("hochkant", CGSize(width: 360, height: 640), "1:1"), ("opengate", CGSize(width: 1080, height: 720), "9:16")] {
-            launch(file: try await video(TestVideo(scenes: [60, 60, 60, 60, 60], size: size), named: name + ".mov"))
+            launch(file: try video(TestVideo(scenes: [60, 60, 60, 60, 60], size: size), named: name + ".mov"))
             tap(target)
             tap("Aus Dateien wählen")
             overview(5)

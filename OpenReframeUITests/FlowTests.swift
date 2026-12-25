@@ -14,9 +14,9 @@ final class FlowTests: EditorCase {
     private func preparing(line: UInt = #line) { text("Gleich kannst du loslegen", line: line) }
 
     /// On the disk a slash in a name is a colon.
-    func testFromAFileToItsShotsAndBack() async throws {
+    func testFromAFileToItsShotsAndBack() throws {
         let name = "Hochzeit \"A:B\" 🎬.mov"
-        let file = try await video(TestVideo(scenes: [90, 70, 110, 60, 80]), named: name)
+        let file = try video(TestVideo(scenes: [90, 70, 110, 60, 80]), named: name)
         launch(file: file)
         tap("Aus Dateien wählen")
         overview(5)
@@ -63,8 +63,8 @@ final class FlowTests: EditorCase {
     /// Long enough to be interrupted: twelve pieces of the Proxy.
     private static let scenes = Array(repeating: 200, count: 18)
 
-    func testClosedDuringTheSearch() async throws {
-        let file = try await video(TestVideo(scenes: Self.scenes), named: "Grachtenfilm_final.mov")
+    func testClosedDuringTheSearch() throws {
+        let file = try video(TestVideo(scenes: Self.scenes), named: "Grachtenfilm_final.mov")
         launch(file: file, hold: 1600)
         tap("Aus Dateien wählen")
         pieces(5)
@@ -95,8 +95,8 @@ final class FlowTests: EditorCase {
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: first)[.modificationDate] as? Date, written)
     }
 
-    func testInTheBackgroundDuringTheSearch() async throws {
-        let file = try await video(TestVideo(scenes: Self.scenes))
+    func testInTheBackgroundDuringTheSearch() throws {
+        let file = try video(TestVideo(scenes: Self.scenes))
         // Not even with a search that waits for the player.
         launch(file: file, hold: 700, brake: true)
         tap("Aus Dateien wählen")
@@ -111,8 +111,8 @@ final class FlowTests: EditorCase {
         XCTAssertEqual(try project()["state"] as? String, "ready")
     }
 
-    func testCancelledSearchGoesOnLater() async throws {
-        let file = try await video(TestVideo(scenes: Self.scenes))
+    func testCancelledSearchGoesOnLater() throws {
+        let file = try video(TestVideo(scenes: Self.scenes))
         launch(file: file, hold: 100)
         tap("Aus Dateien wählen")
         preparing()
@@ -134,8 +134,8 @@ final class FlowTests: EditorCase {
     }
 
     /// There iOS takes the decoder away, so nothing may start.
-    func testImportEndsInTheBackground() async throws {
-        let file = try await video(TestVideo(scenes: [90, 70]))
+    func testImportEndsInTheBackground() throws {
+        let file = try video(TestVideo(scenes: [90, 70]))
         launch(file: file, stall: "imported")
         tap("Aus Dateien wählen")
         wait("the copy") { projectFolder != nil }
@@ -147,8 +147,8 @@ final class FlowTests: EditorCase {
     }
 
     /// Pictures that could not be made in the background.
-    func testMissingPicturesAreMadeAfterwards() async throws {
-        let file = try await video(TestVideo(scenes: [90, 70, 80]))
+    func testMissingPicturesAreMadeAfterwards() throws {
+        let file = try video(TestVideo(scenes: [90, 70, 80]))
         launch(file: file)
         tap("Aus Dateien wählen")
         overview(3)
@@ -167,8 +167,8 @@ final class FlowTests: EditorCase {
     private static let long = TestVideo(rate: 5, scenes: Array(repeating: 100, count: 30), size: CGSize(width: 320, height: 180))
 
     /// A part can be picked before the video is open. Then nothing plays yet.
-    private func pickBeforeTheVideoIsOpen(hold: Int? = nil) async throws {
-        launch(file: try await video(Self.long), stall: "video", hold: hold)
+    private func pickBeforeTheVideoIsOpen(hold: Int? = nil) throws {
+        launch(file: try video(Self.long), stall: "video", hold: hold)
         tap("Aus Dateien wählen")
         text("Welchen Teil brauchst du?")
         sleep(2)
@@ -176,8 +176,8 @@ final class FlowTests: EditorCase {
     }
 
     /// Leaving the app breaks off the opening. That is no damage: it begins again.
-    func testInTheBackgroundWhileALongVideoIsOpened() async throws {
-        try await pickBeforeTheVideoIsOpen()
+    func testInTheBackgroundWhileALongVideoIsOpened() throws {
+        try pickBeforeTheVideoIsOpen()
         XCUIDevice.shared.press(.home)
         sleep(2)
         app.activate()
@@ -189,8 +189,8 @@ final class FlowTests: EditorCase {
     }
 
     /// For a moment, while the app is on screen. The video is fine, so it is opened once more.
-    func testTheDecoderIsAwayWhileALongVideoIsOpened() async throws {
-        launch(file: try await video(Self.long), stall: "reopening")
+    func testTheDecoderIsAwayWhileALongVideoIsOpened() throws {
+        launch(file: try video(Self.long), stall: "reopening")
         tap("Aus Dateien wählen")
         XCTAssert(app.buttons["Teil abspielen"].waitForExistence(timeout: 30), "the video was not opened again")
         text("Welchen Teil brauchst du?")
@@ -198,8 +198,8 @@ final class FlowTests: EditorCase {
     }
 
     /// The search opens the video itself, so it stays on screen when the opening for the screen before it is broken off.
-    func testSearchStartsWhileALongVideoIsOpened() async throws {
-        try await pickBeforeTheVideoIsOpen(hold: 100)
+    func testSearchStartsWhileALongVideoIsOpened() throws {
+        try pickBeforeTheVideoIsOpen(hold: 100)
         tap("Verarbeitung starten")
         sleep(5)
         preparing()
@@ -211,8 +211,8 @@ final class FlowTests: EditorCase {
         XCTAssertEqual(try project()["state"] as? String, "ready")
     }
 
-    func testPartOfALongVideo() async throws {
-        let file = try await video(Self.long)
+    func testPartOfALongVideo() throws {
+        let file = try video(Self.long)
         launch(file: file, hold: 400)
         tap("Aus Dateien wählen")
         text("Welchen Teil brauchst du?")

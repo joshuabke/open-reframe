@@ -61,9 +61,9 @@ final class ScreenTests: AppCase {
         XCTAssert(app.buttons["Eigenes Format, 21:9"].isSelected)
     }
 
-    func testLongVideo() async throws {
+    func testLongVideo() throws {
         // Ten minutes in few pictures.
-        let file = try await video(
+        let file = try video(
             TestVideo(rate: 5, scenes: Array(repeating: 100, count: 30), size: CGSize(width: 320, height: 180)), named: "Grachtenfilm_final.mov"
         )
         for look in Look.allCases {
@@ -78,8 +78,8 @@ final class ScreenTests: AppCase {
         }
     }
 
-    func testAccessibility() async throws {
-        let file = try await video(TestVideo(scenes: [60, 60]))
+    func testAccessibility() throws {
+        let file = try video(TestVideo(scenes: [60, 60]))
         launch(file: file)
         text("Dein Video in einem anderen Format")
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])

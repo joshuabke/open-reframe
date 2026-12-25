@@ -107,3 +107,11 @@ jobs:
         with:
           name: screens-${{ matrix.part }}
           path: .build/screens
+      # Everything Xcode knows about a failure, with what was on screen before it. `gh run download` makes a folder with this
+      # name, which Xcode opens.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ui-${{ matrix.part }}.xcresult
+          path: .build/ui.xcresult
+          retention-days: 5
