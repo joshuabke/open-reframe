@@ -49,6 +49,14 @@ struct FrameIndex: Sendable {
         )
     }
 
+    /// How many pictures the decoder goes through before it reaches the one that starts at `start`: those from the
+    /// keyframe on.
+    func picturesFromKeyframe(to start: Int64) -> Int {
+        let key = keyframes.partitioningIndex { $0 > start } - 1
+        let first = key >= 0 ? pictures.partitioningIndex { $0.start >= keyframes[key] } : 0
+        return pictures.partitioningIndex { $0.start >= start } - first
+    }
+
     /// The time base in which all times of media and edit list are whole numbers. If there is none that a `CMTime` can
     /// hold, it is the one of the media.
     var commonTimescale: Int32 {

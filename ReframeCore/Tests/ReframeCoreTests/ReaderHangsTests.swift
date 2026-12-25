@@ -5,35 +5,67 @@ import Synchronization
 import Testing
 @testable import ReframeCore
 
-/// Lets some fetches hang, counted from 1, until the test is over.
+/// Fetches that take longer than others, and a clock that knows only them. How busy the machine is does not matter: the
+/// seconds pass only while such a fetch blocks, and only for whoever waits for it.
 private final class Hanging: Sendable {
-    private let state = Mutex((fetches: 0, isOver: false))
-    private let hangs: @Sendable (Int) -> Bool
+    private struct State {
+        var fetches = 0
+        /// The fetch that blocks and for which nobody has counted the seconds yet.
+        var blocked: (number: Int, seconds: Int)?
+        /// The last one that had enough time.
+        var done = 0
+        var ranOut = 0
+        var isOver = false
+    }
 
-    init(_ hangs: @escaping @Sendable (Int) -> Bool) { self.hangs = hangs }
+    private let state = Mutex(State())
+    private let seconds: @Sendable (Int) -> Int?
+
+    private init(_ seconds: @escaping @Sendable (Int) -> Int?) { self.seconds = seconds }
 
     var fetches: Int { state.withLock { $0.fetches } }
+    /// How often somebody gave up waiting.
+    var ranOut: Int { state.withLock { $0.ranOut } }
 
     func fetch() {
-        let number = state.withLock { state in
+        let blocked = state.withLock { state in
             state.fetches += 1
-            return state.fetches
+            state.blocked = seconds(state.fetches).map { (state.fetches, $0) }
+            return state.blocked
         }
-        while hangs(number), !state.withLock({ $0.isOver }) { usleep(10_000) }
+        guard let blocked else { return }
+        while !state.withLock({ $0.isOver || $0.done == blocked.number }) { usleep(1000) }
     }
 
-    /// With a limit of a second.
-    static func at(_ hangs: @escaping @Sendable (Int) -> Bool, limit: Int = 1, _ body: (Hanging) async throws -> Void) async throws {
-        let hanging = Hanging(hangs)
+    /// Returns when the limit is over, which it never is for a fetch that takes no longer.
+    private func wait(_ limit: Int) async throws {
+        while true {
+            let isOver = state.withLock { state in
+                // Who waited for an earlier fetch was cancelled before this one began.
+                guard !Task.isCancelled, let blocked = state.blocked else { return false }
+                state.blocked = nil
+                if blocked.seconds > limit { state.ranOut += 1 } else { state.done = blocked.number }
+                return blocked.seconds > limit
+            }
+            if isOver { return }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+    }
+
+    /// The fetches, counted from 1, take so many seconds. Without a clock no limit is ever over.
+    static func taking(_ seconds: @escaping @Sendable (Int) -> Int?, hasClock: Bool = true, _ body: (Hanging) async throws -> Void) async throws {
+        let hanging = Hanging(seconds)
         defer { hanging.state.withLock { $0.isOver = true } }
-        try await ReaderHangs.$limit.withValue(limit) { try await body(hanging) }
+        let wait: @Sendable (Int) async throws -> Void = { limit in
+            if hasClock { try await hanging.wait(limit) } else { try await Task.sleep(for: .seconds(100_000)) }
+        }
+        try await ReaderHangs.$wait.withValue(wait) { try await body(hanging) }
     }
-}
 
-private func seconds(_ body: () async throws -> Void) async rethrows -> Double {
-    let start = ContinuousClock.now
-    try await body()
-    return (ContinuousClock.now - start) / .seconds(1)
+    /// These never come back before the test is over.
+    static func at(_ hangs: @escaping @Sendable (Int) -> Bool, hasClock: Bool = true, _ body: (Hanging) async throws -> Void) async throws {
+        try await taking({ hangs($0) ? .max : nil }, hasClock: hasClock, body)
+    }
 }
 
 /// An `AVAssetReader` now and then never comes back (issue 27). Here a fetch that blocks stands in for it.
@@ -47,7 +79,7 @@ private func seconds(_ body: () async throws -> Void) async rethrows -> Double {
             let source = try await Source(url: url)
             try await Hanging.at({ $0 == hanging }) { hang in
                 let numbers = try await FrameSource.$onFetch.withValue(hang.fetch) { try await source.frames().numbers() }
-                #expect(numbers == Array(0 ..< 60))
+                #expect(numbers == Array(0 ..< 60) && hang.ranOut == 1)
             }
         }
     }
@@ -62,7 +94,7 @@ private func seconds(_ body: () async throws -> Void) async rethrows -> Double {
                     guard case .readFailed(frame: 29, underlying: is ReaderHangs)? = error else { Issue.record("\(String(describing: error))"); return }
                     #expect(error?.isUnreadableFile == false)
                 }
-                #expect(hang.fetches == 31)
+                #expect(hang.ranOut == 2)
             }
             try await Hanging.at({ _ in true }) { hang in
                 await FrameSource.$onFetch.withValue(hang.fetch) {
@@ -81,36 +113,43 @@ private func seconds(_ body: () async throws -> Void) async rethrows -> Double {
                 await FrameSource.$onFetch.withValue(hang.fetch) {
                     await #expect(throws: SourceError.self) { _ = try await source.frames().numbers() }
                 }
-                #expect(hang.fetches == 30)
+                #expect(hang.ranOut == 3)
             }
         }
     }
 
-    /// The first picture comes only after all others from the keyframe on.
-    @Test func aLongWayFromTheKeyframeIsNoHang() async throws {
+    /// The first picture comes only after all others from the keyframe on, also if a part of the edit list begins there.
+    @Test(arguments: [false, true]) func aLongWayFromTheKeyframeIsNoHang(_ isCut: Bool) async throws {
         var video = TestVideo.constant((25, 1), timescale: 600, count: 100)
         video.keyframeInterval = 100
         try await video.use { url in
+            var url = url
+            if isCut {
+                let part = { (from: Int, to: Int) in CMTimeRange(start: video.time(video.ticks[from]), end: video.time(video.ticks[to])) }
+                let target = url.deletingLastPathComponent().appendingPathComponent("cut.mov")
+                try await splice(url, [part(0, 90), part(90, 100)], to: target)
+                url = target
+            }
             let source = try await Source(url: url)
-            let slow = Mutex(true)
-            let hook: @Sendable () -> Void = {
-                let isFirst = slow.withLock { slow in
-                    defer { slow = false }
-                    return slow
-                }
-                if isFirst { sleep(3) }
+            #expect(source.timeline.parts.count == (isCut ? 2 : 1))
+            // Longer than any other picture may take.
+            try await Hanging.taking({ $0 == 1 ? ReaderHangs.limit + 5 : nil }) { hang in
+                let numbers = try await FrameSource.$onFetch.withValue(hang.fetch) { try await source.frames(90 ..< 100).numbers() }
+                #expect(numbers == Array(90 ..< 100) && hang.ranOut == 0)
             }
-            let starts = Mutex(0)
-            let numbers = try await ReaderHangs.$limit.withValue(1) {
-                try await FrameSource.$onStart.withValue({ starts.withLock { $0 += 1 } }) {
-                    try await FrameSource.$onFetch.withValue(hook) { try await source.frames(90 ..< 100).numbers() }
-                }
-            }
-            #expect(numbers == Array(90 ..< 100) && starts.withLock { $0 } == 1)
         }
     }
 
-    /// Whoever closes the Project does not wait for it.
+    /// The only one with the real clock. However slow the machine is, this call does not come back before.
+    @Test func theSecondsPass() async {
+        let isOver = Mutex(false)
+        await #expect(throws: ReaderHangs.self) {
+            try await DispatchQueue(label: "hangs").call(limit: 1) { while !isOver.withLock({ $0 }) { usleep(1000) } }
+        }
+        isOver.withLock { $0 = true }
+    }
+
+    /// Whoever closes the Project does not wait for it: the fetch blocks for as long as the test runs.
     @Test func cancellingDoesNotWait() async throws {
         try await video.use { url in
             let source = try await Source(url: url)
@@ -119,14 +158,11 @@ private func seconds(_ body: () async throws -> Void) async rethrows -> Double {
             let export = try Export(source, shots: [.init(frames: 0 ..< 60, framing: still)], targetRatio: 9.0 / 16)
             let film = folder.appendingPathComponent("film.mp4")
             for work in [{ _ = try await pass.run() }, { _ = try await export.run(to: film) }] as [@Sendable () async throws -> Void] {
-                try await Hanging.at({ $0 >= 20 }, limit: 60) { hang in
+                try await Hanging.at({ $0 >= 20 }, hasClock: false) { hang in
                     let task = FrameSource.$onFetch.withValue(hang.fetch) { Task { try await work() } }
                     while hang.fetches < 20 { try await Task.sleep(for: .milliseconds(5)) }
-                    let time = await seconds {
-                        task.cancel()
-                        await #expect(throws: CancellationError.self) { try await task.value }
-                    }
-                    #expect(time < 20)
+                    task.cancel()
+                    await #expect(throws: CancellationError.self) { try await task.value }
                 }
             }
             #expect(!FileManager.default.fileExists(atPath: film.path))
@@ -147,14 +183,11 @@ private func seconds(_ body: () async throws -> Void) async rethrows -> Double {
                     _ = await #expect(throws: ReaderHangs.self) { _ = try await export.run(to: film) }
                 }
             }
-            try await Hanging.at({ $0 >= 2 }, limit: 60) { hang in
+            try await Hanging.at({ $0 >= 2 }, hasClock: false) { hang in
                 let task = SoundReader.$onFetch.withValue(hang.fetch) { Task { _ = try await export.run(to: film) } }
                 while hang.fetches < 2 { try await Task.sleep(for: .milliseconds(5)) }
-                let time = await seconds {
-                    task.cancel()
-                    await #expect(throws: CancellationError.self) { try await task.value }
-                }
-                #expect(time < 20)
+                task.cancel()
+                await #expect(throws: CancellationError.self) { try await task.value }
             }
             #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path) == ["test.mov"])
         }

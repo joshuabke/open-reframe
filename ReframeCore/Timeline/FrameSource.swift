@@ -261,13 +261,9 @@ public struct FrameSource: AsyncSequence, Sendable {
             // Alone as short as possible: the reader stops behind the picture that is shown then. Otherwise up to the end of
             // the part of the edit list: a reader that goes on into the next one now and then hangs.
             let end = isAlone ? start + CMTime(value: 1, timescale: timeline.timescale) : timeline.endOfPart(with: index)
-            // It decodes everything from the keyframe on before it hands out the first picture. A second for ten pictures is
-            // more than three times what an iPhone needs for the largest ones.
-            let entry = timeline.entries.partitioningIndex { $0 > index } - 1
-            let way = entry >= 0 ? index - timeline.entries[entry] : index
             return PictureReader(
                 asset: frames.source.asset, track: frames.source.trackID, range: CMTimeRange(start: start, end: end),
-                pixelFormat: frames.pixelFormat, limit: ReaderHangs.limit + way / 10
+                pixelFormat: frames.pixelFormat, limit: ReaderHangs.limit(after: timeline.picturesFromKeyframe(to: index))
             )
         }
     }
@@ -287,6 +283,14 @@ extension Timeline {
     func entry(to index: Int) -> CMTime {
         guard index > 0 else { return begin }
         return zero + CMTime(value: pictures[index].start + pictures[index].duration / 2, timescale: timescale)
+    }
+
+    /// How many pictures the decoder goes through before this one. A part of the edit list may begin far behind the
+    /// keyframe, and then they are not among `pictures`.
+    func picturesFromKeyframe(to index: Int) -> Int {
+        let entry = entries[entries.partitioningIndex { $0 > index } - 1]
+        let part = parts[parts.partitioningIndex { $0.first > index } - 1]
+        return index - entry + (entry == part.first ? part.lead : 0)
     }
 
     /// Where the part of the edit list ends in which this picture is shown. Behind the last one nothing comes.
