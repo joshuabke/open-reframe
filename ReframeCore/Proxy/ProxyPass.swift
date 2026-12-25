@@ -70,6 +70,13 @@ public struct ProxyPass: Sendable {
         return try await folder.alone { try await run(in: folder, method, brake, progress, found) }
     }
 
+    /// For measuring: how fast the films can be written if nothing has to be waited for.
+    /// - Returns: the seconds for a film of `count` frames.
+    @_spi(Measuring) public static func writeOnly(_ source: Source, _ count: Int, to url: URL) async throws -> Double {
+        let writer = try PieceWriter(url: url, facts: source.facts, rate: source.timeline.rate, first: 0)
+        return try await writer.writeAgain(source.frames(0 ..< min(8, source.timeline.length)), count)
+    }
+
     private func run(
         in folder: ProxyFolder, _ method: PassMethod, _ brake: PassBrake?, _ progress: @Sendable (Int) -> Void, _ found: @Sendable (FoundShots) -> Void
     ) async throws -> Result {

@@ -9,6 +9,8 @@ import Synchronization
     public var framesInFlight = 3
     /// See `PictureDrawing`.
     public var isQuick = true
+    /// Without it only the first frame of every piece is encoded: how fast the search for Cuts would be alone.
+    public var writesFilms = true
     public var times: PassTimes?
     /// Done with every drawn picture before it is encoded, for work that a pass no longer does.
     public var extra: (@Sendable (CVPixelBuffer) throws -> Void)?

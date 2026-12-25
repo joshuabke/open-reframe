@@ -14,6 +14,9 @@ Open Reframe, and has its own bundle ID.
    time in the background only to an app on screen; whoever leaves before gets "Zu früh verlassen" and has to start over.
    After that the app stays open and does the rest by itself. Connect the charger and turn off Low Power Mode.
 
+Only the search for Cuts, which is quicker and needs nobody at the phone: `run.sh --search <device id>`, or "Nur die Suche nach
+Schnitten, 3 Minuten" in the app. Stay in the app until it says "Fertig".
+
 The report is in the app, with a button to share it, and in the app's Documents as `bericht.txt`. It is written after every
 step. If the system ends the app, the step is marked, and "Weiter messen" goes on with the next one. `run.sh` keeps its copies
 in `.tmp/` next to it, one per run, and puts what was on the iPhone before into `…-vorher.txt`.
@@ -29,6 +32,7 @@ camera. Its name does not appear in the report. Delete the app when you are done
 | Kodieren | 300 generated pictures with `AVAssetWriter`. The file is checked for size, depth and chroma |
 | Dekodieren | The same video with `AVAssetReader`: once as the decoder likes it, once in the planar format the app wants. Each has its own peak of memory |
 | Weitere Pixelformate | Five pictures in every other format. A step of its own, because some take several times the memory |
+| Suche nach Schnitten | A run of its own, on 340 pictures of 5760x4320 HEVC in 10 bit that have four Cuts, and on every video in the app's folder. The pass of the app as it was until December 2026 and as it is now, four times each in the order before, now, now, before, with the time of every step. Twice each, in the first and in the second half: the decoder alone, two decoders on a half each, a decoder that shrinks the pictures itself, the pass without halving, the pass without writing the Proxy, and writing the Proxy alone. The first run does not count. The report has every value and says when they are too far apart to prove anything. Every pass has to find the same Cuts |
 | Langer Lauf | 60,000 pictures in 4K, 10 bit: decode, shrink on the GPU, write the Proxy in pieces of 300. Without the search for Cuts. Ends early when the iPhone gets critically hot, and says at which picture |
 
 Hardware or software is what VideoToolbox answers for a session of the same kind. Memory is what iOS counts against the app,
@@ -38,10 +42,11 @@ given separately.
 
 ## On a Mac
 
-Everything except the background task is in `MeasureKit` and runs on a Mac as well, to check the measurements themselves:
+Everything except the background task is in `MeasureKit`, which uses `ReframeCore` for the search for Cuts, and runs on a Mac as well, to check the measurements themselves:
 
 ```
 swift test --package-path tools/iphone-measure/MeasureKit
 tools/iphone-measure/run-test.sh
 swift run --package-path tools/iphone-measure/MeasureKit -c release measure-tool run <folder> --frames 60 --long-frames 3000
+swift run --package-path tools/iphone-measure/MeasureKit -c release measure-tool search <folder>
 ```

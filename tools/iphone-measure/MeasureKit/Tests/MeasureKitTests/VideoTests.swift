@@ -72,6 +72,34 @@ import Testing
         #expect(store.report?.text.contains("Kein Testvideo, weil das Kodieren nicht ging") == true)
     }
 
+    @Test func theSearchFindsTheSameCutsEveryWay() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var options = MeasureOptions(workDirectory: folder.appending(path: "work"))
+        (options.searchFrames, options.searchPairs) = (320, 2)
+        let store = ReportStore(directory: folder)
+        let spec = ClipSpec(1280, 720, .hevc, bits: 10, .c420, megabits: 20)
+        await runSteps(searchSteps(options, spec: spec), store: store, phase: AppPhase()) { _ in }
+        let report = try #require(store.report)
+        #expect(report.isSearch)
+        #expect(report.steps.map(\.state) == [.done])
+        let lines = report.steps[0].lines
+        #expect(lines.contains("3 Schnitte, in jedem Lauf richtig"))
+        #expect(lines.count { $0.hasPrefix("Vorher: ") } == 2)
+        #expect(lines.count { $0.hasPrefix("Jetzt: ") } == 2)
+        for name in ["Nur Decoder", "Zwei Decoder zugleich", "Decoder verkleinert", "Jetzt, ohne Halbieren", "Jetzt, ohne die Vorschau", "Nur die Vorschau"] {
+            #expect(lines.count { $0.hasPrefix(name) } == 2)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "work").path).isEmpty)
+    }
+
+    @Test func theVerdictSaysWhenTheValuesProveNothing() {
+        #expect(verdict(before: [30, 31, 29, 30], now: [60, 58, 62, 60], decoder: [60, 60])
+            == "Jetzt das 2,00-fache von vorher und 100 % von dem, was der Decoder allein schafft")
+        #expect(verdict(before: [120, 109], now: [108, 96], decoder: [160]).contains("UNSICHER") == false)
+        #expect(verdict(before: [120, 100], now: [130, 110], decoder: [160]).contains("UNSICHER"))
+        #expect(verdict(before: [120, 109], now: [108, 96], decoder: [83]).contains("UNGÜLTIG"))
+    }
+
     @Test func theLongRunReadsTheClipAgainAndAgain() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let clip = folder.appending(path: "clip.mov")

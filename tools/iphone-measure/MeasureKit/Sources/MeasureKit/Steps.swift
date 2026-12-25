@@ -11,10 +11,10 @@ public struct MeasureOptions: Sendable {
     /// 40 minutes at 25 pictures per second.
     public var longFrames = 60_000
     public var includesLongRun = true
-    /// Pictures the pass of the app goes over: a whole piece of the Proxy and half of the next one.
-    public var searchFrames = 450
+    /// Pictures the pass of the app goes over: a whole piece of the Proxy and the start of the next one.
+    public var searchFrames = 340
     /// So often the pass runs the old way and the new way.
-    public var searchPairs = 3
+    public var searchPairs = 4
     /// Where the test videos are written.
     public var workDirectory: URL
     /// Videos from elsewhere, decoded as well.
@@ -72,7 +72,7 @@ public func searchSteps(_ options: MeasureOptions, spec: ClipSpec = .search) -> 
         let url = options.workDirectory.appending(path: "search-\(spec.id).mov")
         defer { try? FileManager.default.removeItem(at: url) }
         // One of them is on the last frame of a piece.
-        let cuts = [97, 160, 299, 380].filter { $0 < options.searchFrames }
+        let cuts = [97, 160, 299, 320].filter { $0 < options.searchFrames }
         try await makeClip(spec, frames: options.searchFrames, cuts: cuts, at: url) {
             context.progress("Testvideo, Bild \($0) von \(options.searchFrames)")
         }

@@ -58,6 +58,7 @@ actor PieceWriter {
     private let first: Int
     private let times: PassTimes?
     /// For measuring only.
+    private let writesFilm: Bool
     private let extra: (@Sendable (CVPixelBuffer) throws -> Void)?
     /// Started and not written yet, the oldest first.
     private var pending: [(frame: Frame, buffer: CVPixelBuffer, small: CVPixelBuffer, drawing: PictureDrawing.Pending)] = []
@@ -66,7 +67,7 @@ actor PieceWriter {
 
     /// - Parameter first: number of the frame the piece begins with.
     init(url: URL, facts: SourceFacts, rate: FrameRate, first: Int, _ method: PassMethod = PassMethod()) throws {
-        (self.rate, self.first, times, extra, end) = (rate, first, method.times, method.extra, first)
+        (self.rate, self.first, times, writesFilm, extra, end) = (rate, first, method.times, method.writesFilms, method.extra, first)
         let shape = ProxyShape(facts)
         // The film is turned for display, not its pictures.
         var stored = facts
@@ -132,14 +133,35 @@ actor PieceWriter {
         let small = SmallPicture(smallBuffer)
         try extra?(buffer)
         times?.add(.shrinking, since: &start)
+        if writesFilm || frame.number == first { try await encode(buffer, frame.number) }
+        times?.add(.encoding, since: &start)
+        end = frame.number + 1
+        return (frame, small)
+    }
+
+    private func encode(_ buffer: CVPixelBuffer, _ number: Int) async throws {
         while !input.isReadyForMoreMediaData {
             guard writer.status == .writing else { throw failure }
             try await Task.sleep(for: .milliseconds(1))
         }
-        guard adaptor.append(buffer, withPresentationTime: time(frame.number)) else { throw failure }
-        times?.add(.encoding, since: &start)
-        end = frame.number + 1
-        return (frame, small)
+        guard adaptor.append(buffer, withPresentationTime: time(number)) else { throw failure }
+    }
+
+    /// For measuring only: a piece of `count` frames that shows these few again and again.
+    /// - Returns: the seconds the encoder took.
+    func writeAgain(_ frames: FrameSource, _ count: Int) async throws -> Double {
+        var drawn: [CVPixelBuffer] = []
+        for try await frame in frames {
+            try start(frame)
+            let (_, buffer, _, drawing) = pending.removeFirst()
+            try drawing.wait()
+            drawn.append(buffer)
+        }
+        let start = ContinuousClock.now
+        for number in 0 ..< count { try await encode(drawn[number % drawn.count], first + number) }
+        end = first + count
+        try await finish()
+        return (ContinuousClock.now - start) / .seconds(1)
     }
 
     func finish() async throws {
