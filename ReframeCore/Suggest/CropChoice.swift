@@ -74,10 +74,12 @@ struct CropChoice {
     /// Up to this weight, compared with the main person, somebody belongs to the background: half as wide, seen as long.
     private static let background = 0.35
 
-    /// How much somebody counts beside the main person, 0 to 1, by his weight compared with that one's. A head that turns
-    /// or is one step behind measures up to a fifth less in width and still counts in full. From there it goes down
-    /// evenly to the background, so a hair's breadth in width never decides about a "?".
-    private func rank(_ weight: Double) -> Double { min(1, max(0, (weight - Self.background) / 0.35)) }
+    /// How much somebody counts beside the main person, 0 to 1, by his weight compared with that one's. It goes down evenly
+    /// to the background, so a hair's breadth never decides that he does not count at all.
+    /// - Parameter equal: from this weight on he counts in full. One and the same face measures up to a seventh less in one
+    /// picture than in the next, and that much narrower gives 0.8. A head without a face is only a guess from the shoulders,
+    /// so there it takes the same size.
+    private func rank(_ weight: Double, equal: Double = 0.8) -> Double { min(1, max(0, (weight - Self.background) / (equal - Self.background))) }
 
     /// The share of a span that is visible. A head that is larger than the Crop can fill it at most.
     private func visible(_ span: ClosedRange<Double>, _ centre: Double, _ size: Double) -> Double {
@@ -150,9 +152,10 @@ struct CropChoice {
         // Somebody who is never there together with the group has been counted already. Without a face only the whole head
         // can be compared.
         let isBeside = { (track: Track) in track.seen.contains { pictures.contains($0.sample) } }
-        let rivals = subjects.indices.filter { !group.contains($0) && isBeside(subjects[$0]) }.map { weights[$0] / weights[main] }
-            + others.filter { cover($0, centre) < 0.5 && isBeside($0) }.map { weight($0, by: \.box) / weight(subjects[main], by: \.box) }
-        doubts.append((.onlyOneFits, 1 - 0.6 * rank(rivals.max() ?? 0)))
+        let whole = weight(subjects[main], by: \.box)
+        let faces = subjects.indices.filter { !group.contains($0) && isBeside(subjects[$0]) }.map { rank(weights[$0] / weights[main]) }
+        let backs = others.filter { cover($0, centre) < 0.5 && isBeside($0) }.map { rank(weight($0, by: \.box) / whole, equal: 1) }
+        doubts.append((.onlyOneFits, 1 - 0.6 * max(faces.max() ?? 0, backs.max() ?? 0)))
         doubts.append((.seldomSeen, min(1, (found + more.inside) / Double(sightings.count) / 0.85)))
         // A face says where it is in every picture, whatever the camera does. Shoulders are less exact.
         if camera.isFast, !spots.contains(where: \.head.isFace) { doubts.append((.cameraMoves, 0.6)) }

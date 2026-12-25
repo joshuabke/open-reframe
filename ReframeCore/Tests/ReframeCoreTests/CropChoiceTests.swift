@@ -116,6 +116,9 @@ struct CropChoiceTests {
         // Half as large as the head in front is not enough for a "?" either.
         let behind = choice { _ in Sighting(frame: 0, faces: [face(0.15, width: 0.1)], people: [person(0.8, width: 0.17)]) }
         #expect(behind.confidence > Suggestion.unsureBelow)
+        // Neither is a tenth narrower, because the shoulders tell the size of a head only roughly.
+        let rough = choice { _ in Sighting(frame: 0, faces: [face(0.15, width: 0.1)], people: [person(0.8, width: 0.21)]) }
+        #expect(rough.confidence > Suggestion.unsureBelow && rough.doubts == [.onlyOneFits])
         // Next to the face, inside the same Crop, he is no rival.
         let beside = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: 0.06)], people: [person(0.6, width: 0.1)]) }
         #expect(beside.confidence > 0.9 && beside.doubts.isEmpty)
