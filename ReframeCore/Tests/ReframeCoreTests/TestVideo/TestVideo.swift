@@ -12,6 +12,8 @@ struct TestVideo: Sendable {
     /// Groups of pictures that depend on each other may reach over a keyframe: some pictures stored after it are shown
     /// before it and need the group before.
     var hasOpenGroups = false
+    /// Pictures from one keyframe to the next at most. With 1 every picture is one.
+    var keyframeInterval = 48
     var pixelAspect = (across: 1, down: 1)
     /// Clockwise turn for display.
     var rotation = 0
@@ -53,7 +55,7 @@ struct TestVideo: Sendable {
         var compression: [String: Any] = [:]
         if codec == .h264 || codec == .hevc {
             compression[AVVideoAllowFrameReorderingKey] = true
-            compression[AVVideoMaxKeyFrameIntervalKey] = 48
+            compression[AVVideoMaxKeyFrameIntervalKey] = keyframeInterval
             compression[AVVideoAverageBitRateKey] = width * height * 12
             compression[AVVideoProfileLevelKey] = profile
             if hasOpenGroups { compression[kVTCompressionPropertyKey_AllowOpenGOP as String] = true }
