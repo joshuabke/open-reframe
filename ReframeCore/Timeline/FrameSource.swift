@@ -1,7 +1,6 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
-import VideoToolbox
 
 /// One frame of the Timeline. The picture is as stored in the file, without rotation and pixel aspect ratio.
 /// It must not be written to: with a variable rate two frames may share it.
@@ -22,8 +21,8 @@ public struct FrameSource: AsyncSequence, Sendable {
     let range: Range<Int>
     let pixelFormat: OSType
 
-    /// Called whenever a decoder starts. For tests.
-    @TaskLocal static var onStart: (@Sendable () -> Void)?
+    /// Called whenever a decoder starts, which fails if this does. For tests.
+    @TaskLocal static var onStart: (@Sendable () throws -> Void)?
 
     public func makeAsyncIterator() -> Iterator { Iterator(self) }
 
@@ -141,8 +140,8 @@ public struct FrameSource: AsyncSequence, Sendable {
         /// Starts the decoder at a picture. Nil if it does not come because of damage. Then nothing changes.
         private mutating func open(_ index: Int) async throws -> Picture? {
             guard index < timeline.pictures.count else { return nil }
-            let reader = reader(at: index)
             do {
+                let reader = try reader(at: index)
                 while let decoded = try await reader.next() {
                     guard let found = timeline.picture(shownAt: decoded.time, after: nil), found >= index else { continue }
                     guard found == index else { break }
@@ -166,8 +165,8 @@ public struct FrameSource: AsyncSequence, Sendable {
             guard try await reader(at: good).next() != nil else { throw SourceError.noPictures }
         }
 
-        private func reader(at index: Int) -> PictureReader {
-            FrameSource.onStart?()
+        private func reader(at index: Int) throws -> PictureReader {
+            try FrameSource.onStart?()
             return PictureReader(asset: frames.source.asset, track: frames.source.trackID, start: timeline.entry(to: index), pixelFormat: frames.pixelFormat)
         }
 
@@ -200,8 +199,7 @@ extension Error {
     /// skipping pictures then would lose good ones.
     fileprivate var isDamage: Bool {
         let error = self as NSError
-        guard error.domain == AVFoundationErrorDomain, error.code == AVError.decodeFailed.rawValue else { return false }
-        return !error.underlyingErrors.contains { ($0 as NSError).code == Int(kVTInvalidSessionErr) }
+        return error.domain == AVFoundationErrorDomain && error.code == AVError.decodeFailed.rawValue && !isInterruption
     }
 }
 
