@@ -29,7 +29,7 @@ struct EditorScreen: View {
                 Pill(name: "Export", isWaiting: project.isUnfinished, action: project.openExport)
             }
             picture
-            ShotStrip(project: project, editing: editing)
+            ShotStrip(project: project, editing: editing).padding(.top, 4)
             ModeRow(editing: editing) { open(.cut) }
         }
         .foregroundStyle(.text)

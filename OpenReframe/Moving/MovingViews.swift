@@ -99,15 +99,17 @@ private struct WholePicture: View {
                     path.addRect(hole)
                 }
                 .fill(.stage.opacity(0.62), style: FillStyle(eoFill: true))
-                Rectangle().strokeBorder(.frame, lineWidth: 2).frame(width: hole.width, height: hole.height).offset(x: hole.minX, y: hole.minY)
+                Rectangle().strokeBorder(.frame, lineWidth: 2)
+                    .overlay(alignment: .topLeading) { tag }
+                    .frame(width: hole.width, height: hole.height)
+                    .offset(x: hole.minX, y: hole.minY)
                 grip.position(x: hole.midX, y: hole.midY)
-                tag
                 FingersView(moving: moving, isOnList: false)
             }
         }
         .frame(width: height * ratio, height: height)
         .frame(maxWidth: .infinity)
-        .background(.stage)
+        .background(.stage, ignoresSafeAreaEdges: [])
         .modifier(CropByVoice(
             name: "Ausschnitt von Shot \(moving.picked + 1)", zoom: moving.zoom, crop: crop, move: moving.move, zoomBy: moving.zoom(by:), reset: moving.resetZoom
         ))
@@ -122,6 +124,9 @@ private struct WholePicture: View {
 
     private var tag: some View {
         Text("Shot \(moving.picked + 1)").lettering(.pictureTag).foregroundStyle(.overPicture)
+            // A small frame is narrower than these words.
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
             .padding(.horizontal, 7)
             .frame(minHeight: 22)
             .background(.stage.opacity(0.72), in: UnevenRoundedRectangle(bottomTrailingRadius: 7))

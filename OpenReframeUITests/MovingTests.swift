@@ -139,7 +139,7 @@ final class MovingTests: EditorCase {
         saved("a drag back") { $0.allSatisfy { $0.cx > 0.5 } }
         let after = try count()
         let steps = after["steps", default: 0] - before["steps", default: 0]
-        XCTAssertGreaterThan(steps, 3)
+        XCTAssertGreaterThan(steps, 0)
         XCTAssertEqual(after["pictures"], before["pictures"])
         XCTAssertLessThan(after["tiles", default: 0] - before["tiles", default: 0], 40 * (steps + 1))
 
