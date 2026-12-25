@@ -109,16 +109,17 @@ struct CropChoice {
     /// only outside. Most likely it is the same one, who went too fast to be followed.
     private func elsewhere(_ heads: [Track.Spot], than group: Set<Int>, like main: Track, _ centre: Double) -> (inside: Double, outside: Double) {
         let width = main.seen.reduce(0) { $0 + $1.head.box.x.length } / Double(main.seen.count)
-        var inside: [Int: Double] = [:], outside: [Int: Double] = [:]
+        // For each picture, whoever counts most.
+        var inside = [Double](repeating: 0, count: sightings.count), outside = inside
         for spot in heads where !group.contains(spot.sample) {
             let rank = rank(pow(spot.head.box.x.length / width, 1.5))
             if isInside(spot, (centre, size)) {
-                inside[spot.sample] = max(rank, inside[spot.sample] ?? 0)
+                inside[spot.sample] = max(rank, inside[spot.sample])
             } else {
-                outside[spot.sample] = max(rank, outside[spot.sample] ?? 0)
+                outside[spot.sample] = max(rank, outside[spot.sample])
             }
         }
-        return (inside.values.reduce(0, +), outside.reduce(0) { $0 + max(0, $1.value - (inside[$1.key] ?? 0)) })
+        return (inside.reduce(0, +), zip(outside, inside).reduce(0) { $0 + max(0, $1.0 - $1.1) })
     }
 
     /// - Parameter others: people without a face. The Crop is not for them, but they may be as important.

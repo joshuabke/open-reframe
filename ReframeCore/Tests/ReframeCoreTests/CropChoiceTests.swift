@@ -187,12 +187,15 @@ struct CropChoiceTests {
     }
 
     @Test func itStopsWhenItIsCancelled() async {
-        let task = Task {
-            withUnsafeCurrentTask { $0?.cancel() }
-            let sightings = (0 ..< 3).map { Sighting(frame: 8 * $0, faces: [face(0.2)]) }
-            _ = try CropChoice(formula: CropFormula(sourceRatio: 2, targetRatio: 1, rate: FrameRate(24)), sourceRatio: 2, count: 17, sightings: sightings).result()
+        let sightings = (0 ..< 3).map { Sighting(frame: 8 * $0, faces: [face(0.2)]) }
+        let choice = CropChoice(formula: CropFormula(sourceRatio: 2, targetRatio: 1, rate: FrameRate(24)), sourceRatio: 2, count: 17, sightings: sightings)
+        for step in [{ _ = try choice.result() }, { _ = try Track.follow(sightings, sourceRatio: 2) }] as [@Sendable () throws -> Void] {
+            let task = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                try step()
+            }
+            await #expect(throws: CancellationError.self) { try await task.value }
         }
-        await #expect(throws: CancellationError.self) { try await task.value }
     }
 
     @Test func twoPeopleWhoFitTogether() {
@@ -260,13 +263,16 @@ struct CropChoiceTests {
             sighting.faces.append(face(0.93, width: 0.006))
             return sighting
         })
-        #expect(front.confidence < Suggestion.unsureBelow)
+        #expect(front.confidence < Suggestion.unsureBelow && (!hasFace || front.crop == result.crop))
     }
 
     @Test(arguments: [true, false]) func standingAndThenRunningOut(_ hasFace: Bool) throws {
         let result = choice(12) { somebody(0.2 + 0.09 * Double(max(0, $0 - 5)), 0.02, hasFace: hasFace) }
         #expect(holds(result.crop, 0.2, width: 0.02) && result.confidence < Suggestion.unsureBelow && result.doubts.first == .subjectLeaves)
         #expect(!result.doubts.contains(.onlyOneFits), "it is the same one")
+        // The same if he stands still again somewhere else.
+        let twice = choice(12) { somebody($0 < 6 ? 0.2 : 0.8, 0.02, hasFace: hasFace) }
+        #expect(twice.confidence < Suggestion.unsureBelow && twice.doubts == [.subjectLeaves, .seldomSeen])
         // He is gone after three quarters. The last quarter counts, although most of the time he was inside.
         let late = choice(12) { somebody(0.2 + 0.12 * Double(max(0, $0 - 8)), 0.02, hasFace: hasFace) }
         #expect(late.doubts.contains(.subjectLeaves))
