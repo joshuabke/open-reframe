@@ -87,10 +87,9 @@ final class OpenProject {
     /// After a problem.
     func tryAgain() {
         problem = nil
-        // The screen that picks a part opens the video again. A search would run behind it.
-        guard !isPickingAgain else { return }
         if project.state == .failed { change { $0.startSearch(in: $0.range) } }
-        if project.state == .searchingForCuts { search() }
+        // The screen that picks a part opens the video again by itself. A search would run behind it unseen.
+        if project.state == .searchingForCuts, !isPickingAgain { search() }
     }
 
     /// Whether there is still something to do here. Otherwise the Project is to be closed.
