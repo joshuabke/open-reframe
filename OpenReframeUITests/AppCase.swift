@@ -15,7 +15,12 @@ class AppCase: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
+    /// XCTest does not stop an async test after a failure. So nothing here waits, taps or takes pictures any more: they
+    /// would show another screen than their name says.
+    private var hasFailed: Bool { (testRun?.totalFailureCount ?? 0) > 0 }
+
     override func tearDown() async throws {
+        if hasFailed { attach("fehler-\(name)") }
         app.terminate()
         try? FileManager.default.removeItem(at: folder)
     }
@@ -27,6 +32,7 @@ class AppCase: XCTestCase {
     /// - Parameter hold: frames after which the search stands still until it is cancelled.
     /// - Parameter holdExport: the same for the export.
     func launch(file: URL? = nil, stall: String? = nil, hold: Int? = nil, holdExport: Int? = nil, look: Look = .dark) {
+        guard !hasFailed else { return }
         app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
         app.launchEnvironment = ["REFRAME_LIBRARY": library.path(percentEncoded: false)]
         app.launchEnvironment["REFRAME_FILE"] = file?.path(percentEncoded: false)
@@ -46,10 +52,12 @@ class AppCase: XCTestCase {
     }
 
     func text(_ text: String, timeout: TimeInterval = 30, line: UInt = #line) {
+        guard !hasFailed else { return }
         XCTAssert(app.staticTexts[text].waitForExistence(timeout: timeout), "no “\(text)”", line: line)
     }
 
     func tap(_ button: String, line: UInt = #line) {
+        guard !hasFailed else { return }
         let button = app.buttons[button].firstMatch
         XCTAssert(button.waitForExistence(timeout: 20), line: line)
         button.tap()
@@ -57,6 +65,7 @@ class AppCase: XCTestCase {
 
     /// Waits until the condition holds.
     func wait(_ what: String, timeout: TimeInterval = 60, line: UInt = #line, until condition: () -> Bool) {
+        guard !hasFailed else { return }
         let end = Date.now + timeout
         while !condition() {
             if Date.now > end { return XCTFail("\(what) did not happen", line: line) }
@@ -64,7 +73,9 @@ class AppCase: XCTestCase {
         }
     }
 
-    func picture(_ name: String) {
+    func picture(_ name: String) { if !hasFailed { attach(name) } }
+
+    private func attach(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways

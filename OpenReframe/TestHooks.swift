@@ -36,9 +36,10 @@ enum TestHooks {
         }
     }
 
-    /// iOS takes the decoder away while a video is checked: as often as the app tries by itself, and once more.
-    @MainActor static func takeDecoderAway() throws {
-        guard value("STALL") == "decoder", taken < 4 else { return }
+    /// iOS takes the decoder away while a video is checked, by itself as often as the app tries, and once more. Or less
+    /// often, while the video of a Project is opened.
+    @MainActor static func takeDecoderAway(during stall: String = "decoder", times: Int = 4) throws {
+        guard value("STALL") == stall, taken < times else { return }
         taken += 1
         throw SourceError.readFailed(frame: 0, underlying: NSError(domain: AVFoundationErrorDomain, code: -11847))
     }

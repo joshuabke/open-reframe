@@ -187,6 +187,15 @@ final class FlowTests: AppCase {
         text("3 Shots", timeout: 60)
     }
 
+    /// For a moment, while the app is on screen. The video is fine, so it is opened once more.
+    func testTheDecoderIsAwayWhileALongVideoIsOpened() async throws {
+        launch(file: try await video(Self.long), stall: "reopening")
+        tap("Aus Dateien wählen")
+        XCTAssert(app.buttons["Teil abspielen"].waitForExistence(timeout: 30), "the video was not opened again")
+        text("Welchen Teil brauchst du?")
+        XCTAssertEqual(try project()["state"] as? String, "waitingForRange")
+    }
+
     /// The search opens the video itself, so it stays on screen when the opening for the screen before it is broken off.
     func testSearchStartsWhileALongVideoIsOpened() async throws {
         try await pickBeforeTheVideoIsOpen(hold: 100)

@@ -115,9 +115,9 @@ final class OpenProject {
             guard editing == nil, !isStopped, place != .export, film.range == project.range else { return }
             editing = try Editing(self, film)
         } catch {
+            Logger.app.error("preview: \(error.logText, privacy: .public)")
             // Otherwise it is tried again when the app is back.
             guard !isStopped, UIApplication.shared.applicationState == .active else { return }
-            Logger.app.error("preview: \(error.logText, privacy: .public)")
             problem = .preview
         }
     }
@@ -168,10 +168,24 @@ final class OpenProject {
         #if DEBUG
         await TestHooks.holdOpening()
         #endif
-        let source = try await Source(url: file.video, rate: project.timeline.rate)
-        self.source = source
-        drawCover()
-        return source
+        var attempt = 0
+        while true {
+            attempt += 1
+            do {
+                #if DEBUG
+                try TestHooks.takeDecoderAway(during: "reopening", times: 2)
+                #endif
+                let source = try await Source(url: file.video, rate: project.timeline.rate)
+                self.source = source
+                drawCover()
+                return source
+            } catch {
+                Logger.app.error("open video: \(error.logText, privacy: .public)")
+                // iOS may take the decoder away for a moment on screen too. That says nothing about the video.
+                guard error.isInterruption, attempt <= 3, !Task.isCancelled, UIApplication.shared.applicationState == .active else { throw error }
+                try await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
     // MARK: Search for Cuts
