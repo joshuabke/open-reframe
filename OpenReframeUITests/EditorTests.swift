@@ -47,6 +47,8 @@ final class EditorTests: AppCase {
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["Rückgängig"].isEnabled)
+        XCTAssertGreaterThan(picture.frame.height, app.frame.height * 0.7)
+        XCTAssertGreaterThan(app.buttons["Export"].frame.width, 60)
 
         // One drag is one step, and only this Shot moves.
         drag(-120)
@@ -162,6 +164,29 @@ final class EditorTests: AppCase {
         XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 10))
     }
 
+    /// It is made again, and nothing the user did is lost.
+    func testDamagedPreviewCopy() async throws {
+        try await open(TestVideo(scenes: [90, 70, 200]), count: 3)
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        drag(-120)
+        saved("the drag") { $0[1].cx > 0.55 }
+        let before = try placed
+        app.terminate()
+
+        let piece = try XCTUnwrap(projectFolder).appending(path: "proxy/0001.mov")
+        try FileManager.default.removeItem(at: piece)
+        launch()
+        app.cells.buttons.firstMatch.tap()
+        text("Die Vorschau lässt sich nicht öffnen")
+        picture("vorschau-fehlt")
+        tap("Noch einmal versuchen")
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 60))
+        XCTAssert(exists(piece))
+        XCTAssertEqual(try placed, before)
+    }
+
     func testExportInTheBackground() async throws {
         try await open(TestVideo(scenes: [90, 70, 110]), count: 3, holdExport: 100, named: "Grachtenfilm_final.mov")
         tap("Export")
@@ -185,6 +210,25 @@ final class EditorTests: AppCase {
         tap("Zurück")
         XCTAssert(app.buttons["Letzten Export ansehen"].exists)
         XCTAssert(exists(folder.appending(path: "export.mp4")))
+
+        for look in [Look.light, .small, .large] {
+            launch(holdExport: 100, look: look)
+            app.cells.buttons.firstMatch.tap()
+            tap("Export")
+            tap("Letzten Export ansehen")
+            XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 10))
+            sleep(1)
+            picture("fertig-\(look)")
+            tap("Zurück")
+            tap("Exportieren")
+            wait("the time that is left", timeout: 60) { app.descendants(matching: .any)["progress"].firstMatch.label.contains("noch") }
+            picture("export-laeuft-\(look)")
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            app.activate()
+            text("Export unterbrochen")
+            picture("export-unterbrochen-\(look)")
+        }
     }
 
     // MARK: Every screen, for a look next to the mockups
@@ -247,22 +291,24 @@ final class EditorTests: AppCase {
         app.cells.buttons.firstMatch.tap()
         tap("Shot 4")
         XCTAssert(picture.waitForExistence(timeout: 10))
-        pictureWhileDragging("ansicht-fertig", by: -110)
+        pictureMeanwhile("ansicht-fertig") { hold(movedBy: -110) }
         tap("Ganzes Bild zeigen")
-        pictureWhileDragging("ganzes-bild-am-rand", by: 150)
+        pictureMeanwhile("ganzes-bild-am-rand") { hold(movedBy: 150) }
         tap("Fertiges Bild zeigen")
-        // One finger: two taps, the second one stays down and moves.
-        picture.tap()
-        pictureWhileDragging("zoom-finger", by: 0, 130)
+        pictureMeanwhile("zoom-finger") { picture.pinch(withScale: 1.8, velocity: 0.2) }
     }
 
-    /// The screen while the finger is still down: no bar, and the whole picture in the corner.
-    private func pictureWhileDragging(_ name: String, by x: CGFloat, _ y: CGFloat = 0) {
-        let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    /// The screen while the fingers are still down: no bar, and the whole picture in the corner.
+    private func pictureMeanwhile(_ name: String, _ gesture: () -> Void) {
         let camera = Timer(timeInterval: 2, repeats: false) { _ in MainActor.assumeIsolated { self.picture(name) } }
         RunLoop.main.add(camera, forMode: .common)
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .fast, thenHoldForDuration: 4)
+        gesture()
         sleep(1)
+    }
+
+    private func hold(movedBy x: CGFloat) {
+        let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: 0)), withVelocity: .fast, thenHoldForDuration: 4)
     }
 
     /// Tall, and nearly as high as it is wide.

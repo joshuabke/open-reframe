@@ -41,7 +41,6 @@ struct ShotStrip: View {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { strip.scrollTo(selected, anchor: Self.anchor) }
                 }
             }
-            .frame(height: tile.height + 14)
             .mask {
                 HStack(spacing: 0) {
                     Color.black
@@ -51,6 +50,7 @@ struct ShotStrip: View {
             arrow(.iconRight, "Nächster Shot") { editing.select(editing.isAll ? 0 : editing.index + 1) }
                 .disabled(!editing.isAll && editing.index == shots.count - 1)
         }
+        .frame(height: tile.height + 14)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Shots")

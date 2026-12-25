@@ -21,7 +21,7 @@ struct Header<Heading: View, Buttons: View>: View {
                 .minimumScaleFactor(0.6)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
-            HStack(spacing: -4) { buttons }
+            HStack(spacing: -4) { buttons }.fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 6)
         .frame(minHeight: 46)

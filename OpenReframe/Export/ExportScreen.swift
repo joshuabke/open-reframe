@@ -78,16 +78,18 @@ private struct ExportChoice: View {
     private var card: some View {
         let video = project.project, shot = video.shots[0]
         let seconds = video.timeline.rate.seconds(of: video.range.count)
-        return HStack(spacing: 14) {
-            ShotPicture(project: project, frames: shot.frames, framing: shot.framing).frame(maxWidth: 92, maxHeight: 92).accessibilityHidden(true)
+        let ratio = video.targetRatio.value, width = 92 * min(1, ratio)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
+            ShotPicture(project: project, frames: shot.frames, framing: shot.framing).frame(width: width, height: width / ratio).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: video.name).lettering(.heading).lineLimit(3).truncationMode(.middle)
-                Text("\(video.shots.count == 1 ? "1 Shot" : "\(video.shots.count) Shots") in \(video.targetRatio.description), \(Texts.clock(seconds.rounded())) \(seconds < 3600 ? "min" : "h"), \(Texts.rate(video.timeline.rate.framesPerSecond)) Bilder/s")
+                Text("\(video.shots.count == 1 ? "1 Shot" : "\(video.shots.count) Shots") in \(video.targetRatio.description), \(Texts.clock(seconds.rounded())) \(seconds < 3600 ? "min" : "h"), \(Texts.rate(video.timeline.rate.framesPerSecond))\u{A0}Bilder/s")
                     .lettering(.small).foregroundStyle(.muted)
             }
-            Spacer(minLength: 0)
         }
         .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(.panel, in: .rect(cornerRadius: Look.radius))
         .accessibilityElement(children: .combine)
     }
@@ -127,10 +129,13 @@ private struct ExportChoice: View {
         return VStack(spacing: 8) {
             if let first = soft.first {
                 HStack(spacing: 10) {
-                    Icon(.iconPixels, size: 20)
-                    Text(soft.count == count ? "Dein Video hat weniger Pixel als die Ausgabe." : soft.count == 1 ? "1 Shot hat weniger Pixel als die Ausgabe." : "\(soft.count) Shots haben weniger Pixel als die Ausgabe.")
-                        .lettering(.message)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 10) {
+                        Icon(.iconPixels, size: 20)
+                        Text(soft.count == count ? "Dein Video hat weniger Pixel als die Ausgabe." : soft.count == 1 ? "1 Shot hat weniger Pixel als die Ausgabe." : "\(soft.count) Shots haben weniger Pixel als die Ausgabe.")
+                            .lettering(.message)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .accessibilityElement(children: .combine)
                     if soft.count < count {
                         Button {
                             project.showOverview()

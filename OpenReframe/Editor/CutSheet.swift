@@ -9,6 +9,7 @@ struct CutSheet: View {
     @State private var cut: Int
     @State private var pictures: CutPictures
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(editing: Editing) {
         self.editing = editing
@@ -51,8 +52,8 @@ struct CutSheet: View {
 
     @ViewBuilder private func split(_ places: Range<Int>, _ index: Int) -> some View {
         HStack(alignment: .top, spacing: 4) {
-            side(pictures.before, UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 6), "Shot \(index + 1) endet hier").foregroundStyle(.muted)
-            side(pictures.after, UnevenRoundedRectangle(bottomTrailingRadius: 6, topTrailingRadius: 6), "Neuer Shot ab hier")
+            side(pictures.before, UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 6), "Shot \(index + 1) endet hier", .small).foregroundStyle(.muted)
+            side(pictures.after, UnevenRoundedRectangle(bottomTrailingRadius: 6, topTrailingRadius: 6), "Neuer Shot ab hier", .chosen)
         }
         .padding(.horizontal, 16).padding(.top, 2)
         slider(places).padding(.horizontal, 32)
@@ -73,21 +74,22 @@ struct CutSheet: View {
         .buttonStyle(.wide(.plain))
         .buttonRepeatBehavior(.enabled)
         .padding(.horizontal, 16)
-        HStack(spacing: 8) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
             Button("Abbrechen") { dismiss() }.buttonStyle(.wide(.quiet))
             Button("Hier teilen") { finish { editing.split(at: cut) } }.buttonStyle(.wide(.main))
         }
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
     }
 
-    private func side(_ picture: CGImage?, _ shape: UnevenRoundedRectangle, _ name: LocalizedStringKey) -> some View {
+    private func side(_ picture: CGImage?, _ shape: UnevenRoundedRectangle, _ name: LocalizedStringKey, _ lettering: Lettering) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Color.raised
                 .overlay { if let picture { Image(decorative: picture, scale: 1).resizable().scaledToFit() } }
                 // A tall Source would take the whole screen.
                 .aspectRatio(max(editing.project.project.source.aspectRatio, 1), contentMode: .fit)
                 .clipShape(shape)
-            Text(name).lettering(.small)
+            Text(name).lettering(lettering)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)

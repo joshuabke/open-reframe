@@ -47,7 +47,7 @@ struct EditorScreen: View {
 
     private func open(_ sheet: Sheet) {
         if sheet == .more, editing.isAll { return editing.say("Wähle dafür einen einzelnen Shot.") }
-        editing.player.pause()
+        editing.pause()
         editing.selectCurrent()
         self.sheet = sheet
     }
@@ -74,7 +74,7 @@ struct EditorScreen: View {
         .overlay(alignment: .topTrailing) { lookButton.modifier(HiddenWhileDragging(editing: editing)) }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
-                words
+                words.dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 PlayBar(editing: editing) { open(.cut) }.modifier(HiddenWhileDragging(editing: editing))
             }
         }

@@ -21,6 +21,7 @@ final class OpenProject {
     private var isPickingAgain = false
     /// The search waits until the app is on screen.
     private var isPaused = false
+    private var wasInBackground = false
     /// Goes up when the app comes back on screen. Work that iOS stopped in the background is done again.
     private(set) var returns = 0
 
@@ -135,7 +136,7 @@ final class OpenProject {
 
     func showOverview() {
         endGesture()
-        editing?.player.pause()
+        editing?.pause()
         (place, exporting) = (.overview, nil)
     }
 
@@ -192,12 +193,13 @@ final class OpenProject {
     /// iOS takes the decoder away in the background. So the search stops by itself. There is time to tidy up, and until
     /// the last change is on the disk.
     func pause() {
+        wasInBackground = true
         if case .search = step {
             isPaused = true
             searching?.cancel()
         }
         endGesture()
-        editing?.player.pause()
+        editing?.pause()
         exporting?.interrupt()
         let time = UIApplication.shared.beginBackgroundTask()
         Task {
@@ -213,7 +215,9 @@ final class OpenProject {
         // Pictures cannot be made in the background either. Those that are there are not made again.
         drawCover()
         if case .ready = project.state { drawShots() }
-        editing?.player.reload()
+        // Not after a look at the control centre: there the video goes on.
+        if wasInBackground { editing?.player.reload() }
+        wasInBackground = false
         guard isPaused else { return }
         isPaused = false
         if case .search = step { search() }

@@ -63,7 +63,7 @@ struct ShotsScreen: View {
         VStack(spacing: 8) {
             Button { open(.all) } label: {
                 HStack(spacing: 8) {
-                    Icon(.iconAll)
+                    Icon(.iconMove)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Alle verschieben").lettering(.actionTitle)
                         Text("Ein Ausschnitt fürs ganze Video").lettering(.actionDetail).foregroundStyle(.muted)

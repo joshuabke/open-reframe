@@ -40,6 +40,7 @@ final class Editing {
     /// What the bar runs over while a finger is on it, and whether it goes on afterwards.
     @ObservationIgnored private var scrubbing: (frames: Range<Int>, wasPlaying: Bool)?
     @ObservationIgnored private var toasting: Task<Void, Never>?
+    @ObservationIgnored private var starting: Task<Void, Never>?
 
     init(_ project: OpenProject, _ film: PreviewFilm) throws {
         self.project = project
@@ -48,6 +49,7 @@ final class Editing {
     }
 
     func close() {
+        starting?.cancel()
         player.close()
         toasting?.cancel()
         PlayerSound.end()
@@ -75,13 +77,20 @@ final class Editing {
         if player.repeated != repeated { player.repeated = repeated }
     }
 
-    func togglePlaying() { if player.isPlaying { player.pause() } else { play() } }
+    func togglePlaying() { if player.isPlaying { pause() } else { play() } }
 
+    /// The system may take a moment to make room for the sound. Whoever pauses meanwhile hears nothing.
     func play() {
-        Task {
+        starting?.cancel()
+        starting = Task {
             await PlayerSound.begin()
-            player.play()
+            if !Task.isCancelled { player.play() }
         }
+    }
+
+    func pause() {
+        starting?.cancel()
+        player.pause()
     }
 
     func setRepeating(_ isOn: Bool) {
