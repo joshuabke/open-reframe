@@ -171,6 +171,7 @@ struct SearchBehindTests {
     /// The app is closed after a piece was finished, before or after the Project was saved.
     @Test mutating func aRestartLosesNothingAndAddsNothingTwice() throws {
         let cuts = [100, 200, 297, 450, 598, 700]
+        editor.update { $0.startSearch(in: $0.range) }
         editor.add(found(cuts, to: 300, open: 7))
         editor.edit { $0.joinedWithNext(0) }
         editor.edit { $0.split(at: 250) }

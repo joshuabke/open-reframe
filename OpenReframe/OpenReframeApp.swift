@@ -99,7 +99,7 @@ struct ProjectScreen: View {
     var body: some View {
         switch project.step {
         case .pickRange: RangeScreen(project: project, close: close)
-        case .search: SearchScreen(project: project) { if !project.cancelSearch() { close() } }
+        case .search: SearchScreen(project: project, cancel: project.cancelSearch)
         case .shots: ShotsScreen(project: project, close: close)
         case .editor(let editing): EditorScreen(project: project, editing: editing)
         case .export(let exporting): ExportScreen(project: project, exporting: exporting)

@@ -21,7 +21,7 @@ ReframeCore/           Swift package for iOS and macOS, no SwiftUI
   Projects/            files, autosave, undo
   Pictures/            the small pictures of the Shots, and what the pass has found so far
   Overlay/             where the interfaces of other apps lie over the film
-  Import/              picking a part of a long video, what errors mean, what the log may say
+  Import/              picking a part of a video, what errors mean, what the log may say
   reframe-tool         command line for macOS: cuts, suggestions, export and measurements without the app
   Tests/
 docs/
@@ -133,9 +133,12 @@ A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, C
 - The video is copied into the Project. A reference would break as soon as the user deletes or moves the original. On the same volume the copy is a clone, which takes no extra space until the original is gone. So the copy is tried first; the free space is checked for what is written afterwards, at least 500 MB.
 - What iOS cannot decode is refused right after picking, with a message that says what helps. So is everything but H.264, HEVC and ProRes, even if iOS decodes it, as AV1 on newer iPhones: only for these three the depth of the pictures is known from the file. An alpha channel is ignored.
 - Only damage or an unknown format counts as undecodable. If iOS takes the decoder away while a video is opened, as in the background, that says nothing about the video: it is tried again when the app is back on screen, or after a second if it never left, up to three times. What Photos has loaded is kept for that. Nor does it say anything if the app itself breaks off the opening, because the user goes on to the search or comes back to the app.
-- Up to 5 minutes the work starts by itself, but never in the background. For a longer Source the user picks the Range first and starts it. The first minute is selected to begin with. The Project is in the Library by then, so the app can be closed while a part is picked.
-- Cancelling before the video is in the Library leaves nothing behind. Cancelling while the first piece of the Proxy is made keeps the Project: opened again, it goes on there. A long Source goes back to picking the Range.
-- The screen after the import lasts only until the first piece is finished (300 frames). Then the editor opens at the first Shot, and the search goes on behind it, see Editor.
+- After every import the user picks the Range, and the search starts with that. Up to 5 minutes the whole Source is selected and one tap goes on. Of a longer one it is the first minute, and "Ganzes Video" takes all. The screen does not wait until the video is open, and neither does the button that goes on.
+- The Range is picked in frames. The shortest is the number of frames closest to a second, or the whole of a Source that has fewer. The screen shows the closest second.
+- The Project is in the Library by then, so the app can be closed while a part is picked. A Project with a Range is never asked for one again when it is opened, whether its search is over or not.
+- Cancelling before the video is in the Library leaves nothing behind. Cancelling while the first piece of the Proxy is made goes back to picking the Range, with the one from before selected. The Project stays: opened again, it goes on where the search was.
+- A search never starts in the background, also if the Project was opened there.
+- The screen after the Range is picked lasts only until the first piece is finished (300 frames). Then the editor opens at the first Shot, and the search goes on behind it, see Editor.
 
 ## One pass over the Source: Proxy and Cuts
 

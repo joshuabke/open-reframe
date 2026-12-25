@@ -8,7 +8,7 @@ final class MovingTests: EditorCase {
 
     private func open(_ scenes: [Int]) async throws {
         launch(file: try await video(TestVideo(scenes: scenes)))
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(scenes.count)
     }
 
@@ -178,7 +178,7 @@ final class MovingTests: EditorCase {
         for (name, size, target) in [("hochkant", CGSize(width: 360, height: 640), "1:1"), ("opengate", CGSize(width: 1080, height: 720), "9:16")] {
             launch(file: try await video(TestVideo(scenes: [60, 60, 60, 60, 60], size: size), named: name + ".mov"))
             tap(target)
-            tap("Aus Dateien wählen")
+            importVideo()
             overview(5)
             startMoving()
             tap("Einzeln")

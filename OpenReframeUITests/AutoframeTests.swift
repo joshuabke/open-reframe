@@ -38,14 +38,14 @@ final class AutoframeTests: EditorCase {
     private func open(holdAutoframe: Int? = nil, look: Look = .dark) async throws {
         let file = try await video(Self.video, named: "Grachtenfilm_final.mov")
         launch(file: file, holdAutoframe: holdAutoframe, look: look)
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(6)
     }
 
     /// Stays in the editor, where the import leads to, with the search at a stop in the second piece.
     private func openDuringTheSearch(_ video: TestVideo) async throws {
         launch(file: try await self.video(video, named: "Grachtenfilm_final.mov"), hold: 400, holdAutoframe: 1)
-        tap("Aus Dateien wählen")
+        importVideo()
         XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
     }
 
@@ -370,7 +370,7 @@ final class AutoframeTests: EditorCase {
     func testScreens() async throws {
         let file = try await video(Self.video, named: "Grachtenfilm_final.mov")
         launch(file: file)
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(6)
         card.tap()
         kept("the result", timeout: 60) { $0[5].mode == "autoframe" }

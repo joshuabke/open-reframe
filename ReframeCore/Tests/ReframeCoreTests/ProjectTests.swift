@@ -32,11 +32,8 @@ extension Project {
 struct ProjectTests {
     // MARK: Search and Range
 
-    @Test func aLongSourceWaitsForItsRange() {
-        #expect(Project.sample(length: 5 * 60 * 25).state == .searchingForCuts)
-        #expect(Project.sample(length: 5 * 60 * 25 + 1).state == .waitingForRange)
-        #expect(Project.sample(length: 8991, rate: FrameRate(30000, 1001)).state == .searchingForCuts)
-        #expect(Project.sample(length: 8992, rate: FrameRate(30000, 1001)).state == .waitingForRange)
+    @Test(arguments: [1, 300, 20000]) func everySourceWaitsForItsRange(_ length: Int) {
+        #expect(Project.sample(length: length).state == .waitingForRange)
     }
 
     @Test func theSearchFindsTheShots() {
