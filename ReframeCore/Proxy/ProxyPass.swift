@@ -35,9 +35,6 @@ public struct ProxyPass: Sendable {
     /// Frames of a piece. The last one may have fewer.
     public static let pieceLength = ProxyFolder.pieceLength
 
-    /// So many frames are decoded and drawn at the same time. A decoded frame of 5760 x 4320 in 10 bit takes 75 MB.
-    @_spi(Measuring) public static let framesInFlight = 3
-
     private let source: Source
     private let folder: URL
     private let plan: ProxyPlan
@@ -62,24 +59,21 @@ public struct ProxyPass: Sendable {
     public func run(
         brake: PassBrake? = nil, progress: @Sendable (Int) -> Void = { _ in }, found: @Sendable (FoundShots) -> Void = { _ in }
     ) async throws -> Result {
-        try await run(brake, framesInFlight: Self.framesInFlight, times: nil, progress, found)
+        try await run(PassMethod(), brake: brake, progress: progress, found: found)
     }
 
-    /// For measuring. With one frame in flight every step waits for the one before.
-    @_spi(Measuring) public func run(framesInFlight: Int, times: PassTimes) async throws -> Result {
-        try await run(nil, framesInFlight: framesInFlight, times: times, { _ in }, { _ in })
-    }
-
-    private func run(
-        _ brake: PassBrake?, framesInFlight: Int, times: PassTimes?, _ progress: @Sendable (Int) -> Void, _ found: @Sendable (FoundShots) -> Void
+    /// For measuring. The app has no choice of methods.
+    @_spi(Measuring) public func run(
+        _ method: PassMethod, brake: PassBrake? = nil, progress: @Sendable (Int) -> Void = { _ in }, found: @Sendable (FoundShots) -> Void = { _ in }
     ) async throws -> Result {
         let folder = ProxyFolder(url: folder)
-        return try await folder.alone { try await run(in: folder, brake, framesInFlight, times, progress, found) }
+        return try await folder.alone { try await run(in: folder, method, brake, progress, found) }
     }
 
     private func run(
-        in folder: ProxyFolder, _ brake: PassBrake?, _ framesInFlight: Int, _ times: PassTimes?, _ progress: @Sendable (Int) -> Void, _ found: @Sendable (FoundShots) -> Void
+        in folder: ProxyFolder, _ method: PassMethod, _ brake: PassBrake?, _ progress: @Sendable (Int) -> Void, _ found: @Sendable (FoundShots) -> Void
     ) async throws -> Result {
+        let times = method.times
         let finished = folder.finished(plan)
         var piece = finished.count
         var state = finished.state ?? PieceState(plan: plan, search: CutSearch(first: plan.first, rate: plan.rate, sensitivity: plan.sensitivity))
@@ -89,13 +83,13 @@ public struct ProxyPass: Sendable {
         while state.next < plan.end {
             do {
                 var clock = ContinuousClock.now
-                let writer = try PieceWriter(url: folder.draft(piece), facts: source.facts, rate: plan.rate, first: state.next, times: times)
+                let writer = try PieceWriter(url: folder.draft(piece), facts: source.facts, rate: plan.rate, first: state.next, method)
                 times?.add(.changing, since: &clock)
                 do {
                     let end = min(state.next + ProxyFolder.pieceLength, plan.end)
                     var started = state.next
                     while state.next < end {
-                        while started < min(state.next + framesInFlight, end) {
+                        while started < min(state.next + method.framesInFlight, end) {
                             try await brake?.waitWhileOn()
                             clock = .now
                             guard let frame = try await frames.next() else { throw SourceError.readFailed(frame: started, underlying: nil) }

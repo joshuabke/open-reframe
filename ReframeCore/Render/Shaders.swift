@@ -8,7 +8,7 @@ let shaders = """
 #include <metal_stdlib>
 using namespace metal;
 
-struct Across { int taps; int top; };
+struct Across { int taps, top; int2 span; };
 
 kernel void across(texture2d<float, access::read> stored [[texture(0)]],
                    texture2d<float, access::write> scaled [[texture(1)]],
@@ -18,6 +18,22 @@ kernel void across(texture2d<float, access::read> stored [[texture(0)]],
     float2 sum = 0;
     for (int tap = 0; tap < a.taps; tap++) {
         sum += weights[p.x * a.taps + tap] * stored.read(uint2(start + tap, row)).xy;
+    }
+    scaled.write(float4(sum, 0, 1), uint2(p.x, row));
+}
+
+// The same for a picture that is halved on the way in, along the sides that have a span of 2: a sample from between two
+// is their mean.
+kernel void acrossQuick(texture2d<float, access::sample> stored [[texture(0)]],
+                        texture2d<float, access::write> scaled [[texture(1)]],
+                        const device int *first [[buffer(0)]], const device float *weights [[buffer(1)]],
+                        constant Across &a [[buffer(2)]], uint2 p [[thread_position_in_grid]]) {
+    constexpr sampler between(coord::pixel, filter::linear, address::clamp_to_edge);
+    const uint row = p.y + a.top, start = first[p.x];
+    const float2 span = float2(a.span);
+    float2 sum = 0;
+    for (int tap = 0; tap < a.taps; tap++) {
+        sum += weights[p.x * a.taps + tap] * stored.sample(between, (float2(start + tap, row) + 0.5f) * span).xy;
     }
     scaled.write(float4(sum, 0, 1), uint2(p.x, row));
 }

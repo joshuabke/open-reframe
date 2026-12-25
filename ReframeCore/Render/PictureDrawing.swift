@@ -27,6 +27,8 @@ final class PictureDrawing {
     /// Nil for the screen.
     private let target: PlaneFormat?
     private let becomesRec709: Bool
+    /// Pictures that become much smaller are halved on the way in.
+    private let isQuick: Bool
 
     private let kernels: Kernels
     private let queue: any MTLCommandQueue
@@ -37,17 +39,19 @@ final class PictureDrawing {
 
     /// - Parameter facts: of the Source the pictures come from.
     /// - Parameter pixelFormat: of the buffers to draw into.
-    convenience init(_ facts: SourceFacts, to pixelFormat: OSType) throws {
+    /// - Parameter isQuick: a third of the work for a picture that shrinks to two fifths or less. The filter then sees the
+    ///   mean of two samples instead of each, which the GPU gives for nothing. For the Proxy, not for an export.
+    convenience init(_ facts: SourceFacts, to pixelFormat: OSType, isQuick: Bool = false) throws {
         guard let target = PlaneFormat(pixelFormat) else { throw DrawingError.pixelFormat(pixelFormat) }
-        try self.init(facts, target)
+        try self.init(facts, target, isQuick: isQuick)
     }
 
     /// For the screen. HDR has to be Rec.709 already, as in the Proxy.
     /// - Parameter facts: of the Proxy.
-    convenience init(forScreen facts: SourceFacts) throws { try self.init(facts, nil) }
+    convenience init(forScreen facts: SourceFacts) throws { try self.init(facts, nil, isQuick: false) }
 
-    private init(_ facts: SourceFacts, _ target: PlaneFormat?) throws {
-        (self.facts, self.target) = (facts, target)
+    private init(_ facts: SourceFacts, _ target: PlaneFormat?, isQuick: Bool) throws {
+        (self.facts, self.target, self.isQuick) = (facts, target, isQuick)
         becomesRec709 = facts.colorTags.isHDR && target?.depth == 8
         tags = becomesRec709 ? .rec709 : facts.colorTags
 
@@ -62,6 +66,7 @@ final class PictureDrawing {
     private struct Kernels: @unchecked Sendable {
         let device: any MTLDevice
         let across: any MTLComputePipelineState
+        let acrossQuick: any MTLComputePipelineState
         let finishPlane: any MTLComputePipelineState
         let finishRec709: any MTLComputePipelineState
         let finishScreen: any MTLComputePipelineState
@@ -85,6 +90,7 @@ final class PictureDrawing {
             }
             self.device = device
             across = try pipeline("across")
+            acrossQuick = try pipeline("acrossQuick")
             finishPlane = try pipeline("finishPlane")
             finishRec709 = try pipeline("finishRec709")
             finishScreen = try pipeline("finishScreen")
@@ -92,7 +98,7 @@ final class PictureDrawing {
     }
 
     /// A picture the GPU is at work on. Everything it needs stays alive until then, also if nobody waits.
-    struct Pending {
+    struct Pending: @unchecked Sendable {
         fileprivate let command: any MTLCommandBuffer
 
         /// Blocks until the picture is there.
@@ -138,8 +144,8 @@ final class PictureDrawing {
                 let needsBoth = becomesRec709 || target == nil
                 let inputs = try (needsBoth ? [0, 1] : [plane]).map { input in
                     let (columns, rows) = try axes(plane, from: input, stored, picture, crop, to[plane], width: width, height: height)
-                    let texture = try scaledTexture(2 * plane + input, columns.grid.count, like: from[input].texture)
-                    scale(encoder, from[input].texture, columns, rows.used, into: texture)
+                    let texture = try scaledTexture(2 * plane + input, columns.grid.count, rows.samples, like: from[input].texture)
+                    scale(encoder, from[input].texture, columns, rows, into: texture)
                     return (texture: texture, rows: rows)
                 }
                 let finish = target == nil ? kernels.finishScreen : becomesRec709 ? kernels.finishRec709 : kernels.finishPlane
@@ -168,6 +174,8 @@ final class PictureDrawing {
     private struct Axis {
         let grid: Resampling.Grid
         let samples: Int
+        /// Stored samples that count as one: 2 where the picture is halved on the way in.
+        let span: Int
         let used: Range<Int>
         let taps: Int
         let first: any MTLBuffer
@@ -208,13 +216,17 @@ final class PictureDrawing {
 
     private var isTurned: Bool { facts.rotation % 180 != 0 }
 
-    private func axis(_ place: Int, _ grid: Resampling.Grid, _ samples: Int) throws -> Axis {
+    private func axis(_ place: Int, _ stored: Resampling.Grid, _ storedSamples: Int) throws -> Axis {
+        // With less than this the filter could no longer hold back what is too fine for the result.
+        let span = isQuick && abs(stored.step) >= 2.5 ? 2 : 1
+        let grid = span == 1 ? stored : Resampling.Grid(origin: (stored.origin - 0.5) / 2, step: stored.step / 2, count: stored.count)
+        let samples = (storedSamples + span - 1) / span
         if let axis = axes[place], axis.grid == grid, axis.samples == samples { return axis }
         let new = Resampling(grid, samples: samples)
         guard let first = kernels.device.makeBuffer(bytes: new.first, length: 4 * new.first.count, options: .storageModeShared),
               let weights = kernels.device.makeBuffer(bytes: new.weights, length: 4 * new.weights.count, options: .storageModeShared)
         else { throw DrawingError.noMetal }
-        let axis = Axis(grid: grid, samples: samples, used: new.used, taps: new.taps, first: first, weights: weights)
+        let axis = Axis(grid: grid, samples: samples, span: span, used: new.used, taps: new.taps, first: first, weights: weights)
         axes[place] = axis
         return axis
     }
@@ -266,16 +278,17 @@ final class PictureDrawing {
 
     /// The first step. Only the rows that the second one reads.
     private func scale(
-        _ encoder: any MTLComputeCommandEncoder, _ stored: any MTLTexture, _ columns: Axis, _ rows: Range<Int>, into scaled: any MTLTexture
+        _ encoder: any MTLComputeCommandEncoder, _ stored: any MTLTexture, _ columns: Axis, _ rows: Axis, into scaled: any MTLTexture
     ) {
-        encoder.setComputePipelineState(kernels.across)
+        let across = isQuick ? kernels.acrossQuick : kernels.across
+        encoder.setComputePipelineState(across)
         encoder.setTexture(stored, index: 0)
         encoder.setTexture(scaled, index: 1)
         encoder.setBuffer(columns.first, offset: 0, index: 0)
         encoder.setBuffer(columns.weights, offset: 0, index: 1)
-        var values = (Int32(columns.taps), Int32(rows.lowerBound))
-        encoder.setBytes(&values, length: 8, index: 2)
-        run(encoder, kernels.across, width: columns.grid.count, height: rows.count)
+        var values = (Int32(columns.taps), Int32(rows.used.lowerBound), Int32(columns.span), Int32(rows.span))
+        encoder.setBytes(&values, length: 16, index: 2)
+        run(encoder, across, width: columns.grid.count, height: rows.used.count)
     }
 
     private func run(_ encoder: any MTLComputeCommandEncoder, _ pipeline: any MTLComputePipelineState, width: Int, height: Int) {
@@ -286,13 +299,13 @@ final class PictureDrawing {
         )
     }
 
-    /// Room for the first step: as wide as the result and as high as the stored plane. In 32 bit, because 16 would
+    /// Room for the first step: as wide as the result and as high as the picture the filter sees. In 32 bit, because 16 would
     /// round 10 bit values.
-    private func scaledTexture(_ place: Int, _ width: Int, like stored: any MTLTexture) throws -> any MTLTexture {
-        if let texture = scaled[place], texture.width == width, texture.height == stored.height { return texture }
+    private func scaledTexture(_ place: Int, _ width: Int, _ height: Int, like stored: any MTLTexture) throws -> any MTLTexture {
+        if let texture = scaled[place], texture.width == width, texture.height == height { return texture }
         let isColor = stored.pixelFormat == .rg8Unorm || stored.pixelFormat == .rg16Unorm
         let description = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: isColor ? .rg32Float : .r32Float, width: width, height: stored.height, mipmapped: false
+            pixelFormat: isColor ? .rg32Float : .r32Float, width: width, height: height, mipmapped: false
         )
         (description.usage, description.storageMode) = ([.shaderRead, .shaderWrite], .private)
         guard let texture = kernels.device.makeTexture(descriptor: description) else { throw DrawingError.noMetal }

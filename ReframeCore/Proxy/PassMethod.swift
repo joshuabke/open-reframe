@@ -2,16 +2,34 @@
 
 import Synchronization
 
+/// How a pass works. The app always takes it as it is; for measuring it can be compared with less.
+@_spi(Measuring) public struct PassMethod: Sendable {
+    /// So many frames are drawn while the next one is decoded. A decoded frame of 5760 x 4320 in 10 bit takes 75 MB.
+    public var framesInFlight = 3
+    /// See `PictureDrawing`.
+    public var isQuick = true
+    public var times: PassTimes?
+
+    public init() {}
+
+    /// Every step waits for the one before, and nothing is halved: how it was until December 2026.
+    public static var oneByOne: PassMethod {
+        var method = PassMethod()
+        (method.framesInFlight, method.isQuick) = (1, false)
+        return method
+    }
+}
+
 /// Where the time of a pass goes, for measuring. The steps overlap, so their sum may be more than the whole.
 @_spi(Measuring) public final class PassTimes: Sendable {
     public enum Step: CaseIterable, Sendable {
         /// Waiting for the decoder.
         case decoding
-        /// Waiting for the GPU.
+        /// Waiting for the drawn frame and its small picture.
         case drawing
         /// What the GPU says it worked.
         case gpu
-        /// The small picture for the search for Cuts.
+        /// Making the small picture for the search for Cuts, beside the other steps.
         case shrinking
         /// Handing over to the encoder, and waiting until it takes the next frame.
         case encoding

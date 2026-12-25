@@ -69,10 +69,12 @@ public func searchSteps(_ options: MeasureOptions, spec: ClipSpec = .search) -> 
     return [MeasureStep(id: "\(searchPrefix)\(spec.id)", title: "Suche nach Schnitten in \(spec.title)") { context in
         let url = options.workDirectory.appending(path: "search-\(spec.id).mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await makeClip(spec, frames: options.searchFrames, at: url) {
+        // One of them is on the last frame of a piece.
+        let cuts = [97, 160, 299, 420, 470].filter { $0 < options.searchFrames }
+        try await makeClip(spec, frames: options.searchFrames, cuts: cuts, at: url) {
             context.progress("Testvideo, Bild \($0) von \(options.searchFrames)")
         }
-        try await measureSearch(url, frames: options.searchFrames, in: folder, context)
+        try await measureSearch(url, frames: options.searchFrames, cuts: cuts, in: folder, context)
     }] + ownVideos(in: options.copiedVideos).map { index, url in
         MeasureStep(id: "\(searchPrefix)copied-\(index + 1)", title: "Suche nach Schnitten: eigenes Video \(index + 1)") {
             try await measureSearch(url, frames: options.searchFrames, in: folder, $0)
@@ -116,7 +118,7 @@ public func makeVideosForIPhone(
 /// that a later step or copy never takes one the app was ended in.
 @discardableResult
 func makeClip(
-    _ spec: ClipSpec, frames: Int, at url: URL, progress: @Sendable (Int) -> Void = { _ in }
+    _ spec: ClipSpec, frames: Int, cuts: [Int] = [], at url: URL, progress: @Sendable (Int) -> Void = { _ in }
 ) async throws -> (EncodeResult, ClipFacts) {
     let directory = url.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -126,7 +128,7 @@ func makeClip(
     }
     let partial = url.appendingPathExtension("partial.mov")
     defer { try? FileManager.default.removeItem(at: partial) }
-    let result = try await encodeClip(spec, frames: frames, to: partial, progress: progress)
+    let result = try await encodeClip(spec, frames: frames, cuts: cuts, to: partial, progress: progress)
     let facts = try await clipFacts(partial)
     guard facts.matches(spec) else { throw MeasureError("Die Datei ist \(facts.text) statt \(spec.title)") }
     try? FileManager.default.removeItem(at: url)

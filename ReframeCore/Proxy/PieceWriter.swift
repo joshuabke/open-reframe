@@ -55,18 +55,21 @@ actor PieceWriter {
     private let first: Int
     private let times: PassTimes?
     /// Started and not written yet, the oldest first.
-    private var pending: [(frame: Frame, buffer: CVPixelBuffer, drawing: PictureDrawing.Pending)] = []
+    private var pending: [(frame: Frame, buffer: Drawn, small: Task<SmallPicture, any Error>)] = []
+    private struct Drawn: @unchecked Sendable { let buffer: CVPixelBuffer }
+    /// Waits for the GPU and makes the small pictures, several side by side: one takes about as long as decoding a frame.
+    private static let shrinking = DispatchQueue(label: "proxy.small", qos: .userInitiated, attributes: .concurrent, autoreleaseFrequency: .workItem)
     /// The frame after the last one written.
     private var end: Int
 
     /// - Parameter first: number of the frame the piece begins with.
-    init(url: URL, facts: SourceFacts, rate: FrameRate, first: Int, times: PassTimes? = nil) throws {
-        (self.rate, self.first, self.times, end) = (rate, first, times, first)
+    init(url: URL, facts: SourceFacts, rate: FrameRate, first: Int, _ method: PassMethod = PassMethod()) throws {
+        (self.rate, self.first, times, end) = (rate, first, method.times, first)
         let shape = ProxyShape(facts)
         // The film is turned for display, not its pictures.
         var stored = facts
         (stored.rotation, stored.isMirrored) = (0, false)
-        drawing = try PictureDrawing(stored, to: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+        drawing = try PictureDrawing(stored, to: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, isQuick: method.isQuick)
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         // A frame lasts a whole number of ticks, also in the movie around the pictures.
         let timescale = rate.numerator * max(1, 600 / rate.numerator)
@@ -103,23 +106,34 @@ actor PieceWriter {
         var buffer: CVPixelBuffer?
         if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) }
         guard let buffer else { throw failure }
-        pending.append((frame, buffer, try drawing.start(frame.pixelBuffer, Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), into: buffer)))
+        let picture = try drawing.start(frame.pixelBuffer, Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), into: buffer)
+        let (drawn, times) = (Drawn(buffer: buffer), times)
+        pending.append((frame, drawn, Task {
+            try await withCheckedThrowingContinuation { result in
+                Self.shrinking.async {
+                    result.resume(with: Result {
+                        try picture.wait()
+                        times?.add(.gpu, picture.seconds)
+                        var start = ContinuousClock.now
+                        defer { times?.add(.shrinking, since: &start) }
+                        return try SmallPicture(drawn.buffer)
+                    })
+                }
+            }
+        }))
     }
 
     /// Hands the oldest started frame to the encoder and gives it back with its small picture for the search for Cuts.
     func write() async throws -> (frame: Frame, small: SmallPicture) {
-        let (frame, buffer, drawing) = pending.removeFirst()
+        let (frame, drawn, shrinking) = pending.removeFirst()
         var start = ContinuousClock.now
-        try drawing.wait()
+        let small = try await shrinking.value
         times?.add(.drawing, since: &start)
-        times?.add(.gpu, drawing.seconds)
-        let small = try SmallPicture(buffer)
-        times?.add(.shrinking, since: &start)
         while !input.isReadyForMoreMediaData {
             guard writer.status == .writing else { throw failure }
             try await Task.sleep(for: .milliseconds(1))
         }
-        guard adaptor.append(buffer, withPresentationTime: time(frame.number)) else { throw failure }
+        guard adaptor.append(drawn.buffer, withPresentationTime: time(frame.number)) else { throw failure }
         times?.add(.encoding, since: &start)
         end = frame.number + 1
         return (frame, small)

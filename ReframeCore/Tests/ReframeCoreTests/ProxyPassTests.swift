@@ -115,10 +115,10 @@ extension FrameSourceTests {
                 }) {
                     try await ProxyPass(source, folder: folder.appendingPathComponent("proxy")).run { done in count.withLock { $0.done = done } }
                 }
-                #expect(count.withLock { $0.most } == ProxyPass.framesInFlight && ProxyPass.framesInFlight > 1)
+                #expect(count.withLock { $0.most } == PassMethod().framesInFlight && PassMethod().framesInFlight > 1)
                 #expect(result.cuts == [40])
 
-                let alone = try await ProxyPass(source, folder: folder.appendingPathComponent("alone")).run(framesInFlight: 1, times: PassTimes())
+                let alone = try await ProxyPass(source, folder: folder.appendingPathComponent("alone")).run(.oneByOne)
                 #expect(alone.cuts == result.cuts)
                 #expect(try alone.states() == result.states())
             }

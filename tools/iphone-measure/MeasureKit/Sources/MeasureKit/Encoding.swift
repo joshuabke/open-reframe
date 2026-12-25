@@ -125,9 +125,10 @@ struct EncodeResult: Sendable {
 }
 
 /// Encodes a test video and measures how fast that goes.
+/// - Parameter cuts: the first pictures of new Shots.
 @discardableResult
 func encodeClip(
-    _ spec: ClipSpec, frames: Int, to url: URL, progress: @Sendable (Int) -> Void = { _ in }
+    _ spec: ClipSpec, frames: Int, cuts: [Int] = [], to url: URL, progress: @Sendable (Int) -> Void = { _ in }
 ) async throws -> EncodeResult {
     let drawing = try Drawing()
     let writer = try MovieWriter(spec, to: url)
@@ -138,7 +139,7 @@ func encodeClip(
             try Task.checkCancellation()
             let buffer = try await writer.newBuffer()
             let watch = Stopwatch()
-            try autoreleasepool { try drawing.drawTestPicture(frame, into: buffer) }
+            try autoreleasepool { try drawing.drawTestPicture(frame, shot: cuts.count { $0 <= frame }, into: buffer) }
             drawingTime += watch.seconds
             try await writer.append(buffer, frame: frame)
         } catch {

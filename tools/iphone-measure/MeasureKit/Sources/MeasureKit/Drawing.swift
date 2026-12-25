@@ -73,17 +73,18 @@ final class Drawing {
     }
 
     /// Draws picture `frame` of the test video and waits for it.
-    func drawTestPicture(_ frame: Int, into buffer: CVPixelBuffer) throws {
+    /// - Parameter shot: another one has other shapes, light and colours.
+    func drawTestPicture(_ frame: Int, shot: Int = 0, into buffer: CVPixelBuffer) throws {
         let planes = try planes(of: buffer)
         let command = try begin()
         let size = planes.textures[0]
         for (plane, texture) in planes.textures.enumerated() {
             let parameters: [UInt32] = [
                 UInt32(frame), UInt32(size.width / texture.width), UInt32(size.height / texture.height),
-                texture.pixelFormat == .r8Unorm || texture.pixelFormat == .rg8Unorm ? 8 : 10,
+                texture.pixelFormat == .r8Unorm || texture.pixelFormat == .rg8Unorm ? 8 : 10, UInt32(shot),
             ]
             try encode(command, plane == 0 ? luma : chroma, [texture], size: texture) {
-                $0.setBytes(parameters, length: 16, index: 0)
+                $0.setBytes(parameters, length: 20, index: 0)
             }
         }
         command.commit()
@@ -143,7 +144,7 @@ final class Drawing {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Test { uint frame; uint stepX; uint stepY; uint bits; };
+    struct Test { uint frame; uint stepX; uint stepY; uint bits; uint shot; };
 
     // Ten bit samples sit in the upper bits of sixteen.
     static float store(float value, uint bits) {
@@ -160,6 +161,10 @@ final class Drawing {
                          constant Test &t [[buffer(0)]], uint2 p [[thread_position_in_grid]]) {
         float v = 0.5 + 0.22 * sin(float(p.x + 6 * t.frame) * 0.013) * cos(float(p.y) * 0.011);
         v += ((((p.x + 5 * t.frame) / 97) ^ (p.y / 83)) & 1) ? 0.08 : -0.08;
+        if (t.shot) {
+            uint2 block = uint2(p.x + 3 * t.frame, p.y) / (uint2(410, 530) + 90 * (t.shot % 3));
+            v = 0.1 + 0.8 * (noise(block, 7919 * t.shot) + 0.5) + 0.1 * (v - 0.5);
+        }
         v += 0.04 * noise(p, t.frame);
         out.write(float4(store(0.0625 + 0.855 * v, t.bits)), p);
     }
@@ -167,7 +172,7 @@ final class Drawing {
     kernel void testChroma(texture2d<float, access::write> out [[texture(0)]],
                            constant Test &t [[buffer(0)]], uint2 p [[thread_position_in_grid]]) {
         float2 q = float2(p.x * t.stepX + 4 * t.frame, p.y * t.stepY);
-        float cb = 0.5 + 0.2 * sin(q.x * 0.004), cr = 0.5 + 0.2 * cos(q.y * 0.005);
+        float cb = 0.5 + 0.2 * sin(q.x * 0.004 + t.shot), cr = 0.5 + 0.2 * cos(q.y * 0.005 + 2 * t.shot);
         out.write(float4(store(cb, t.bits), store(cr, t.bits), 0, 0), p);
     }
 
