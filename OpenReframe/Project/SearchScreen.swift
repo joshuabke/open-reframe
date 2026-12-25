@@ -11,6 +11,8 @@ struct SearchScreen: View {
 
     var body: some View {
         let (range, rate) = (project.project.range, project.project.timeline.rate)
+        // The last Shot may still go on. It has a tile, but no picture and no number, and does not count yet.
+        let count = max(0, project.found.count - 1)
         Page { _ in
             VStack(alignment: .leading, spacing: 8) {
                 Title("Schnitte werden gesucht")
@@ -18,13 +20,12 @@ struct SearchScreen: View {
             }
             ProgressBlock(
                 fraction: Double(project.done) / Double(range.count),
-                left: project.found.count == 1 ? "1 Shot gefunden" : "\(project.found.count) Shots gefunden",
+                left: count == 1 ? "1 Shot gefunden" : "\(count) Shots gefunden",
                 right: "bei \(Texts.clock(rate.seconds(of: project.done))) von \(Texts.clock(rate.seconds(of: range.count)))"
             )
-            // The last Shot may still go on, so its picture is not known yet.
             LazyVGrid(columns: Array(repeating: GridItem(spacing: 8, alignment: .top), count: typeSize.isAccessibilitySize ? 3 : 6), spacing: 10) {
                 ForEach(Array(project.found.enumerated()), id: \.element.lowerBound) { index, shot in
-                    ShotTile(project: project, frames: shot, framing: .centred, number: index + 1, isOpen: index == project.found.count - 1)
+                    ShotTile(project: project, frames: shot, framing: .centred, number: index + 1, isOpen: index == count)
                 }
             }
         } bottom: {

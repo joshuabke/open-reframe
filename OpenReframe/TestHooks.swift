@@ -61,6 +61,15 @@ enum TestHooks {
         if value("STALL") == "opening" { try? await Task.sleep(for: .seconds(4)) }
     }
 
+    /// The opening of a video stands still until it is broken off. That happens once in each start of the app.
+    @MainActor static func holdOpening() async {
+        guard value("STALL") == "video", !wasOpeningHeld else { return }
+        wasOpeningHeld = true
+        try? await Task.sleep(for: .seconds(600))
+    }
+
+    @MainActor private static var wasOpeningHeld = false
+
     /// The search stands still after so many frames until it is cancelled. That happens once in each start of the app.
     static func holdSearch(after frames: Int) {
         guard let hold = value("HOLD").flatMap(Int.init), frames >= hold, wasHeld.withLock({ held in defer { held = true }; return !held }) else { return }

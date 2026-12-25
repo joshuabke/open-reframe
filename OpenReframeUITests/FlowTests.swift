@@ -67,7 +67,10 @@ final class FlowTests: AppCase {
         launch(file: file, hold: 1600)
         tap("Aus Dateien wählen")
         pieces(5)
-        wait("the Shots of these pieces") { app.descendants(matching: .any)["progress"].firstMatch.label.contains("8 Shots gefunden") }
+        // The eighth goes on in the next piece, so it has a tile without a number and does not count yet.
+        wait("the Shots of these pieces") { app.descendants(matching: .any)["progress"].firstMatch.label.contains("7 Shots gefunden") }
+        XCTAssert(app.descendants(matching: .any)["Shot 7"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["Shot 8"].exists)
         sleep(1)
         picture("suche-dark")
         searching()
@@ -159,8 +162,47 @@ final class FlowTests: AppCase {
         wait("the pictures again", timeout: 20) { names() == all }
     }
 
+    /// Ten minutes in few pictures.
+    private static let long = TestVideo(rate: 5, scenes: Array(repeating: 100, count: 30), size: CGSize(width: 320, height: 180))
+
+    /// A part can be picked before the video is open. Then nothing plays yet.
+    private func pickBeforeTheVideoIsOpen(hold: Int? = nil) async throws {
+        launch(file: try await video(Self.long), stall: "video", hold: hold)
+        tap("Aus Dateien wählen")
+        text("Welchen Teil brauchst du?")
+        sleep(2)
+        XCTAssertFalse(app.buttons["Teil abspielen"].exists)
+    }
+
+    /// Leaving the app breaks off the opening. That is no damage: it begins again.
+    func testInTheBackgroundWhileALongVideoIsOpened() async throws {
+        try await pickBeforeTheVideoIsOpen()
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        XCTAssert(app.buttons["Teil abspielen"].waitForExistence(timeout: 30), "the video was not opened again")
+        text("Welchen Teil brauchst du?")
+        XCTAssertEqual(try project()["state"] as? String, "waitingForRange")
+        tap("Verarbeitung starten")
+        text("3 Shots", timeout: 60)
+    }
+
+    /// The search opens the video itself, so it stays on screen when the opening for the screen before it is broken off.
+    func testSearchStartsWhileALongVideoIsOpened() async throws {
+        try await pickBeforeTheVideoIsOpen(hold: 100)
+        tap("Verarbeitung starten")
+        sleep(5)
+        searching()
+        XCTAssertEqual(try project()["state"] as? String, "searchingForCuts")
+        tap("Abbrechen")
+        text("Welchen Teil brauchst du?")
+        tap("Verarbeitung starten")
+        text("3 Shots", timeout: 60)
+        XCTAssertEqual(try project()["state"] as? String, "ready")
+    }
+
     func testPartOfALongVideo() async throws {
-        let file = try await video(TestVideo(rate: 5, scenes: Array(repeating: 100, count: 30), size: CGSize(width: 320, height: 180)))
+        let file = try await video(Self.long)
         launch(file: file)
         tap("Aus Dateien wählen")
         text("Welchen Teil brauchst du?")

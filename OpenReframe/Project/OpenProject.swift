@@ -152,13 +152,21 @@ final class OpenProject {
         editing = nil
     }
 
-    /// Opens the video for the screen that picks a part.
+    /// Opens the video for the screen that picks a part. An error says something about the video only if this was not
+    /// broken off, by a search that has started or because the app came back, and if the app is active. Otherwise the
+    /// screen is gone, or `returns` lets it open the video again.
     func open() async {
-        do { _ = try await openSource() } catch { if UIApplication.shared.applicationState != .background { fail(error) } }
+        do { _ = try await openSource() } catch {
+            guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+            fail(error)
+        }
     }
 
     func openSource() async throws -> Source {
         if let source { return source }
+        #if DEBUG
+        await TestHooks.holdOpening()
+        #endif
         let source = try await Source(url: file.video, rate: project.timeline.rate)
         self.source = source
         drawCover()
@@ -180,7 +188,8 @@ final class OpenProject {
         if problem == .preview { change { $0.failSearch() } }
         problem = nil
         if project.state == .failed { change { $0.startSearch(in: $0.range) } }
-        if project.state == .searchingForCuts { search() }
+        // The screen that picks a part opens the video again by itself. A search would run behind it unseen.
+        if project.state == .searchingForCuts, !isPickingAgain { search() }
     }
 
     /// Whether there is still something to do here. Otherwise the Project is to be closed.
