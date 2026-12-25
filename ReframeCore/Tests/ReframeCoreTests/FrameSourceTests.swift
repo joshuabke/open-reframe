@@ -523,7 +523,8 @@ final class LeftOut: Sendable {
             let target = url.deletingLastPathComponent().appendingPathComponent("pause.mov")
             let part = { (from: Int64, to: Int64) in CMTimeRange(start: CMTime(value: from * 24, timescale: 600), end: CMTime(value: to * 24, timescale: 600)) }
             try await splice(url, [part(0, 20), part(30, 40)], pause: CMTime(value: 5 * 24, timescale: 600), at: CMTime(value: 20 * 24, timescale: 600), to: target)
-            #expect(try await starts(Source(url: target).frames()) == 1)
+            // One decoder for each part, because one for both now and then hangs.
+            #expect(try await starts(Source(url: target).frames()) == 2)
         }
     }
 

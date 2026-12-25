@@ -19,6 +19,8 @@ public struct Frame: @unchecked Sendable {
 ///
 /// A damaged picture does not end it: the one before stays until the next good one, or up to the end if no more than a
 /// second is missing there. It fails if more is missing, or for a reason that has nothing to do with the pictures.
+///
+/// It never waits for a decoder that hangs: a new one gets the same picture.
 public struct FrameSource: AsyncSequence, Sendable {
     let source: Source
     let range: Range<Int>
@@ -45,6 +47,8 @@ public struct FrameSource: AsyncSequence, Sendable {
         private static let near = 16
         /// After so many failures in a row it is time to ask whether it is the decoder that does not work.
         private static let doubt = 64
+        /// So many decoders may hang in one pass. Each of them keeps its memory for as long as the app runs.
+        private static let mostHangs = 3
 
         private let frames: FrameSource
         private var frame: Int
@@ -61,6 +65,8 @@ public struct FrameSource: AsyncSequence, Sendable {
         private var isOver = false
         /// Decoder starts in a row that gave nothing.
         private var failures = 0
+        /// Pictures at which a decoder hung.
+        private var hangs: [Int] = []
 
         init(_ frames: FrameSource) {
             (self.frames, frame) = (frames, frames.range.lowerBound)
@@ -131,17 +137,31 @@ public struct FrameSource: AsyncSequence, Sendable {
         /// end and calls that a success. On a busy device it now and then leaves out a good one and goes on.
         private mutating func pull() async throws -> Picture? {
             do {
-                if reader == nil {
-                    guard last + 1 < timeline.pictures.count else { return nil }
-                    (reader, isFresh) = (try reader(at: last + 1), true)
-                }
-                while let decoded = try await reader?.next() {
-                    guard let index = timeline.picture(shownAt: decoded.time, after: isFresh ? nil : last), index > last else { continue }
-                    (last, isFresh, failures) = (index, false, 0)
-                    return (index, decoded.pixelBuffer)
-                }
-            } catch where error.isDamage {}
+                repeat {
+                    if reader == nil {
+                        guard last + 1 < timeline.pictures.count else { return nil }
+                        (reader, isFresh) = (try reader(at: last + 1), true)
+                    }
+                    while let decoded = try await reader?.next() {
+                        guard let index = timeline.picture(shownAt: decoded.time, after: isFresh ? nil : last), index > last else { continue }
+                        (last, isFresh, failures) = (index, false, 0)
+                        return (index, decoded.pixelBuffer)
+                    }
+                    // At the end of a part of the edit list the next decoder takes over.
+                    reader = nil
+                } while !isFresh && timeline.parts.contains { $0.first == last + 1 }
+            } catch where error.isDamage {
+            } catch is ReaderHangs { try abandon(at: last + 1) }
             return nil
+        }
+
+        /// The decoder that hangs is left behind, and the picture counts as missing. If a second one hangs there too, the
+        /// reason will not go away while the pass waits.
+        private mutating func abandon(at index: Int) throws {
+            (reader, hangs) = (nil, hangs + [index])
+            let count = hangs.count
+            logger.error("a decoder hangs at picture \(index), \(count) in this pass")
+            if hangs.count == Self.mostHangs || hangs.dropLast().contains(index) { throw ReaderHangs() }
         }
 
         /// The next good picture behind one after which the running decoder did not go on. Every picture is asked for
@@ -214,7 +234,11 @@ public struct FrameSource: AsyncSequence, Sendable {
                     failures = 0
                     return (index, decoded.pixelBuffer)
                 }
-            } catch where error.isDamage {}
+            } catch where error.isDamage {
+            } catch is ReaderHangs {
+                try abandon(at: index)
+                return try await alone(index)
+            }
             failures += 1
             if failures.isMultiple(of: Self.doubt) { try await checkDecoder() }
             return nil
@@ -234,9 +258,13 @@ public struct FrameSource: AsyncSequence, Sendable {
         private func reader(at index: Int, isAlone: Bool = false) throws -> PictureReader {
             try FrameSource.onStart?()
             let start = timeline.entry(to: index)
-            // As short as possible: the reader stops behind the picture that is shown then.
-            let end = isAlone ? start + CMTime(value: 1, timescale: timeline.timescale) : .positiveInfinity
-            return PictureReader(asset: frames.source.asset, track: frames.source.trackID, range: CMTimeRange(start: start, end: end), pixelFormat: frames.pixelFormat)
+            // Alone as short as possible: the reader stops behind the picture that is shown then. Otherwise up to the end of
+            // the part of the edit list: a reader that goes on into the next one now and then hangs.
+            let end = isAlone ? start + CMTime(value: 1, timescale: timeline.timescale) : timeline.endOfPart(with: index)
+            return PictureReader(
+                asset: frames.source.asset, track: frames.source.trackID, range: CMTimeRange(start: start, end: end),
+                pixelFormat: frames.pixelFormat, limit: ReaderHangs.limit(after: timeline.picturesFromKeyframe(to: index))
+            )
         }
     }
 }
@@ -255,6 +283,20 @@ extension Timeline {
     func entry(to index: Int) -> CMTime {
         guard index > 0 else { return begin }
         return zero + CMTime(value: pictures[index].start + pictures[index].duration / 2, timescale: timescale)
+    }
+
+    /// How many pictures the decoder goes through before this one. A part of the edit list may begin far behind the
+    /// keyframe, and then they are not among `pictures`.
+    func picturesFromKeyframe(to index: Int) -> Int {
+        let entry = entries[entries.partitioningIndex { $0 > index } - 1]
+        let part = parts[parts.partitioningIndex { $0.first > index } - 1]
+        return index - entry + (entry == part.first ? part.lead : 0)
+    }
+
+    /// Where the part of the edit list ends in which this picture is shown. Behind the last one nothing comes.
+    func endOfPart(with index: Int) -> CMTime {
+        let next = parts.partitioningIndex { $0.first > index }
+        return next < parts.count ? parts[next - 1].end : .positiveInfinity
     }
 
     /// The picture a decoded buffer belongs to, nil if it belongs to none: the decoder fills gaps in the edit list with
@@ -278,51 +320,65 @@ extension Timeline {
     }
 }
 
-/// Runs an `AVAssetReader` on a queue of its own, because it blocks while it decodes.
-actor PictureReader {
+/// Runs an `AVAssetReader` on a queue of its own, because it blocks while it decodes. Not for more than one task.
+final class PictureReader: @unchecked Sendable {
     struct Decoded: @unchecked Sendable {
         let time: CMTime
         let pixelBuffer: CVPixelBuffer
     }
 
-    private let queue = DispatchSerialQueue(label: "reframe.decoder", qos: .userInitiated, autoreleaseFrequency: .workItem)
-    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
-
-    private let asset: AVURLAsset
-    private let track: CMPersistentTrackID
-    private let range: CMTimeRange
-    private let pixelFormat: OSType
-    private var decoder: Decoder?
-
-    init(asset: AVURLAsset, track: CMPersistentTrackID, range: CMTimeRange, pixelFormat: OSType) {
-        self.asset = asset
-        self.track = track
-        self.range = range
-        self.pixelFormat = pixelFormat
+    private enum Fetched {
+        case picture(Decoded), nothing, end
     }
 
-    /// The next picture in the order they are shown, nil after the last one.
+    private let queue = DispatchQueue(label: "reframe.decoder", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    private let asset: AVURLAsset
+    private let trackID: CMPersistentTrackID
+    private let range: CMTimeRange
+    private let pixelFormat: OSType
+    private var track: AVAssetTrack?
+    /// For the next fetch, in seconds. The first one takes longer.
+    private var limit: Int
+    /// Only on the queue.
+    private var decoder: Decoder?
+
+    init(asset: AVURLAsset, track: CMPersistentTrackID, range: CMTimeRange, pixelFormat: OSType, limit: Int) {
+        self.asset = asset
+        trackID = track
+        self.range = range
+        self.pixelFormat = pixelFormat
+        self.limit = limit
+    }
+
+    /// The next picture in the order they are shown, nil after the last one. Not to be called again after an error.
     func next() async throws -> Decoded? {
-        do {
-            if decoder == nil {
-                guard let track = try await asset.loadTrack(withTrackID: track) else { throw CocoaError(.fileReadCorruptFile) }
-                decoder = try Decoder(asset, track, range, pixelFormat)
-            }
-            guard let decoder else { return nil }
-            while true {
-                try Task.checkCancellation()
-                try FrameSource.onFetch?()
-                guard let sample = decoder.output.copyNextSampleBuffer() else {
-                    if decoder.reader.status == .failed { throw decoder.reader.error ?? CocoaError(.fileReadUnknown) }
-                    return nil
+        if track == nil { track = try await asset.loadTrack(withTrackID: trackID) }
+        let (onFetch, isLeftOut) = (FrameSource.onFetch, FrameSource.isLeftOut)
+        while true {
+            try Task.checkCancellation()
+            let fetched = try await queue.call(limit: limit) { [self] in
+                do {
+                    try onFetch?()
+                    guard let track else { throw CocoaError(.fileReadCorruptFile) }
+                    let decoder = try self.decoder ?? Decoder(asset, track, range, pixelFormat)
+                    self.decoder = decoder
+                    guard let sample = decoder.output.copyNextSampleBuffer() else {
+                        if decoder.reader.status == .failed { throw decoder.reader.error ?? CocoaError(.fileReadUnknown) }
+                        return Fetched.end
+                    }
+                    guard let buffer = sample.imageBuffer, isLeftOut?(sample.presentationTimeStamp) != true else { return .nothing }
+                    return .picture(Decoded(time: sample.presentationTimeStamp, pixelBuffer: buffer))
+                } catch {
+                    decoder = nil
+                    throw error
                 }
-                if let buffer = sample.imageBuffer, FrameSource.isLeftOut?(sample.presentationTimeStamp) != true {
-                    return Decoded(time: sample.presentationTimeStamp, pixelBuffer: buffer)
-                }
             }
-        } catch {
-            decoder = nil
-            throw error
+            limit = ReaderHangs.limit
+            switch fetched {
+            case .picture(let decoded): return decoded
+            case .nothing: continue
+            case .end: return nil
+            }
         }
     }
 

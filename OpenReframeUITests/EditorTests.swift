@@ -357,19 +357,6 @@ final class EditorTests: EditorCase {
         pictureMeanwhile("zoom-finger") { picture.pinch(withScale: 1.8, velocity: 0.2) }
     }
 
-    /// The screen while the fingers are still down: no bar, and the whole picture in the corner.
-    private func pictureMeanwhile(_ name: String, _ gesture: () -> Void) {
-        let camera = Timer(timeInterval: 2, repeats: false) { _ in MainActor.assumeIsolated { self.picture(name) } }
-        RunLoop.main.add(camera, forMode: .common)
-        gesture()
-        sleep(1)
-    }
-
-    private func hold(movedBy x: CGFloat) {
-        let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: 0)), withVelocity: .fast, thenHoldForDuration: 4)
-    }
-
     /// Tall, and nearly as high as it is wide.
     func testOtherSources() async throws {
         for (name, size, target) in [("quelle-hochkant", CGSize(width: 360, height: 640), "1:1"), ("quelle-opengate", CGSize(width: 1080, height: 720), "9:16")] {

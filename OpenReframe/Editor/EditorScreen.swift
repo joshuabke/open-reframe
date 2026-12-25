@@ -9,6 +9,7 @@ struct EditorScreen: View {
     let project: OpenProject
     let editing: Editing
     @State private var sheet: Sheet?
+    @State private var isChoosingOverlay = false
 
     private enum Sheet: String, Identifiable {
         case more, cut, similar
@@ -35,6 +36,7 @@ struct EditorScreen: View {
         .foregroundStyle(.text)
         .background(.ground)
         .accessibilityAction(.escape, project.showOverview)
+        .modifier(OverlayChoosing(editing: editing, isChoosing: $isChoosingOverlay))
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .more: MoreSheet(editing: editing, openScissors: { self.sheet = .cut }, openSimilar: { self.sheet = .similar })
@@ -55,7 +57,7 @@ struct EditorScreen: View {
     private var picture: some View {
         ZStack {
             Color.stage
-            PictureView(editing: editing, project: project.project, look: editing.look, isDragging: editing.isDragging)
+            PictureView(editing: editing, project: project.project, look: editing.look, overlay: editing.shownOverlay, isDragging: editing.isDragging)
                 .modifier(CropByVoice(
                     name: "Ausschnitt von Shot \(editing.index + 1)", zoom: editing.zoom, crop: project.project.crop(at: editing.shot.start),
                     move: editing.move, zoomBy: editing.zoom(by:), reset: editing.resetZoom
@@ -63,7 +65,14 @@ struct EditorScreen: View {
                 .accessibilityIdentifier("picture")
         }
         .overlay(alignment: .topLeading) { zoomChip }
-        .overlay(alignment: .topTrailing) { lookButton.modifier(HiddenWhileDragging(editing: editing)) }
+        .overlay(alignment: .topTrailing) {
+            VStack(spacing: 4) {
+                lookButton
+                if editing.canShowOverlay { OverlayButton(editing: editing, isChoosing: $isChoosingOverlay) }
+            }
+            .padding(4)
+            .modifier(HiddenWhileDragging(editing: editing))
+        }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
                 words.dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -99,17 +108,8 @@ struct EditorScreen: View {
 
     private var lookButton: some View {
         let isWhole = editing.look == .whole
-        return Button { editing.look = isWhole ? .finished : .whole } label: {
-            Icon(isWhole ? .iconFinished : .iconWhole, size: 24)
-                .frame(minWidth: 36, minHeight: 36)
-                .background(.onFrame.opacity(0.6), in: .rect(cornerRadius: 10))
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .buttonStyle(.tap)
-        .foregroundStyle(.overPicture)
-        .padding(4)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .accessibilityLabel(isWhole ? "Fertiges Bild zeigen" : "Ganzes Bild zeigen")
+        return PictureButton(icon: isWhole ? .iconFinished : .iconWhole) { editing.look = isWhole ? .finished : .whole }
+            .accessibilityLabel(isWhole ? "Fertiges Bild zeigen" : "Ganzes Bild zeigen")
     }
 
     @ViewBuilder private var words: some View {
