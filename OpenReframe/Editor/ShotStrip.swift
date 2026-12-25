@@ -31,7 +31,7 @@ struct ShotStrip: View {
                             }
                             .buttonStyle(.tap)
                             .accessibilityLabel("Shot \(index + 1)")
-                            .accessibilityValue(shot.isChangedByHand ? "einzeln geändert" : "")
+                            .accessibilityValue(Text(verbatim: shot.signsInWords))
                             .accessibilityAddTraits(index == selected ? .isSelected : [])
                         }
                     }
@@ -82,8 +82,9 @@ struct ShotStrip: View {
                 Text(verbatim: "\(number)").lettering(.stripNumber).foregroundStyle(.overPicture).shadow(color: .stage, radius: 1.5).padding(4)
             }
             .overlay(alignment: .bottomLeading) {
-                if shot.isChangedByHand { Icon(.iconMove, size: 14).foregroundStyle(.overPicture).padding(3) }
+                if let sign = shot.sign { Icon(sign, size: 14).foregroundStyle(.overPicture).padding(3) }
             }
+            .overlay(alignment: .topTrailing) { if shot.isUnsure { PenMark(kind: .unsure, size: 19).padding(2) } }
     }
 
     private func all(_ tile: CGSize) -> some View {

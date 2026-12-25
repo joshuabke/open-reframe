@@ -110,9 +110,9 @@ struct SearchBehindTests {
     @Test mutating func allShotsWhenOnlyTheRestIsLeft() {
         editor.add(found([], to: 300))
         editor.edit { $0.zoomed(0, to: 3) }
-        #expect(editor.shots.zoomOfAll == 1)
+        #expect(editor.shots.zoomOfAll(seenAt: 0) == 1)
         editor.edit { $0.allZoomed(to: 2) }
-        #expect(editor.shots.zoomOfAll == 2 && editor.zooms == [3])
+        #expect(editor.shots.zoomOfAll(seenAt: 0) == 2 && editor.zooms == [3])
         editor.add(found([300], to: 600))
         #expect(editor.zooms == [3, 2])
     }
@@ -314,6 +314,23 @@ struct SearchBehindTests {
     }
 
     // MARK: Suggestions
+
+    /// Autoframe has looked at both sides of a Cut that nobody knew of. That Shot has an end, because the user has split there.
+    @Test mutating func aCutInTheShotAutoframeLooksAt() {
+        let cuts = [100, 296]
+        editor.add(found(cuts, to: 300, open: 7))
+        editor.edit { $0.split(at: 298) }
+        let start = editor.shots
+        #expect(editor.frames == [0 ..< 100, 100 ..< 298, 298 ..< 300])
+        editor.add(found(cuts, to: 600, open: 7))
+        #expect(editor.frames == [0 ..< 100, 100 ..< 296, 296 ..< 298, 298 ..< 600])
+        let crop = KeyCrop(cx: 0.7, cy: 0.5, s: 1)
+        let late = AutoframeResult(suggestions: [Suggestion(shot: 100 ..< 298, crop: crop, confidence: 0.9, doubts: [])])
+        #expect(editor.shots.withSuggestions(late, since: start, asked: 100 ..< 298) == editor.shots)
+        // The one next to it is still the same.
+        let other = AutoframeResult(suggestions: [Suggestion(shot: 0 ..< 100, crop: crop, confidence: 0.9, doubts: [])])
+        #expect(editor.shots.withSuggestions(other, since: start, asked: 0 ..< 100).map(\.mode) == [.autoframe, .manual, .manual, .manual])
+    }
 
     /// Autoframe was asked for the open Shot.
     @Test(arguments: [false, true]) mutating func theSuggestionForAShotThatGrows(_ isMovementOn: Bool) throws {
