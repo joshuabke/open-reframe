@@ -173,13 +173,15 @@ extension ShotList {
     /// The Shots Autoframe may change when it runs for all.
     public var forAutoframe: [Range<Int>] { filter { !$0.isChangedByHand }.map(\.frames) }
 
-    /// Switches the Shots to Autoframe, in one step. A suggestion whose Shot was split, joined or moved meanwhile does not
-    /// count, and neither does one for a Shot that was changed by hand.
-    /// - Parameter asked: the Shot for which the user asked for a suggestion. It gets it in any case.
-    public func withSuggestions(_ suggestions: [Suggestion], asked: Range<Int>? = nil) -> ShotList {
+    /// Switches the Shots to Autoframe, in one step. Whatever the user does while Autoframe is at work comes first: a Shot
+    /// that is no longer as it was stays, and so does one that was changed by hand before.
+    /// - Parameter start: the Shots as they were when Autoframe began.
+    /// - Parameter asked: the Shot for which the user asked for a suggestion. It gets it even if it was changed by hand.
+    public func withSuggestions(_ suggestions: [Suggestion], since start: ShotList, asked: Range<Int>? = nil) -> ShotList {
         var result = self
         for suggestion in suggestions {
             guard let index = index(at: suggestion.shot.lowerBound), shots[index].frames == suggestion.shot,
+                  let before = start.index(at: suggestion.shot.lowerBound), start[before] == shots[index],
                   !shots[index].isChangedByHand || suggestion.shot == asked else { continue }
             result.shots[index].suggest(suggestion)
         }

@@ -4,10 +4,12 @@ import Foundation
 
 /// Finds a still Crop for each Shot, from the Proxy. It changes nothing itself:
 ///
-///     let found = try await Autoframe(project, proxy: folder.proxy).run(project.shots.forAutoframe) { … }
-///     editor.edit { $0.withSuggestions(found) }
+///     let start = project.shots
+///     let found = try await Autoframe(project, proxy: folder.proxy).run(start.forAutoframe) { … }
+///     editor.edit { $0.withSuggestions(found, since: start) }
 ///
-/// A cancelled run throws before it gives back anything, so the Project stays as it is.
+/// A cancelled run throws before it gives back anything, so the Project stays as it is. Another target ratio needs another
+/// run.
 public struct Autoframe: Sendable {
     let proxy: URL
     let range: Range<Int>

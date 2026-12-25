@@ -61,6 +61,94 @@ struct CropChoiceTests {
         #expect(result.crop.cy - half < 0.265 && result.crop.cy > 0.355 && result.crop.cy + half > 0.42)
     }
 
+    @Test(arguments: [0.05, 0.16]) func theBackOfAHeadSeenFromTheSide(_ width: Double) {
+        // The hair is where the face does not look. As long as the whole head fits, all of it is inside.
+        for gaze in [-0.9, 0.9] {
+            let result = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: width, gaze: gaze)]) }
+            let back = 0.5 - gaze / 0.9 * 1.2 * width
+            #expect(abs(back - result.crop.cx) <= size / 2 + 0.002 && holds(result.crop, 0.5, width: width) && result.confidence > 0.9)
+        }
+    }
+
+    @Test func aCutHeadIsNotCertain() {
+        // Two places: the face is always inside, but the hair would need a wider Crop.
+        let hair = choice { index in Sighting(frame: 0, faces: [face(index < 5 ? 0.4 : 0.595, width: 0.1)]) }
+        #expect(holds(hair.crop, 0.4, width: 0.1) && holds(hair.crop, 0.595, width: 0.1))
+        #expect(hair.confidence < Suggestion.unsureBelow && hair.doubts == [.subjectLeaves])
+        // Larger than the Crop: hair may be cut, the face may not.
+        let close = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: 0.3)]) }
+        #expect(holds(close.crop, 0.5, width: 0.3) && close.confidence > 0.9)
+        let closer = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: 0.4)]) }
+        #expect(closer.confidence < Suggestion.unsureBelow && closer.doubts == [.subjectLeaves])
+    }
+
+    @Test func theMainPersonComesFirst() {
+        // Together the two on the right are worth more, but nobody else is worth cutting the main person.
+        let result = choice { _ in Sighting(frame: 0, faces: [face(0.2, width: 0.1), face(0.7, width: 0.08), face(0.85, width: 0.08)]) }
+        #expect(holds(result.crop, 0.2, width: 0.1) && result.doubts == [.onlyOneFits])
+    }
+
+    @Test(arguments: [0.08, 0.2, 0.4]) func somebodyWithoutAFaceCountsToo(_ width: Double) {
+        // At the head of this person nobody was recognised, but the Shot shows two.
+        let result = choice { _ in Sighting(frame: 0, faces: [face(0.15, width: 0.1)], people: [person(0.8, width: width)]) }
+        #expect(holds(result.crop, 0.15, width: 0.1))
+        #expect(width < 0.1 ? result.doubts.isEmpty : result.confidence < Suggestion.unsureBelow && result.doubts == [.onlyOneFits])
+        // Next to the face, inside the same Crop, he is no rival.
+        let beside = choice { _ in Sighting(frame: 0, faces: [face(0.5, width: 0.06)], people: [person(0.6, width: 0.1)]) }
+        #expect(beside.confidence > 0.9 && beside.doubts.isEmpty)
+    }
+
+    @Test func aFastCameraMakesPeopleLessCertain() {
+        let picture = { (index: Int, people: Bool) in
+            let x = 0.6 - 0.05 * Double(index)
+            return Sighting(frame: 0, faces: people ? [] : [face(x)], people: people ? [person(x)] : [], change: index > 0 ? change(shift: 0.05) : nil)
+        }
+        #expect(choice(4) { picture($0, true) }.doubts == [.cameraMoves])
+        #expect(choice(4) { picture($0, false) }.doubts.isEmpty)
+    }
+
+    // MARK: Who is who
+
+    @Test func walkingIsStillTheSamePerson() {
+        // Small and at the usual pace: two heads further in every picture.
+        for camera in [0.0, 0.05] {
+            let result = choice(5) { index in
+                Sighting(frame: 0, faces: [face(0.10 + 0.06 * Double(index), width: 0.02)], change: index > 0 ? change(shift: camera) : nil)
+            }
+            #expect(holds(result.crop, 0.10, width: 0.02) && holds(result.crop, 0.34, width: 0.02))
+            #expect(result.confidence > 0.9 && result.doubts.isEmpty)
+        }
+    }
+
+    @Test func aPanPastSomebody() {
+        // He stands still, the camera does not: five heads further in every picture.
+        let result = choice(5) { index in
+            Sighting(frame: 0, faces: [face(0.80 - 0.05 * Double(index), width: 0.01)], change: index > 0 ? change(shift: 0.05) : nil)
+        }
+        #expect(holds(result.crop, 0.80, width: 0.01) && holds(result.crop, 0.60, width: 0.01) && result.confidence > 0.9)
+    }
+
+    private func tracks(_ pictures: [[Double]], width: Double = 0.02) -> [[Double]] {
+        let sightings = pictures.enumerated().map { index, places in
+            Sighting(frame: 8 * index, faces: places.map { face($0, width: width) }, change: index > 0 ? change() : nil)
+        }
+        return Track.follow(sightings, sourceRatio: 16.0 / 9).map { $0.seen.map { ($0.head.core.x.middle * 1000).rounded() / 1000 } }.sorted { $0[0] < $1[0] }
+    }
+
+    @Test func twoPeopleStayTwo() {
+        // They stand next to each other, and one or the other is not seen now and then.
+        let near: [[Double]] = [[0.50, 0.55], [0.50, 0.55], [0.55], [0.50], [0.55], [0.50, 0.55]]
+        #expect(tracks(near) == [[0.5, 0.5, 0.5, 0.5], [0.55, 0.55, 0.55, 0.55, 0.55]])
+        // They walk side by side, each to where the other one was.
+        let ways: [[Double]] = [[0.1, 0.15, 0.2, 0.25, 0.3], [0.15, 0.2, 0.25, 0.3, 0.35]]
+        #expect(tracks((0 ..< 5).map { [ways[0][$0], ways[1][$0]] }) == ways)
+        // They cross. In the middle only one is seen.
+        let right: [Double] = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]
+        let left: [Double] = right.reversed()
+        let found = tracks([[left[0], right[0]], [left[1], right[1]], [left[2], right[2]], [right[3]], [left[4], right[4]], [left[5], right[5]], [left[6], right[6]]])
+        #expect(found.map { [$0[0], $0[$0.count - 1]] } == [[0.3, 0.6], [0.6, 0.3]])
+    }
+
     @Test func twoPeopleWhoFitTogether() {
         let result = choice { _ in Sighting(frame: 0, faces: [face(0.35), face(0.52, width: 0.06)]) }
         #expect(holds(result.crop, 0.35) && holds(result.crop, 0.52, width: 0.06))

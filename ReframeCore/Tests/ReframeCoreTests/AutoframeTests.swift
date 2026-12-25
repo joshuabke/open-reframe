@@ -159,9 +159,9 @@ extension TestVideo {
     @Test(arguments: [0, 90, 180, 270]) func facesInAnyDirection(_ rotation: Int) async throws {
         let scenes = [Scene(length: 280, still: .init(name: "schnitt-a")), Scene(length: 60, still: .init(name: "schnitt-b"))]
         let (width, height) = rotation % 180 == 0 ? (640, 360) : (360, 640)
-        try await TestVideo.stills(scenes, width: width, height: height, rotation: rotation).suggest { autoframe, _ in
+        try await TestVideo.stills(scenes, width: width, height: height, rotation: rotation).suggest(TargetRatio(4, 5)!) { autoframe, _ in
             let found = try await autoframe.run([250 ..< 280, 280 ..< 340, 339 ..< 340])
-            #expect((0.48 ... 0.62).contains(found[0].crop.cx) && (0.43 ... 0.57).contains(found[1].crop.cx) && (0.43 ... 0.57).contains(found[2].crop.cx))
+            #expect((0.48 ... 0.62).contains(found[0].crop.cx) && (0.48 ... 0.62).contains(found[1].crop.cx) && (0.48 ... 0.62).contains(found[2].crop.cx))
             #expect(found.allSatisfy { $0.confidence > 0.8 && $0.movement == nil && $0.crop.cy == 0.5 && $0.crop.s == 1 })
         }
     }
@@ -170,7 +170,7 @@ extension TestVideo {
     @Test func pixelsThatAreNotSquare() async throws {
         var video = TestVideo.stills([Scene(length: 30, still: .init(name: "schnitt-a"))], width: 480)
         video.pixelAspect = (4, 3)
-        try await video.suggest { autoframe, _ in
+        try await video.suggest(TargetRatio(4, 5)!) { autoframe, _ in
             let found = try await autoframe.run([0 ..< 30])
             #expect(abs(autoframe.sourceRatio - 16.0 / 9) < 0.01 && (0.48 ... 0.62).contains(found[0].crop.cx) && found[0].confidence > 0.8)
         }
@@ -244,10 +244,30 @@ extension TestVideo {
             let whole = try await autoframe.run(shots)
             #expect(whole.map(\.shot) == shots)
 
-            // The Proxy of another Range, or one that is still being made.
-            let other = Autoframe(proxy: autoframe.proxy, range: 0 ..< 700, formula: autoframe.formula, sourceRatio: autoframe.sourceRatio)
-            await #expect(throws: SuggestionError.self) { try await other.run([310 ..< 330]) }
-            await #expect(throws: SuggestionError.self) { try await other.run([620 ..< 630]) }
+            // The Proxy of another Range, shorter or just as long.
+            for range in [0 ..< 700, 100 ..< 500] {
+                let other = Autoframe(proxy: autoframe.proxy, range: range, formula: autoframe.formula, sourceRatio: autoframe.sourceRatio)
+                await #expect(throws: SuggestionError.self) { try await other.run([range.lowerBound ..< range.lowerBound + 10]) }
+            }
+            // One that is still being made: the film of a piece is there before its state.
+            try FileManager.default.removeItem(at: autoframe.proxy.appendingPathComponent("0001.json"))
+            #expect(try await autoframe.run([200 ..< 220]) == [whole[2]])
+            await #expect(throws: SuggestionError.self) { try await autoframe.run([310 ..< 330]) }
+        }
+    }
+
+    /// Looks to the right in one picture and to the left in the other.
+    @Test(arguments: [0, 90]) func whereAFaceLooks(_ rotation: Int) async throws {
+        let scenes = [Scene(length: 10, still: .init(name: "schnitt-a")), Scene(length: 10, still: .init(name: "schnitt-b"))]
+        let (width, height) = rotation == 0 ? (640, 360) : (360, 640)
+        try await TestVideo.stills(scenes, width: width, height: height, rotation: rotation).suggest { autoframe, _ in
+            var pictures = ProxyPictures(proxy: autoframe.proxy, range: autoframe.range, rate: autoframe.formula.rate)
+            let study = PictureStudy()
+            var gazes: [Double] = []
+            try await pictures.visit([5, 15]) { _, frame, turn in
+                gazes += try await study.sight(frame, number: 0, turn: turn).faces.map(\.gaze)
+            }
+            #expect(gazes.count == 2 && gazes[0] > 0.15 && gazes[1] < -0.15, "\(gazes)")
         }
     }
 }

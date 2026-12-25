@@ -131,7 +131,7 @@ func suggest(_ source: Source, _ ratio: TargetRatio, proxy folder: URL) async th
     let time = ContinuousClock.now - start
     FileHandle.standardError.write(Data("\n".utf8))
     let looks = try await withQuietOutput { try await autoframe.looks(of: shots.map(\.frames)) }
-    let result = shots.withSuggestions(suggestions)
+    let result = shots.withSuggestions(suggestions, since: shots)
     try printJSON(Suggested(ratio: ratio, rate: source.timeline.rate, seconds: time / .seconds(1), shots: suggestions.enumerated().map { index, found in
         Suggested.Shot(
             start: found.shot.lowerBound, end: found.shot.upperBound, crop: found.crop, confidence: found.confidence,

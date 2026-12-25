@@ -22,7 +22,7 @@ struct ProxyPictures {
             let first = range.lowerBound + piece * ProxyFolder.pieceLength
             let wanted = rest.prefix { $0 < first + ProxyFolder.pieceLength }
             rest = rest.dropFirst(wanted.count)
-            let source = try await source(piece, length: min(ProxyFolder.pieceLength, range.upperBound - first))
+            let source = try await source(piece)
             let turn = PictureTurn(source.facts)
             var open = wanted
             for try await frame in source.frames(next - first ..< wanted.last! - first + 1) where open.first == first + frame.number {
@@ -32,12 +32,11 @@ struct ProxyPictures {
         }
     }
 
-    private mutating func source(_ piece: Int, length: Int) async throws -> Source {
+    private mutating func source(_ piece: Int) async throws -> Source {
         if let open, open.piece == piece { return open.source }
-        let film = folder.film(piece)
-        guard FileManager.default.fileExists(atPath: film.path) else { throw SuggestionError.proxyIncomplete }
-        let source = try await Source(url: film, rate: rate)
-        guard source.timeline.length == length else { throw SuggestionError.proxyIncomplete }
+        // The same frame of another Range is another picture, even if both are equally long.
+        guard let plan = folder.plan(piece), plan.range == range, plan.rate == rate else { throw SuggestionError.proxyIncomplete }
+        let source = try await Source(url: folder.film(piece), rate: rate)
         open = (piece, source)
         return source
     }

@@ -14,6 +14,8 @@ public struct Shot: Equatable, Sendable, Identifiable {
     /// Why the Confidence is not higher, the strongest reason first.
     public internal(set) var doubts: [Doubt] = []
     public internal(set) var isMovementPossible = false
+    /// The Framing for Movement is a suggestion and not the work of the user, so the next suggestion may replace it.
+    var isMovementSuggested = false
     /// Changed one by one. "All Shots" and suggestions for all leave this Shot alone.
     public internal(set) var isChangedByHand = false
     /// What another version stored here. It moves with the Shot.
@@ -61,7 +63,7 @@ public struct Shot: Equatable, Sendable, Identifiable {
         switch mode {
         case .manual: framings.manual = framing
         case .autoframe: framings.autoframe = framing
-        case .movement: framings.movement = framing
+        case .movement: (framings.movement, isMovementSuggested) = (framing, false)
         }
         setUnknown(rest, in: mode)
         self.mode = mode
@@ -73,11 +75,12 @@ public struct Shot: Equatable, Sendable, Identifiable {
         unknown[CodingKeys.framings.rawValue] = stored.isEmpty ? nil : .object(stored)
     }
 
-    /// Autoframe with this Crop. The ends of a Movement wait in their Mode, which stays off. A Movement that the user may
-    /// have made stays, and so does the mark: what was changed by hand is still there in the other Modes.
+    /// Autoframe with this Crop. The ends of a Movement wait in their Mode, which stays off. A Movement that the user has
+    /// made stays, and so does the mark: what was changed by hand is still there in the other Modes.
     mutating func suggest(_ suggestion: Suggestion) {
-        if !isChangedByHand || framings.movement == nil {
+        if framings.movement == nil || isMovementSuggested {
             framings.movement = suggestion.movement.map { Framing(path: $0) }
+            isMovementSuggested = suggestion.movement != nil
             setUnknown(nil, in: .movement)
         }
         set(Framing(path: CropPath(still: suggestion.crop)), in: .autoframe, unknown: nil)
@@ -102,6 +105,7 @@ extension Shot: Codable {
     enum CodingKeys: String, CodingKey {
         case start, end, mode, framings, confidence, doubts
         case isMovementPossible = "movementPossible"
+        case isMovementSuggested = "movementSuggested"
         case isChangedByHand = "changedByHand"
     }
 
@@ -114,6 +118,7 @@ extension Shot: Codable {
         confidence = try values.decodeIfPresent(Double.self, forKey: .confidence)
         doubts = try values.decodeIfPresent([Doubt].self, forKey: .doubts) ?? []
         isMovementPossible = try values.decode(Bool.self, forKey: .isMovementPossible)
+        isMovementSuggested = try values.decodeIfPresent(Bool.self, forKey: .isMovementSuggested) ?? false
         isChangedByHand = try values.decode(Bool.self, forKey: .isChangedByHand)
         guard framings[mode] != nil, Mode.allCases.allSatisfy({ framings[$0]?.isValid ?? true }) else {
             throw DecodingError.dataCorruptedError(forKey: .framings, in: values, debugDescription: "no Crop for this Mode")

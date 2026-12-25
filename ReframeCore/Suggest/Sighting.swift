@@ -9,6 +9,9 @@ struct Box: Equatable, Sendable {
 
     func contains(x: Double, y: Double) -> Bool { self.x.contains(x) && self.y.contains(y) }
 
+    /// Without what lies outside of the picture.
+    var inPicture: Box { Box(x: x.clamped(to: 0 ... 1), y: y.clamped(to: 0 ... 1)) }
+
     subscript(axis: Axis) -> ClosedRange<Double> { axis == .x ? x : y }
 }
 
