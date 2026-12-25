@@ -61,6 +61,9 @@ final class OpenProject {
 
     private func openSource() async throws -> Source {
         if let source { return source }
+        #if DEBUG
+        await TestHooks.holdOpening()
+        #endif
         let source = try await Source(url: file.video, rate: project.timeline.rate)
         self.source = source
         drawCover()
