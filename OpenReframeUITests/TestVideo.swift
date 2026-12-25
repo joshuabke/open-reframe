@@ -9,6 +9,21 @@ struct TestVideo {
     /// In frames.
     var scenes: [Int]
     var size = CGSize(width: 640, height: 360)
+    /// What is seen in some scenes, by their number. In all others a disc drifts over shapes.
+    var pictures: [Int: Picture] = [:]
+
+    enum Picture {
+        /// Shapes only: no Subject.
+        case shapes
+        /// A picture of the film in the mockups, with people.
+        case film(String)
+
+        fileprivate var image: UIImage? {
+            guard case .film(let name) = self else { return nil }
+            let file = URL(filePath: #filePath).appending(path: "../../docs/mockups/iphone-app/img/\(name).jpg").standardized
+            return UIImage(contentsOfFile: file.path(percentEncoded: false))
+        }
+    }
 
     func write(to url: URL) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -24,13 +39,13 @@ struct TestVideo {
         writer.startSession(atSourceTime: .zero)
         var number: Int64 = 0
         for (index, length) in scenes.enumerated() {
-            let background = background(index)
+            let background = background(index), hasDisc = pictures[index] == nil
             for k in 0 ..< length {
                 while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
                 var buffer: CVPixelBuffer?
                 if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) }
                 guard let buffer else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-                draw(background, k, into: buffer)
+                draw(background, hasDisc ? k : nil, into: buffer)
                 adaptor.append(buffer, withPresentationTime: CMTime(value: number, timescale: rate))
                 number += 1
             }
@@ -44,6 +59,7 @@ struct TestVideo {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            if case .film? = pictures[scene] { return pictures[scene]!.image!.draw(in: CGRect(origin: .zero, size: size)) }
             var random = SystemRandom(state: UInt64(scene + 1) &* 0x9E37_79B9_7F4A_7C15)
             let color = { (random: inout SystemRandom) in
                 UIColor(hue: .random(in: 0 ... 1, using: &random), saturation: 0.6, brightness: .random(in: 0.2 ... 0.9, using: &random), alpha: 1)
@@ -61,7 +77,7 @@ struct TestVideo {
     }
 
     /// The still background with a disc that drifts.
-    private func draw(_ background: CGImage, _ k: Int, into buffer: CVPixelBuffer) {
+    private func draw(_ background: CGImage, _ k: Int?, into buffer: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         let context = CGContext(
@@ -70,6 +86,7 @@ struct TestVideo {
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         )!
         context.draw(background, in: CGRect(origin: .zero, size: size))
+        guard let k else { return }
         context.setFillColor(gray: 1, alpha: 1)
         let t = Double(k) / 60
         context.fillEllipse(in: CGRect(x: size.width * (0.4 + 0.3 * sin(t)), y: size.height * 0.4, width: 60, height: 60))

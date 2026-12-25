@@ -163,6 +163,17 @@ struct ShotListTests {
         #expect(list.likePrevious(0) == list && list.likePrevious(4) == list)
     }
 
+    @Test func likeAnotherShot() {
+        let edited = list.suggested(still(0.7, zoom: 1.5), at: 0).withFraming(movement, in: .movement, at: 1).dragged(3, x: 0.1, y: 0, with: formula)
+        #expect(edited.map(\.frames) == [10 ..< 30, 30 ..< 31, 31 ..< 60, 60 ..< 100])
+        // The last one no longer exists, and nobody can be like himself.
+        let result = edited.like(0, for: [60 ..< 100, 31 ..< 60, 10 ..< 30, 30 ..< 40])
+        #expect(result[0] == edited[0] && result[1] == edited[1])
+        for index in [2, 3] { #expect(result[index].mode == .manual && result[index].framing == edited[0].framing && result[index].isChangedByHand) }
+        #expect(edited.like(1, for: [31 ..< 60])[2].framing == edited[1].framing)
+        #expect(edited.like(4, for: [31 ..< 60]) == edited && edited.like(0, for: []) == edited)
+    }
+
     @Test func backToTheCentre() {
         let edited = list.withFraming(movement, in: .movement, at: 1).withFraming(still(0.2, zoom: 2), in: .manual, at: 1)
         let centred = edited.centred(1)
@@ -193,9 +204,19 @@ struct ShotListTests {
         #expect(zoomed.map(\.framing.zoom) == [1.5, 3, 1.5, 1.5])
         #expect(zoomed.map(\.isChangedByHand) == [false, true, false, false])
         #expect(zoomed.allZoomed(to: 1) == edited)
-        #expect(zoomed.zoomOfAll == 1.5)
-        #expect(edited.zoomed(0, to: 2).zoomOfAll == 1)
-        #expect(ShotList(range: 0 ..< 5, cuts: []).zoomed(0, to: 2).zoomOfAll == nil)
+        #expect(zoomed.zoomOfAll(seenAt: 0) == 1.5)
+        #expect(edited.zoomed(0, to: 2).zoomOfAll(seenAt: 0) == 1)
+        #expect(ShotList(range: 0 ..< 5, cuts: []).zoomed(0, to: 2).zoomOfAll(seenAt: 0) == nil)
+    }
+
+    /// The Shots may have different zooms. The picture on screen must not jump when two fingers begin.
+    @Test func zoomingAllBeginsWithTheShotOnScreen() {
+        let mixed = list.allZoomed(to: 2).centred(0).zoomed(1, to: 3)
+        #expect(mixed.map(\.framing.zoom) == [1, 3, 2, 2])
+        #expect(mixed.allPinched(by: 1.1, seenAt: 2).map(\.framing.zoom) == [2.2, 3, 2.2, 2.2])
+        #expect(mixed.allPinched(by: 1.1, seenAt: 0).map(\.framing.zoom) == [1.1, 3, 1.1, 1.1])
+        // This one stays anyway.
+        #expect(mixed.zoomOfAll(seenAt: 1) == 1 && mixed.zoomOfAll(seenAt: 9) == 1)
     }
 
     /// Shots that went back to the centre are among all again, with a Zoom Factor of their own.
@@ -205,7 +226,7 @@ struct ShotListTests {
         var editor = ProjectEditor(Project.sample(length: list.range.count))
         editor.update { $0.shots = mixed }
         let gesture = { [formula] (editor: inout ProjectEditor, scale: Double) in
-            editor.gesture { $0.allDragged(x: 0.1, y: 0, with: formula).allPinched(by: scale) }
+            editor.gesture { $0.allDragged(x: 0.1, y: 0, with: formula).allPinched(by: scale, seenAt: 0) }
         }
         gesture(&editor, 1)
         #expect(editor.project.shots.map(\.framing.zoom) == zooms)
@@ -214,7 +235,7 @@ struct ShotListTests {
         #expect(Set(editor.project.shots.map(\.framing.zoom)) == [zooms[0] * 1.2])
         gesture(&editor, 1)
         #expect(editor.project.shots == mixed.allDragged(x: 0.1, y: 0, with: formula))
-        #expect(mixed.zoomed(0, to: 2).allPinched(by: 1) == mixed.zoomed(0, to: 2))
+        #expect(mixed.zoomed(0, to: 2).allPinched(by: 1, seenAt: 0) == mixed.zoomed(0, to: 2))
     }
 
     @Test func oneModeForAll() {
@@ -222,6 +243,8 @@ struct ShotListTests {
         let manual = edited.allWithMode(.manual)
         #expect(manual.allSatisfy { $0.mode == .manual } && !manual[0].isChangedByHand)
         #expect(manual.allWithMode(.autoframe).map(\.mode) == [.autoframe, .manual, .manual, .manual])
+        #expect(list.modeOfAll == .manual && edited.modeOfAll == .autoframe && manual.modeOfAll == .manual)
+        #expect(list.suggested(still(0.7), at: 1).withMode(.manual, at: 1).withMode(.autoframe, at: 1).modeOfAll == .manual)
     }
 }
 

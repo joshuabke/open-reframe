@@ -1,0 +1,34 @@
+// Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
+
+import ReframeCore
+import SwiftUI
+
+/// What the Shots look like, to find similar ones. It looks only while somebody waits for it, and what it has seen is kept
+/// until the Project is closed.
+@MainActor @Observable
+final class ShotLooks {
+    /// Shots that have been looked at, and all of them.
+    private(set) var done = 0
+    private(set) var count = 1
+
+    private unowned let project: OpenProject
+    @ObservationIgnored private var looks: [Range<Int>: ShotLook] = [:]
+
+    init(_ project: OpenProject) { self.project = project }
+
+    /// The Shots that look like this one, the closest first.
+    func similar(to frames: Range<Int>) async throws -> [SimilarShot] {
+        let project = project
+        while true {
+            let shots = project.project.shots
+            let missing = shots.map(\.frames).filter { looks[$0] == nil }
+            (done, count) = (shots.count - missing.count, shots.count)
+            guard !missing.isEmpty else {
+                return shots.index(of: frames).map { shots.similar(to: $0, shots.compactMap { looks[$0.frames] }) } ?? []
+            }
+            // A few at a time, so that nothing is lost if the sheet is closed.
+            for look in try await project.autoframe.looks(of: Array(missing.prefix(8))) { looks[look.shot] = look }
+            try Task.checkCancellation()
+        }
+    }
+}

@@ -53,7 +53,7 @@ final class EditorTests: AppCase {
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["Rückgängig"].isEnabled)
-        XCTAssertGreaterThan(picture.frame.height, app.frame.height * 0.7)
+        XCTAssertGreaterThan(picture.frame.height, app.frame.height * 0.6)
         XCTAssertGreaterThan(app.buttons["Export"].frame.width, 60)
 
         // One drag is one step, and only this Shot moves.

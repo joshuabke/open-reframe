@@ -36,6 +36,17 @@ struct SuggestionTests {
         #expect(!result.dragged(0, x: 0.01, y: 0, with: formula)[0].isUnsure)
     }
 
+    /// Otherwise Autoframe has to look again when the user chooses it.
+    @Test func whetherThereIsASuggestion() {
+        let first = list.withSuggestions([suggestion(0 ..< 30)], since: list)
+        #expect(first[0].hasSuggestion && !first[1].hasSuggestion)
+        let manual = first.withMode(.manual, at: 0)
+        #expect(manual[0].hasSuggestion && !manual[0].isUnsure && manual.withMode(.autoframe, at: 0)[0].isUnsure)
+        // No Subject any more.
+        let none = manual.withSuggestions(AutoframeResult(withoutSubject: [0 ..< 30]), since: manual, asked: 0 ..< 30)
+        #expect(!none[0].hasSuggestion && none[0].framing(in: .autoframe) != nil)
+    }
+
     @Test func theUserAsksForOneShot() {
         let edited = list.dragged(1, x: 0.1, y: 0, with: formula)
         let result = edited.withSuggestions([suggestion(30 ..< 60)], since: edited, asked: 30 ..< 60)

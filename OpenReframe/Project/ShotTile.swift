@@ -12,7 +12,8 @@ struct ShotTile: View {
     /// Its end is not found yet.
     var isOpen = false
     var showsLength = false
-    var isChangedByHand = false
+    /// Nil as long as Cuts are searched.
+    var shot: Shot?
 
     private var length: Double { project.project.timeline.rate.seconds(of: frames.count) }
 
@@ -32,11 +33,12 @@ struct ShotTile: View {
         VStack(alignment: .leading, spacing: 5) {
             ShotPicture(project: project, frames: frames, framing: framing)
                 .overlay(alignment: .bottomLeading) {
-                    if isChangedByHand {
-                        Icon(.iconMove, size: 14).foregroundStyle(.overPicture).frame(width: 20, height: 20)
+                    if let sign = shot?.sign {
+                        Icon(sign, size: 14).foregroundStyle(.overPicture).frame(width: 20, height: 20)
                             .background(.stage.opacity(0.6), in: .rect(cornerRadius: 5)).padding(3)
                     }
                 }
+                .overlay(alignment: .topTrailing) { if shot?.isUnsure == true { PenMark(kind: .unsure).padding(2) } }
             if !isOpen {
                 HStack(spacing: 4) {
                     Text(verbatim: "\(number)").lettering(.shotNumber)
@@ -54,7 +56,8 @@ struct ShotTile: View {
     private var value: Text {
         guard showsLength else { return Text(verbatim: "") }
         let length = Text(Duration.seconds(length), format: .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: 1)))
-        return isChangedByHand ? length + Text(", einzeln geändert") : length
+        guard let signs = shot?.signsInWords, !signs.isEmpty else { return length }
+        return length + Text(verbatim: ", " + signs)
     }
 }
 

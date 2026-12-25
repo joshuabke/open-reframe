@@ -16,6 +16,7 @@ final class Editing {
         case soft(pixels: Int, wanted: Int)
         case all
         case stays(number: Int)
+        case unsure(String)
     }
 
     let project: OpenProject
@@ -57,7 +58,7 @@ final class Editing {
         PlayerSound.end()
     }
 
-    private var shots: ShotList { project.project.shots }
+    var shots: ShotList { project.project.shots }
     var shot: Shot { shots[min(index, shots.count - 1)] }
 
     // MARK: Playing
@@ -167,7 +168,7 @@ final class Editing {
         var way = (x: way.x / size.width, y: way.y / size.height, scale: way.scale)
         if look == .finished { (way.x, way.y) = start.crop.shift(draggingPictureX: way.x, y: way.y) }
         self.project.gesture { [isAll] shots in
-            if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allPinched(by: way.scale) }
+            if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allPinched(by: way.scale, seenAt: start.index) }
             return shots.dragged(start.index, x: way.x, y: way.y, with: formula).pinched(start.index, by: way.scale)
         }
         if self.isZooming != isZooming { self.isZooming = isZooming }
@@ -209,7 +210,7 @@ final class Editing {
         change { [isAll, index] in isAll ? $0.allZoomed(to: zoom) : $0.zoomed(index, to: zoom) }
     }
 
-    var zoom: Double { isAll ? shots.zoomOfAll ?? 1 : shot.framing.zoom }
+    var zoom: Double { isAll ? shots.zoomOfAll(seenAt: index) ?? 1 : shot.framing.zoom }
 
     func resetZoom() {
         guard abs(zoom - 1) > 0.001 else { return }
@@ -220,13 +221,14 @@ final class Editing {
     var message: Message? {
         if isHeldBack { return .edge }
         if isAll { return isDragging ? nil : shot.isChangedByHand ? .stays(number: index + 1) : .all }
+        if shot.isUnsure { return isDragging ? nil : .unsure(shot.doubtInWords) }
         let (pixels, wanted) = (project.project.pixelsAcross(shot), project.project.film(.social).width)
         return pixels < wanted && shot.framing.zoom > 1.05 ? .soft(pixels: pixels, wanted: wanted) : nil
     }
 
     // MARK: Edits
 
-    private func change(_ edit: (ShotList) -> ShotList) {
+    func change(_ edit: (ShotList) -> ShotList) {
         dropDragging()
         project.edit(edit)
         follow()
@@ -267,13 +269,13 @@ final class Editing {
         say("Mit dem vorherigen Shot verbunden.")
     }
 
-    /// A short message that goes away by itself.
+    /// A short message that goes away by itself, a longer one later.
     func say(_ text: String) {
         toast = text
         AccessibilityNotification.Announcement(text).post()
         toasting?.cancel()
         toasting = Task {
-            try? await Task.sleep(for: .seconds(2.4))
+            try? await Task.sleep(for: .seconds(max(2.4, Double(text.count) / 16)))
             if !Task.isCancelled { toast = nil }
         }
     }

@@ -10,7 +10,7 @@ struct EditorScreen: View {
     @State private var sheet: Sheet?
 
     private enum Sheet: String, Identifiable {
-        case more, cut
+        case more, cut, similar
         var id: String { rawValue }
     }
 
@@ -33,14 +33,16 @@ struct EditorScreen: View {
             }
             ShotStrip(project: project, editing: editing)
             picture
+            ModeRow(editing: editing)
         }
         .foregroundStyle(.text)
         .background(.ground)
         .accessibilityAction(.escape, project.showOverview)
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .more: MoreSheet(editing: editing) { self.sheet = .cut }
+            case .more: MoreSheet(editing: editing, openScissors: { self.sheet = .cut }, openSimilar: { self.sheet = .similar })
             case .cut: CutSheet(editing: editing)
+            case .similar: SimilarSheet(editing: editing)
             }
         }
     }
@@ -56,7 +58,7 @@ struct EditorScreen: View {
 
     private var picture: some View {
         ZStack {
-            Color.stage.ignoresSafeArea(edges: .bottom)
+            Color.stage
             PictureView(editing: editing, project: project.project, look: editing.look, isDragging: editing.isDragging)
                 .accessibilityElement()
                 .accessibilityLabel(editing.isAll ? "Ausschnitt aller Shots" : "Ausschnitt von Shot \(editing.index + 1)")
@@ -75,6 +77,9 @@ struct EditorScreen: View {
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
                 words.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                if let run = project.autoframing.run {
+                    RunMessage(project: project, run: run).dynamicTypeSize(...DynamicTypeSize.accessibility1).modifier(HiddenWhileDragging(editing: editing))
+                }
                 PlayBar(editing: editing) { open(.cut) }.modifier(HiddenWhileDragging(editing: editing))
             }
         }
@@ -141,6 +146,9 @@ struct EditorScreen: View {
                     Text("Verschiebt den Ausschnitt im ganzen Video. Shots, die du einzeln geändert hast, bleiben.")
                 case .stays(let number):
                     Text("Shot \(number) hast du einzeln geändert, er bleibt so.")
+                case .unsure(let reason):
+                    PenMark(kind: .unsure, size: 19)
+                    Text(verbatim: reason).accessibilityLabel("Autoframe war hier unsicher: \(reason)")
                 }
             }
             .lettering(.message)

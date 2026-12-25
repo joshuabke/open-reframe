@@ -40,6 +40,8 @@ final class OpenProject {
     private var opening: Task<PreviewFilm, any Error>?
     private var exporting: Exporting?
     private var isStopped = false
+    @ObservationIgnored private(set) lazy var autoframing = Autoframing(self)
+    @ObservationIgnored private(set) lazy var looks = ShotLooks(self)
 
     private var searching: Task<Void, Never>?
     private var drawing: Task<Void, Never>?
@@ -72,9 +74,10 @@ final class OpenProject {
     var isWorking: Bool {
         switch step {
         case .search: true
-        case .editor(let editing): editing.player.isPlaying
+        case .editor(let editing): editing.player.isPlaying || autoframing.run != nil
         case .export(let exporting): exporting.isRunning
-        case .pickRange, .shots, .problem: false
+        case .shots: autoframing.run != nil
+        case .pickRange, .problem: false
         }
     }
 
@@ -86,12 +89,25 @@ final class OpenProject {
     var canRedo: Bool { editor.canRedo }
 
     func edit(_ change: (ShotList) -> ShotList) { saving { $0.edit(change) } }
-    func undo() { saving { $0.undo() } }
+    func undo() {
+        saving { $0.undo() }
+        autoframing.wasUndone()
+    }
+
     func redo() { saving { $0.redo() } }
 
     /// For every movement of the fingers, see `ProjectEditor`. Saved once, at its end.
     func gesture(_ change: (ShotList) -> ShotList) { editor.gesture(change) }
     func endGesture() { saving { $0.endGesture() } }
+    var isInGesture: Bool { editor.isInGesture }
+
+    /// Finds Crops and similar Shots for the Project as it is now.
+    var autoframe: Autoframe { Autoframe(project, proxy: file.folder.proxy) }
+
+    /// On top of the picture in the editor, and to VoiceOver on every screen.
+    func say(_ text: String) {
+        if place == .editor, let editing { editing.say(text) } else { AccessibilityNotification.Announcement(text).post() }
+    }
 
     private func saving(_ change: (inout ProjectEditor) -> Void) {
         let old = project.shots.map(\.frames)
@@ -130,6 +146,7 @@ final class OpenProject {
     func openEditor(at entry: Entry) async {
         await prepareEditor()
         guard let editing, place == .overview else { return }
+        autoframing.goOn()
         switch entry {
         case .shot(let index): editing.select(index)
         case .all: editing.selectAll()
@@ -147,8 +164,11 @@ final class OpenProject {
         (place, exporting) = (.overview, nil)
     }
 
+    /// The export makes its film from the Shots as they are now, so Autoframe does not change them any more.
     func openExport() {
+        editing?.dropDragging()
         endGesture()
+        autoframing.interrupt()
         closeEditor()
         exporting = Exporting(self, to: file.folder.export)
         place = .export
@@ -206,7 +226,10 @@ final class OpenProject {
     /// After a problem.
     func tryAgain() {
         // Pieces of the Proxy that are missing are made again. The Shots stay as they are.
-        if problem == .preview { change { $0.failSearch() } }
+        if problem == .preview {
+            autoframing.interrupt()
+            change { $0.failSearch() }
+        }
         problem = nil
         if project.state == .failed { change { $0.startSearch(in: $0.range) } }
         // The screen that picks a part opens the video again by itself. A search would run behind it unseen.
@@ -231,6 +254,7 @@ final class OpenProject {
         endGesture()
         editing?.pause()
         exporting?.interrupt()
+        autoframing.interrupt()
         #if DEBUG
         TestHooks.holdNothingMore()
         #endif
@@ -238,6 +262,7 @@ final class OpenProject {
         Task {
             if isPaused { await searching?.value }
             await exporting?.ended()
+            await autoframing.ended()
             do { try await file.saved() } catch { Logger.app.error("save: \(error.logText, privacy: .public)") }
             UIApplication.shared.endBackgroundTask(time)
         }
@@ -249,7 +274,10 @@ final class OpenProject {
         drawCover()
         if case .ready = project.state { drawShots() }
         // Not after a look at the control centre: there the video goes on.
-        if wasInBackground { editing?.player.reload() }
+        if wasInBackground {
+            editing?.player.reload()
+            autoframing.returned()
+        }
         wasInBackground = false
         guard isPaused else { return }
         isPaused = false
@@ -262,9 +290,11 @@ final class OpenProject {
         endGesture()
         closeEditor()
         exporting?.cancel()
+        autoframing.cancel()
         searching?.cancel()
         drawing?.cancel()
         await exporting?.ended()
+        await autoframing.ended()
         await searching?.value
         await drawing?.value
     }
