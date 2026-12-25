@@ -127,6 +127,16 @@ extension FrameSourceTests {
                     last = picture.frame
                     return rounds == 3
                 }
+                // Far from the end of the film: it goes back at the end of the Shot and does not run on unseen.
+                player.repeated = 30 ..< 36
+                (rounds, last) = (0, 0)
+                try await player.watch { picture in
+                    #expect((30 ..< 36).contains(picture.frame))
+                    if picture.frame < last { rounds += 1 }
+                    last = picture.frame
+                    return rounds == 3
+                }
+                player.repeated = 317 ..< 323
                 player.reload()
                 #expect(!player.isPlaying && (317 ..< 323).contains(player.frame))
                 try await player.watch { _ in true }

@@ -194,7 +194,7 @@ private struct FinishedFilm: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Header(icon: .iconLeft, name: "Zurück", back: exporting.showChoice) { Text("Fertig").lettering(.header) } buttons: {}
+            Header(icon: .iconLeft, name: "Zurück", back: exporting.showChoice) { Text(exporting.isNew ? "Fertig" : "Letzter Export").lettering(.header) } buttons: {}
             if typeSize.isAccessibilitySize {
                 ScrollView {
                     picture.frame(height: 260)

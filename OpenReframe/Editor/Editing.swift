@@ -36,7 +36,9 @@ final class Editing {
     private(set) var toast: String?
 
     /// The Crop a gesture began with, and its Shot.
-    @ObservationIgnored private var start: (crop: Crop, index: Int, zoomOfAll: Double)?
+    @ObservationIgnored private var start: (crop: Crop, index: Int)?
+    /// Something else was done while the finger was down. What it still does counts for nothing until it is lifted.
+    @ObservationIgnored private var isDropped = false
     /// What the bar runs over while a finger is on it, and whether it goes on afterwards.
     @ObservationIgnored private var scrubbing: (frames: Range<Int>, wasPlaying: Bool)?
     @ObservationIgnored private var toasting: Task<Void, Never>?
@@ -131,17 +133,20 @@ final class Editing {
 
     func select(_ index: Int) {
         guard shots.indices.contains(index) else { return }
+        dropDragging()
         isAll = false
         show(shots[index].start)
     }
 
     func selectAll() {
+        dropDragging()
         isAll = true
         follow()
     }
 
     /// The Shot at the picture, if all were selected.
     func selectCurrent() {
+        dropDragging()
         isAll = false
         follow()
     }
@@ -151,10 +156,10 @@ final class Editing {
     /// - Parameter way: all of it since the gesture began.
     /// - Parameter size: of the picture on the screen.
     func drag(_ way: Fingers.Way, isZooming: Bool, over size: CGSize) {
-        guard size.width > 0, size.height > 0 else { return }
+        guard !isDropped, size.width > 0, size.height > 0 else { return }
         let project = project.project, formula = project.formula
         if start == nil {
-            start = (project.crop(at: player.frame), index, project.shots.zoomOfAll ?? 1)
+            start = (project.crop(at: player.frame), index)
             isDragging = true
             follow()
         }
@@ -162,7 +167,7 @@ final class Editing {
         var way = (x: way.x / size.width, y: way.y / size.height, scale: way.scale)
         if look == .finished { (way.x, way.y) = start.crop.shift(draggingPictureX: way.x, y: way.y) }
         self.project.gesture { [isAll] shots in
-            if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allZoomed(to: start.zoomOfAll * way.scale) }
+            if isAll { return shots.allDragged(x: way.x, y: way.y, with: formula).allPinched(by: way.scale) }
             return shots.dragged(start.index, x: way.x, y: way.y, with: formula).pinched(start.index, by: way.scale)
         }
         if self.isZooming != isZooming { self.isZooming = isZooming }
@@ -171,7 +176,21 @@ final class Editing {
         if self.isHeldBack != isHeldBack { self.isHeldBack = isHeldBack }
     }
 
+    /// All fingers are lifted.
     func endDragging() {
+        finishDragging()
+        isDropped = false
+    }
+
+    /// Before anything else is done: another finger may have picked another Shot, and the one that is still down must
+    /// not go on with the old one.
+    func dropDragging() {
+        guard start != nil else { return }
+        finishDragging()
+        isDropped = true
+    }
+
+    private func finishDragging() {
         guard start != nil else { return }
         start = nil
         (isDragging, isZooming, isHeldBack) = (false, false, false)
@@ -208,7 +227,7 @@ final class Editing {
     // MARK: Edits
 
     private func change(_ edit: (ShotList) -> ShotList) {
-        endDragging()
+        dropDragging()
         project.edit(edit)
         follow()
     }
@@ -218,6 +237,7 @@ final class Editing {
 
     /// Nobody understands a step that changes something out of sight, so the picture goes there.
     private func goBack(_ step: () -> Void) {
+        dropDragging()
         let old = shots
         step()
         if let changed = shots.changedShot(since: old, near: player.frame), !shots[changed].frames.contains(player.frame) {

@@ -84,7 +84,7 @@ crop(k, n):                                         frame k of n in the Shot
 - Autoframe and Manual are the same case with equal ends.
 - After the search for Cuts every Shot is in Manual, with the largest Crop in the centre.
 - What the fingers change in Autoframe, position or zoom, goes on in Manual: the Framing is taken over, and the suggestion stays as it was. Changing the Mode only shows the Framing that Mode has kept.
-- "All Shots" moves every Crop by the same amount and sets one Zoom Factor for all, as one step for undo. Shots that were changed one by one ("changed by hand") stay as they are. Moving all Shots does not set this mark, so Autoframe for all Shots may still replace the Crop; undo brings it back. A Shot in Autoframe goes to Manual, as when it is changed alone. Going back to the centre removes the mark again.
+- "All Shots" moves every Crop by the same amount, and with two fingers it sets one Zoom Factor for all, as one step for undo. As long as nobody zooms, every Shot keeps its own Zoom Factor. Shots that were changed one by one ("changed by hand") stay as they are. Moving all Shots does not set this mark, so Autoframe for all Shots may still replace the Crop; undo brings it back. A Shot in Autoframe goes to Manual, as when it is changed alone. Going back to the centre removes the mark again.
 - A stored `s` can be above 1 in a Movement, at one end or at both. Sizing one end stores the Zoom Factor divided by the zoom this end is shown with, so with a Zoom Factor of 2 the largest Crop is `s` = 2. The formula caps the result, not the stored value.
 - In Movement each end has its own position and size. Two fingers on one end change the size of that end; with no end selected they scale both.
 
@@ -205,6 +205,7 @@ FrameSource -> Metal (Crop and scale per frame) -> AVAssetWriter (H.264 or HEVC,
   - Channels without a name, as cameras and recorders write them, get one first, in each track by itself: the system would put them on the left side or drop them. One alone is mono and heard on both sides, of several the first two are left and right, and the others are left out. So two tracks with one channel each are both heard on both sides.
   - Without sound in the exported part the film has no sound track.
   - The film starts with the first frame of the Range, and the sound is moved by the same amount. The packets before it that the decoder needs are in the file, and its edit list hides them.
+- Photos gets the film under a second name for the same file. So the next export can take its place, or the user can delete it, while Photos still reads it.
 - The app has to stay open during an export, and the screen stays on: without the GPU there is no drawing, and an iPhone does not promise the GPU in the background. If the export is interrupted, the Shots are safe and it starts again.
 
 ## To be measured first, on an iPhone 15 Pro

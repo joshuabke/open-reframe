@@ -169,6 +169,12 @@ extension ShotList {
         allChanged { $0.touch(nil) { $0.zoomed(to: value, of: $1) } }
     }
 
+    /// Two fingers for all Shots. As long as they do not zoom, every Shot keeps the Zoom Factor it has.
+    public func allPinched(by scale: Double) -> ShotList {
+        guard scale != 1, let zoom = zoomOfAll else { return self }
+        return allZoomed(to: zoom * scale)
+    }
+
     /// Only Shots that have a Framing for this Mode.
     public func allWithMode(_ mode: Mode) -> ShotList {
         allChanged { if $0.framing(in: mode) != nil { $0.mode = mode } }

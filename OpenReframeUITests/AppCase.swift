@@ -31,7 +31,8 @@ class AppCase: XCTestCase {
     /// - Parameter stall: what goes wrong or takes long, see `TestHooks`.
     /// - Parameter hold: frames after which the search stands still until it is cancelled.
     /// - Parameter holdExport: the same for the export.
-    func launch(file: URL? = nil, stall: String? = nil, hold: Int? = nil, holdExport: Int? = nil, look: Look = .dark) {
+    /// - Parameter holdSaving: Photos gets the film only when there is a file here.
+    func launch(file: URL? = nil, stall: String? = nil, hold: Int? = nil, holdExport: Int? = nil, holdSaving: URL? = nil, look: Look = .dark) {
         guard !hasFailed else { return }
         app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
         app.launchEnvironment = ["REFRAME_LIBRARY": library.path(percentEncoded: false)]
@@ -39,6 +40,7 @@ class AppCase: XCTestCase {
         app.launchEnvironment["REFRAME_STALL"] = stall
         app.launchEnvironment["REFRAME_HOLD"] = hold.map(String.init)
         app.launchEnvironment["REFRAME_HOLD_EXPORT"] = holdExport.map(String.init)
+        app.launchEnvironment["REFRAME_HOLD_SAVING"] = holdSaving?.path(percentEncoded: false)
         app.launchEnvironment["REFRAME_SMALL"] = look == .small ? "1" : nil
         if look == .large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] }
         app.launchEnvironment["REFRAME_LOOK"] = look == .light ? "light" : "dark"

@@ -34,10 +34,16 @@ final class EditorTests: AppCase {
         wait(what, timeout: 10, line: line) { (try? placed).map(isRight) ?? false }
     }
 
+    /// Asked only once on a simulator.
+    private func allowPhotos() {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if system.alerts.firstMatch.waitForExistence(timeout: 10) { system.alerts.buttons.element(boundBy: system.alerts.buttons.count - 1).tap() }
+    }
+
     /// Imports a video and waits for its Shots.
-    private func open(_ video: TestVideo, count: Int, stall: String? = nil, holdExport: Int? = nil, look: Look = .dark, named name: String = "Test.mov") async throws {
+    private func open(_ video: TestVideo, count: Int, stall: String? = nil, holdExport: Int? = nil, holdSaving: URL? = nil, look: Look = .dark, named name: String = "Test.mov") async throws {
         let file = try await self.video(video, named: name)
-        launch(file: file, holdExport: holdExport, look: look)
+        launch(file: file, holdExport: holdExport, holdSaving: holdSaving, look: look)
         tap("Aus Dateien wählen")
         XCTAssert(app.buttons["Shot \(count)"].waitForExistence(timeout: 120))
     }
@@ -119,8 +125,7 @@ final class EditorTests: AppCase {
         XCTAssertEqual(length.duration.seconds, 270.0 / 25, accuracy: 0.001)
 
         tap("In Fotos sichern")
-        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        if system.alerts.firstMatch.waitForExistence(timeout: 10) { system.alerts.buttons.element(boundBy: system.alerts.buttons.count - 1).tap() }
+        allowPhotos()
         XCTAssert(app.buttons["In Fotos gesichert"].waitForExistence(timeout: 60))
 
         tap("Löschen")
@@ -179,12 +184,52 @@ final class EditorTests: AppCase {
         launch()
         app.cells.buttons.firstMatch.tap()
         text("Die Vorschau lässt sich nicht öffnen")
+        app.terminate()
+
+        // Whoever is in the export by then is not disturbed.
+        launch(stall: "preview")
+        app.cells.buttons.firstMatch.tap()
+        tap("Export")
+        XCTAssert(app.buttons["Exportieren"].waitForExistence(timeout: 4))
+        sleep(8)
+        XCTAssert(app.buttons["Exportieren"].exists)
+        tap("Zurück")
+        text("Die Vorschau lässt sich nicht öffnen")
         picture("vorschau-fehlt")
         tap("Noch einmal versuchen")
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 60))
         XCTAssert(exists(piece))
         XCTAssertEqual(try placed, before)
+    }
+
+    /// Photos gets the film that was on screen, and nothing is said about the one that was made meanwhile.
+    func testNewFilmWhileTheLastOneIsSaved() async throws {
+        let sign = folder.appending(path: "save"), taken = folder.appending(path: "save.mp4")
+        try await open(TestVideo(scenes: [60, 60]), count: 2, holdSaving: sign)
+        tap("Export")
+        tap("Exportieren")
+        XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 120))
+        text("Fertig")
+        let film = try XCTUnwrap(projectFolder).appending(path: "export.mp4")
+        let first = try Data(contentsOf: film)
+        tap("In Fotos sichern")
+        tap("Zurück")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Maximal'")).firstMatch.tap()
+        tap("Exportieren")
+        text("Fertig", timeout: 120)
+        let second = try Data(contentsOf: film)
+        XCTAssertNotEqual(first, second)
+
+        try Data().write(to: sign)
+        allowPhotos()
+        wait("the film for Photos", timeout: 20) { (try? Data(contentsOf: taken)) == first }
+        sleep(5)
+        XCTAssert(app.buttons["In Fotos sichern"].isEnabled)
+        XCTAssertFalse(app.buttons["In Fotos gesichert"].exists)
+        tap("Zurück")
+        tap("Letzten Export ansehen")
+        text("Letzter Export")
     }
 
     func testExportInTheBackground() async throws {
