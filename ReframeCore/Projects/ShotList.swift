@@ -50,7 +50,7 @@ public struct ShotList: Equatable, Sendable {
     /// The Shot at a frame, or what stands for it in the rest. Outside the Range the nearest one.
     func look(at frame: Int) -> Shot {
         let list = frame < shots[shots.count - 1].end || rest.isEmpty ? shots : rest
-        return list[min(list.partitioningIndex { $0.end > frame }, list.count - 1)]
+        return list[Swift.min(list.partitioningIndex { $0.end > frame }, list.count - 1)]
     }
 
     /// The Shot to look at after undo or redo: the one at `frame` if it is among those that are not the same in `old`,
@@ -135,7 +135,7 @@ extension ShotList {
             if tile.isUnsearched {
                 // Shots of an earlier search follow. Whether there is a Cut before them has to be certain, so a frame stays.
                 let isOpen = index + 1 < tiles.count && settled <= tile.end
-                known = tile.start ..< max(tile.start, min(end, isOpen ? tile.end - 1 : tile.end))
+                known = tile.start ..< Swift.max(tile.start, Swift.min(end, isOpen ? tile.end - 1 : tile.end))
             }
             if !known.isEmpty {
                 var shot = tile.with(known)

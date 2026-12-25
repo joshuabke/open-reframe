@@ -359,6 +359,7 @@ struct EditingTests {
         #expect(project.film(.social) == .init(width: 1080, height: 1920, fitsH264: true))
         #expect(project.film(.maximum) == .init(width: 606, height: 1080, fitsH264: true))
         #expect(project.pixelsAcross(project.shots[0]) == 606)
+        project.finishSearch(cuts: [])
         project.shots = project.shots.zoomed(0, to: 2)
         #expect(project.pixelsAcross(project.shots[0]) == 304)
         // Free ratios up to 100:1.

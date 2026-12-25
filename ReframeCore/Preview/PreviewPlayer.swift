@@ -31,7 +31,7 @@ public struct PreviewPicture: @unchecked Sendable {
         didSet {
             guard repeated != oldValue else { return }
             limit()
-            if goal <= end { drop(&next) }
+            if goal <= end { dropNext() }
             guard isPlaying, let loop, isWaiting || !loop.contains(frame) else { return prepare() }
             isWaiting = false
             frame = loop.lowerBound
@@ -84,9 +84,13 @@ public struct PreviewPicture: @unchecked Sendable {
         guard film.range.lowerBound == old.lowerBound, film.range.upperBound > old.upperBound else { return }
         self.film = film
         limit()
-        guard isWaiting else { return prepare() }
-        isWaiting = false
-        frame = old.upperBound
+        if isWaiting {
+            isWaiting = false
+            frame = old.upperBound
+        } else if !isPlaying || bounds.contains(frame) {
+            return prepare()
+        }
+        if !bounds.contains(frame) { frame = bounds.lowerBound }
         ask()
     }
 
@@ -111,6 +115,7 @@ public struct PreviewPicture: @unchecked Sendable {
             isAsked = true
         } else if frame == film.range.upperBound - 1, loop == nil, !film.isWhole {
             isWaiting = true
+            isAsked = last != frame
         } else if last != frame || isBehind {
             isAsked = true
         }
@@ -121,8 +126,8 @@ public struct PreviewPicture: @unchecked Sendable {
         guard isPlaying else { return }
         (isPlaying, isWaiting) = (false, false)
         deck?.player.pause()
-        drop(&next)
-        drop(&previous)
+        dropNext()
+        dropPrevious()
         // The clock is a little ahead of the picture that is seen. The film stays on that one.
         ask()
     }
@@ -171,7 +176,7 @@ public struct PreviewPicture: @unchecked Sendable {
 
     /// The first frame behind the last repeated one is not to be seen.
     private func limit() {
-        for deck in [deck, next] { if let deck { deck.stop(at: goal < deck.film.range.upperBound && loop != nil ? goal : nil) } }
+        for deck in [deck, next] { if let deck { deck.stop(at: goal < deck.film.range.upperBound ? goal : nil) } }
     }
 
     // MARK: The decks
@@ -180,10 +185,14 @@ public struct PreviewPicture: @unchecked Sendable {
         PreviewDeck(film) { [weak self] deck, event in self?.handle(event, of: deck) }
     }
 
-    private func drop(_ deck: inout PreviewDeck?) {
-        deck?.close()
-        deck = nil
-        if next == nil { nextStart = nil }
+    private func dropNext() {
+        next?.close()
+        (next, nextStart) = (nil, nil)
+    }
+
+    private func dropPrevious() {
+        previous?.close()
+        previous = nil
     }
 
     private func ask() {
@@ -197,14 +206,14 @@ public struct PreviewPicture: @unchecked Sendable {
             (isAsked, isSeeking) = (false, true)
             // About two seconds of a screen. A picture that does not come must not keep it awake.
             patience = 200
-            drop(&previous)
+            dropPrevious()
             if frame >= end || isPlaying && isBehind {
                 // Nothing is heard now, so another deck may simply take its place.
-                drop(&deck)
+                deck?.close()
                 (deck, next, nextStart) = (next ?? open(), nil, nil)
                 limit()
             } else {
-                drop(&next)
+                dropNext()
             }
             let deck = deck
             deck?.seek(to: frame) { [weak self] in
@@ -233,12 +242,12 @@ public struct PreviewPicture: @unchecked Sendable {
 
     /// The next deck is playing now. The one before still has a moment of sound.
     private func change() {
-        drop(&previous)
+        dropPrevious()
         (previous, deck, next, nextStart) = (deck, next, nil, nil)
     }
 
     private func handle(_ event: PreviewDeck.Event, of deck: PreviewDeck) {
-        if deck === previous, event != .stopped { return drop(&previous) }
+        if deck === previous, event != .stopped { return dropPrevious() }
         // If the next one cannot be played, neither can the film.
         if event == .failed, deck !== previous { return fail(deck) }
         guard deck === self.deck, isPlaying, !isWaiting, !isSeeking else { return }
@@ -250,6 +259,7 @@ public struct PreviewPicture: @unchecked Sendable {
     private func ended() {
         if nextStart != nil {
             change()
+            dropPrevious()
         } else if goal > end {
             frame = end
             ask()

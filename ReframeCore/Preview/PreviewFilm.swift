@@ -61,7 +61,7 @@ public struct PreviewFilm: @unchecked Sendable {
         let clock = PreviewClock(range: range, rate: source.timeline.rate)
         (self.range, self.whole, self.source, self.proxy, self.clock, facts) = (range, whole, source, proxy, clock, source.facts.ofProxy)
         let films = ProxyFolder(url: proxy)
-        guard let composition = last.map({ $0.asset.mutableCopy() as? AVMutableComposition }) ?? AVMutableComposition(),
+        guard let composition = last == nil ? AVMutableComposition() : last?.asset.mutableCopy() as? AVMutableComposition,
               let pictures = composition.tracks(withMediaType: .video).first
                   ?? composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw CocoaError(.featureUnsupported)

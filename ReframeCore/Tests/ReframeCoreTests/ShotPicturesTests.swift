@@ -36,7 +36,8 @@ extension FrameSourceTests {
                 let result = try await ProxyPass(source, range: range, folder: proxy).run()
                 #expect(result.cuts == [100, 350])
                 let found = try #require(await FoundShots.read(proxy: proxy, range: range))
-                #expect(found == FoundShots(shots: [50 ..< 100, 100 ..< 350, 350 ..< 420], done: 370))
+                #expect(found == FoundShots(range: range, cuts: [100, 350], settled: 420, done: 370))
+                #expect(found.shots == [50 ..< 100, 100 ..< 350, 350 ..< 420])
                 #expect(await FoundShots.read(proxy: proxy, range: 0 ..< 420) == nil)
 
                 let pictures = ShotPictures(folder: folder.appendingPathComponent("thumbs"))

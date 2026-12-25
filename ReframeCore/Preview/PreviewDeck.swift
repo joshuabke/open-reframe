@@ -28,7 +28,7 @@ import AVFoundation
         // Everything is on the disk.
         player.automaticallyWaitsToMinimizeStalling = false
 
-        let report = { [weak self] (event: Event) in
+        let report: @MainActor (Event) -> Void = { [weak self] event in
             guard let self, !isClosed else { return }
             report(self, event)
         }
@@ -80,7 +80,7 @@ import AVFoundation
         while item.status == .unknown || player.status == .unknown {
             guard !isClosed, (try? await Task.sleep(for: .milliseconds(5))) != nil else { return nil }
         }
-        guard !isClosed, item.status == .readyToPlay, player.status == .readyToPlay,
+        guard !isClosed, !deck.isClosed, item.status == .readyToPlay, player.status == .readyToPlay,
               await player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero), !isClosed, player.status == .readyToPlay,
               await player.preroll(atRate: 1), !isClosed, !deck.isClosed, deck.player.rate == 1, let clock = deck.item.timebase else { return nil }
         let host = CMClockGetHostTimeClock(), moment = clock.convertTime(start, to: host)
