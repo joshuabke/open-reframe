@@ -3,7 +3,8 @@
 import ReframeCore
 import SwiftUI
 
-/// "Welchen Teil brauchst du?", before the search for Cuts in a long video.
+/// After every import, before the search for Cuts. A long video asks for a part, of any other the whole is picked and one
+/// tap goes on. That does not wait until the video is open.
 struct RangeScreen: View {
     let project: OpenProject
     let close: () -> Void
@@ -15,18 +16,15 @@ struct RangeScreen: View {
 
     init(project: OpenProject, close: @escaping () -> Void) {
         (self.project, self.close) = (project, close)
-        let (timeline, range) = (project.project.timeline, project.project.range)
-        // The whole video is what a new Project has. Nobody picked that.
-        _pick = State(initialValue: RangePick(length: timeline.length, rate: timeline.rate, range: range.count == timeline.length ? nil : range))
+        _pick = State(initialValue: RangePick(project.project))
     }
 
     var body: some View {
         let seconds = { (frames: Int) in pick.rate.seconds(of: frames) }
         Page(spacing: 14) { height in
             VStack(alignment: .leading, spacing: 8) {
-                Title("Welchen Teil brauchst du?")
-                Text("Dein Video dauert \(Texts.minutes(seconds(pick.length))). Mit einem kurzen Teil geht es viel schneller.")
-                    .lettering(.body).foregroundStyle(.muted)
+                Title(pick.isLong ? "Welchen Teil brauchst du?" : "Alles oder nur ein Teil?")
+                explanation.lettering(.body).foregroundStyle(.muted)
             }
             // On the smallest iPhone the picture is what gets smaller, so that everything stays on one page.
             preview.frame(height: min(max(height - 486, 120), 205)).padding(.horizontal, -4)
@@ -37,10 +35,10 @@ struct RangeScreen: View {
                 time("Ende", .end, seconds(pick.range.upperBound))
             }
         } bottom: {
-            Note("Ausgewählt: \(chosen)")
-            Button("Verarbeitung starten") { project.start(pick.range) }.buttonStyle(.wide(.main))
+            Note(pick.isWhole && !pick.isLong ? "Ausgewählt: das ganze Video" : "Ausgewählt: \(clock(pick.range.count))")
+            Button(pick.isLong ? "Verarbeitung starten" : "Weiter") { project.start(pick.range) }.buttonStyle(.wide(.main))
             HStack(spacing: 0) {
-                Button("Ganzes Video") { pick.takeAll() }
+                if pick.isLong { Button("Ganzes Video") { pick.takeAll() } }
                 Button("Anderes Video", action: close)
             }
             .buttonStyle(.wide(.quiet))
@@ -50,16 +48,23 @@ struct RangeScreen: View {
             guard !Task.isCancelled, let source = project.source else { return }
             if player == nil { player = PartPlayer(source, frame: pick.range.lowerBound) }
             let places = (0 ..< Self.stripCount).filter { strip[$0] == nil }
-            let frames = places.map { (2 * $0 + 1) * pick.length / (2 * Self.stripCount) }
-            for await picture in source.pictures(at: frames, longSide: 240) {
-                if let index = frames.firstIndex(of: picture.frame) { strip[places[index]] = picture.image }
+            // Not as far off as the next one. In a very short video several places show the same frame.
+            let frame = { (place: Int) in (2 * place + 1) * pick.length / (2 * Self.stripCount) }
+            for await picture in source.pictures(at: Set(places.map(frame)).sorted(), within: pick.length / (2 * Self.stripCount), longSide: 240) {
+                for place in places where frame(place) == picture.frame { strip[place] = picture.image }
             }
         }
         .onDisappear { player?.stop() }
     }
 
-    private var chosen: String {
-        let seconds = pick.rate.seconds(of: pick.range.count)
+    private var explanation: Text {
+        if pick.isLong { return Text("Dein Video dauert \(Texts.minutes(pick.rate.seconds(of: pick.length))). Mit einem kurzen Teil geht es viel schneller.") }
+        if pick.canBeShorter { return Text("Dein Video dauert \(clock(pick.length)). Zieh an den Enden, wenn du nicht alles brauchst.") }
+        return Text("Dein Video dauert höchstens eine Sekunde. Kürzer geht es nicht.")
+    }
+
+    private func clock(_ frames: Int) -> String {
+        let seconds = pick.rate.seconds(of: frames)
         return "\(Texts.clock(seconds)) \(seconds < 3600 ? "Minuten" : "Stunden")"
     }
 

@@ -9,7 +9,7 @@ final class EditorTests: EditorCase {
     private func open(_ video: TestVideo, count: Int, stall: String? = nil, holdExport: Int? = nil, holdSaving: URL? = nil, look: Look = .dark, named name: String = "Test.mov") async throws {
         let file = try await self.video(video, named: name)
         launch(file: file, holdExport: holdExport, holdSaving: holdSaving, look: look)
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(count)
     }
 
@@ -338,7 +338,7 @@ final class EditorTests: EditorCase {
     func testScreens() async throws {
         let file = try await video(TestVideo(scenes: Self.scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
         launch(file: file)
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(12)
         tap("Zurück")
         for look in Look.allCases {
@@ -375,7 +375,7 @@ final class EditorTests: EditorCase {
         for (name, size, target) in [("quelle-hochkant", CGSize(width: 360, height: 640), "1:1"), ("quelle-opengate", CGSize(width: 1080, height: 720), "9:16")] {
             launch(file: try await video(TestVideo(scenes: [60, 60], size: size), named: name + ".mov"))
             tap(target)
-            tap("Aus Dateien wählen")
+            importVideo()
             tap("Shot 2")
             XCTAssert(picture.waitForExistence(timeout: 20))
             tap("Ganzes Bild zeigen")

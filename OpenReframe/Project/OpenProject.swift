@@ -24,7 +24,7 @@ final class OpenProject {
     private(set) var problem: Problem?
     /// The search has stopped, but what it has found can be edited.
     private(set) var searchProblem: Problem?
-    /// The user broke off the search of a long video and may pick another part.
+    /// The user broke off the search and may pick another part.
     private var isPickingAgain = false
     /// The search waits until the app is on screen.
     private var isPaused = false
@@ -281,11 +281,10 @@ final class OpenProject {
         if project.state == .searchingForCuts, !isPickingAgain { search() }
     }
 
-    /// Whether there is still something to do here. Otherwise the Project is to be closed.
-    func cancelSearch() -> Bool {
+    /// Back to the screen that picks a part.
+    func cancelSearch() {
         searching?.cancel()
-        isPickingAgain = project.isLong
-        return isPickingAgain
+        isPickingAgain = true
     }
 
     /// iOS takes the decoder away in the background. So the search stops by itself. There is time to tidy up, and until
@@ -345,7 +344,7 @@ final class OpenProject {
 
     /// Goes on after the last finished piece.
     private func search() {
-        // The import may have ended there. `pause` was too early then.
+        // The Project may have been opened there. `pause` was too early then.
         if UIApplication.shared.applicationState == .background { return isPaused = true }
         let last = searching
         last?.cancel()
