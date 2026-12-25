@@ -13,6 +13,19 @@ class EditorCase: AppCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
+    /// The screen while the fingers are still down: no bar, and the whole picture in the corner.
+    func pictureMeanwhile(_ name: String, _ gesture: () -> Void) {
+        let camera = Timer(timeInterval: 2, repeats: false) { _ in MainActor.assumeIsolated { self.picture(name) } }
+        RunLoop.main.add(camera, forMode: .common)
+        gesture()
+        sleep(1)
+    }
+
+    func hold(movedBy x: CGFloat) {
+        let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: 0)), withVelocity: .fast, thenHoldForDuration: 4)
+    }
+
     // MARK: Moving in the overview
 
     var allMoving: XCUIElement { app.descendants(matching: .any)["moving-all"].firstMatch }

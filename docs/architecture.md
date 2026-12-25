@@ -20,6 +20,7 @@ ReframeCore/           Swift package for iOS and macOS, no SwiftUI
   Preview/             the player of the editor and its picture on the screen
   Projects/            files, autosave, undo
   Pictures/            the small pictures of the Shots, and what the pass has found so far
+  Overlay/             where the interfaces of other apps lie over the film
   Import/              picking a part of a long video, what errors mean, what the log may say
   reframe-tool         command line for macOS: cuts, suggestions, export and measurements without the app
   Tests/
@@ -216,6 +217,7 @@ They run only when the user asks for them, for all Shots or for one, and can be 
   - If iOS takes the decoder away, the search starts again after a second, at the last finished piece. After three more tries without a new frame it has failed.
   - If the search fails, the Shots stay and can be edited, and a message offers to go on. The player does not wait then. Only without a finished piece the problem takes the whole screen.
   - The screen stays on as long as the search is running, because iOS stops it in the background. Back in the app it goes on by itself.
+- **Overlay:** the interface of TikTok, Instagram Reels, Facebook Reels or YouTube Shorts can be laid over the Finished View, if the target ratio is 9:16. Which one is kept in the settings of the app, not in the Project. It is a layer of the picture view, between the picture and the small one in the corner: no finger and no VoiceOver meets it, it is drawn once for each app and size, and nothing of it can get into the Proxy, the pictures of the Shots or the export. With it the picture ends above the bar.
 - A gesture starts from the Shots it began with, see `Framing`. It is one step for undo and is saved at its end, or when the app leaves the screen.
 - Undo goes to the Shot it changes if that one is out of sight.
 - The pictures of the Shots are read when they come on screen and dropped when they leave it.
@@ -231,6 +233,23 @@ They run only when the user asks for them, for all Shots or for one, and can be 
 - A finger that sets out up or down scrolls the list if the picture under it has no room there, or if there is none under it. This is decided once, in the first 5 points, and then holds until the finger is lifted. The list waits for it.
 - In the list two taps mean nothing: whoever stops a list that rolls and pushes it on taps twice too.
 - Undo in "One" picks the Shot it changes.
+
+## Interfaces of other apps
+
+The places are in `AppOverlay`, in pixels of a film of 1080x1920, and nowhere else. They were measured on 2026-12-25 in pictures the services publish themselves:
+
+| App | Measured in | What the service asks advertisers to keep free (top, bottom, left, right) |
+| --- | --- | --- |
+| TikTok | App Store, version 48.3.0 of 2026-12-22 | 240, 660, 120, 120, and 300 on the right below 840 ([template](https://ads.tiktok.com/help/article/tiktok-auction-in-feed-ads), June 2026, 720x1280 there) |
+| Instagram Reels | App Store, version 460.0.0 of 2026-12-22 | 14 %, 35 %, 6 %, 6 % ([Ads Guide](https://www.facebook.com/business/ads-guide/update/video/instagram-reels)) |
+| Facebook Reels | App Store, version 591.0.0 of 2026-12-17 | no page of its own found, taken as for Instagram |
+| YouTube Shorts | Google's pictures of the new player, [2026-06-25](https://chromeunboxed.com/youtube-shorts-makeover-adds-2x-speed-and-a-clear-screen-mode-but-removes-the-dislike-button/) | 288, 672, 48, 192 ([template](https://support.google.com/google-ads/answer/13547298)) |
+
+- The free zones are for ads, which have more text and a button at the bottom. So they are a check and not the measure: no part may lie inside of them (`AppOverlayTests`). At the right the buttons of Instagram and Facebook begin higher than 35 %, so there the zone ends at 853.
+- In the pictures the video fills the screen down to the row of tabs, which is taller than 9:16. So the height of that area counts as 1920, and what the phone cuts off at the sides (40 to 96 pixels each) is not shown. That is why the buttons are not right at the edge. How much a phone cuts off depends on its screen.
+- Instagram shows two forms in the App Store, with the row of tabs below the video and floating on it. The second is drawn: it covers more. The first has its name and text about 150 pixels lower.
+- The App Store still shows YouTube's player from before the change of June 2026, with a thumb down.
+- The symbols are our own, the texts are made up, and only the names of the services are used.
 
 ## Drawing and export
 
