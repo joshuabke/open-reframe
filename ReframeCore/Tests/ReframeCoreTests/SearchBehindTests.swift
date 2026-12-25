@@ -253,6 +253,23 @@ struct SearchBehindTests {
         #expect(editor.zooms == [1.5, 1.5, 1.5, 1.5, 2, 1.5, 1.5])
     }
 
+    /// Everything is certain up to the first frame of the Shot from before, and the frame in front of it is a Shot.
+    @Test(arguments: [false, true]) func aCutOneFrameBeforeTheOldShot(_ isReopened: Bool) throws {
+        var editor = ProjectEditor(.sample(length: 900))
+        editor.update { $0.startSearch(in: 500 ..< 800) }
+        editor.finishSearch(cuts: [])
+        editor.edit { $0.zoomed(0, to: 2) }
+        editor.update { $0.startSearch(in: 0 ..< 900) }
+        for (cuts, frames) in [([499, 500], [0 ..< 499, 499 ..< 500, 500 ..< 900]), ([499], [0 ..< 499, 499 ..< 900])] {
+            var editor = editor
+            editor.add(found(cuts, to: 505, open: 5))
+            #expect(editor.shots.found == 0 ..< 499)
+            if isReopened { editor = try editor.reopened() }
+            editor.finishSearch(cuts: cuts)
+            #expect(editor.frames == frames && editor.zooms.last == 2)
+        }
+    }
+
     /// There is no Cut between a Shot of the new search and one of the old. If only one was changed, that one decides. If
     /// both were, none is thrown away.
     @Test(arguments: [(false, false), (false, true), (true, false), (true, true)]) func theNewSearchMeetsTheOldOne(_ isNewChanged: Bool, _ isOldChanged: Bool) {
@@ -294,6 +311,55 @@ struct SearchBehindTests {
                 return
             }
         }
+    }
+
+    // MARK: Suggestions
+
+    /// Autoframe was asked for the open Shot.
+    @Test(arguments: [false, true]) mutating func theSuggestionForAShotThatGrows(_ isMovementOn: Bool) throws {
+        let path = CropPath(start: KeyCrop(cx: 0.2, cy: 0.5, s: 1), end: KeyCrop(cx: 0.8, cy: 0.5, s: 1))
+        let result = AutoframeResult(suggestions: [
+            Suggestion(shot: 100 ..< 300, crop: KeyCrop(cx: 0.7, cy: 0.5, s: 1), confidence: 0.3, doubts: [.onlyOneFits], movement: path),
+        ])
+        // Nothing can be asked before there are Shots, and the rest never gets a suggestion that new Shots would have then.
+        #expect(editor.shots.forAutoframe.isEmpty)
+        let everything = AutoframeResult(suggestions: [Suggestion(shot: range, crop: path.start, confidence: 0.3, doubts: [])], withoutSubject: [range])
+        #expect(editor.shots.withSuggestions(everything, since: editor.shots, asked: range) == editor.shots)
+
+        editor.add(found([100], to: 300, open: 5))
+        let start = editor.shots
+        editor.edit { $0.withSuggestions(result, since: start, asked: 100 ..< 300) }
+        if isMovementOn { editor.edit { $0.allWithMode(.movement) } }
+        let suggested = editor.shots[1]
+        // A Cut just before the end of the piece, and one that is found in what is new.
+        for cuts in [[100, 297], [100, 500]] {
+            var editor = editor
+            editor.add(found(cuts, to: 600, open: 5))
+            editor = try editor.reopened()
+            let (shot, next) = (editor.shots[1], editor.shots[2])
+            #expect(shot.frames == 100 ..< cuts[1] && shot.framing == suggested.framing && shot.mode == suggested.mode)
+            #expect(shot.doubts == [.onlyOneFits] && shot.confidence == 0.3 && shot.isUnsure == !isMovementOn)
+            // The ends of the Movement fit the frames Autoframe has seen. One that is on stays: it is what the user sees.
+            #expect(shot.isMovementPossible == (isMovementOn || cuts[1] == 297) && (shot.framing(in: .movement) != nil) == shot.isMovementPossible)
+            #expect(next.confidence == nil && next.doubts.isEmpty && !next.isMovementPossible && next.framing(in: .autoframe) == nil && next.framing == .centred)
+        }
+        // It came too late: the Shot is not the one Autoframe has seen. Neither is one without a Subject.
+        editor.undo()
+        if isMovementOn { editor.undo() }
+        editor.add(found([100], to: 600, open: 5))
+        for late in [result, AutoframeResult(withoutSubject: [100 ..< 300])] {
+            #expect(editor.shots.withSuggestions(late, since: start, asked: 100 ..< 300) == editor.shots)
+        }
+        // Undo brings back the Shot as it would be without the suggestion, redo the one that has grown.
+        editor.redo()
+        #expect(editor.shots[1].frames == 100 ..< 600 && editor.shots[1].isUnsure && !editor.shots[1].isMovementPossible)
+        // Without a Subject now: the "?" goes, the Crop stays, and it goes on growing.
+        let now = editor.shots
+        editor.edit { $0.withSuggestions(AutoframeResult(withoutSubject: [100 ..< 600]), since: now) }
+        editor.finishSearch(cuts: [100])
+        #expect(editor.frames == [0 ..< 100, 100 ..< 900] && !editor.shots[1].isUnsure && editor.shots[1].framing == now[1].framing)
+        editor.undo()
+        #expect(editor.frames == [0 ..< 100, 100 ..< 900] && editor.shots[1].isUnsure)
     }
 
     // MARK: Files

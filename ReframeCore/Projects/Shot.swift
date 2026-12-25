@@ -93,6 +93,11 @@ public struct Shot: Equatable, Sendable, Identifiable {
     /// Movement that the user has switched on: it is the Crop he sees.
     mutating func forgetSuggestion() {
         (confidence, doubts) = (nil, [])
+        forgetMovement()
+    }
+
+    /// The ends of a suggested Movement belong to the frames that Autoframe has seen, and now there are others.
+    mutating func forgetMovement() {
         guard mode != .movement else { return }
         isMovementPossible = false
         guard isMovementSuggested else { return }

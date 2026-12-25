@@ -101,7 +101,8 @@ public struct Project: Equatable, Sendable {
         let cuts = news.cuts.filter { cut in !parts.contains { $0.lowerBound < cut && cut < $0.upperBound } }.sorted()
         let change = { (shots: ShotList) in shots.adding(cuts, upTo: news.range.lowerBound + news.done, settled: news.settled) }
         shots = change(shots)
-        var (front, ahead) = (range.lowerBound ..< max(range.lowerBound, news.settled), parts)
+        // In front of a Shot from an earlier search the last frame stays open, and so does a Cut there.
+        var (front, ahead) = (range.lowerBound ..< max(range.lowerBound, min(news.settled, shots.found.upperBound)), parts)
         while let next = ahead.first, next.lowerBound < front.upperBound || next.lowerBound == front.lowerBound {
             front = front.lowerBound ..< max(front.upperBound, next.upperBound)
             ahead.removeFirst()

@@ -46,6 +46,8 @@ public struct PreviewPicture: @unchecked Sendable {
     @ObservationIgnored private var next: PreviewDeck?
     /// When it does, by the clock of the screen. Nil until it is ready.
     @ObservationIgnored private var nextStart: CFTimeInterval?
+    /// While this one plays no other gets ready: that has failed once.
+    @ObservationIgnored private weak var alone: PreviewDeck?
     /// The one before, until its last sound is heard.
     @ObservationIgnored private var previous: PreviewDeck?
     /// Only one seek at a time, or the player never gets to show a picture while a finger moves.
@@ -229,7 +231,7 @@ public struct PreviewPicture: @unchecked Sendable {
 
     /// Gets the next deck ready in time.
     private func prepare() {
-        guard isPlaying, !isWaiting, !isSeeking, isBehind, next == nil, let deck else { return }
+        guard isPlaying, !isWaiting, !isSeeking, isBehind, next == nil, let deck, deck !== alone else { return }
         let next = open()
         self.next = next
         limit()
@@ -248,8 +250,13 @@ public struct PreviewPicture: @unchecked Sendable {
 
     private func handle(_ event: PreviewDeck.Event, of deck: PreviewDeck) {
         if deck === previous, event != .stopped { return dropPrevious() }
-        // If the next one cannot be played, neither can the film.
-        if event == .failed, deck !== previous { return fail(deck) }
+        // The device may have no decoder left for a second one. When the first one has ended there is one again.
+        if event == .failed, deck === next {
+            previewLogger.error("nobody goes on for the player: \(deck.error?.logText ?? "-", privacy: .public)")
+            alone = self.deck
+            return dropNext()
+        }
+        if event == .failed { return fail(deck) }
         guard deck === self.deck, isPlaying, !isWaiting, !isSeeking else { return }
         if event == .ended { return ended() }
         // At the end of the film it stops as well, and that is reported right after this. The time does not tell the two
@@ -260,6 +267,13 @@ public struct PreviewPicture: @unchecked Sendable {
             try? await Task.sleep(for: .milliseconds(200))
             if deck === self.deck, isPlaying, !isWaiting, !isSeeking, deck.player.rate == 0 { pause() }
         }
+    }
+
+    /// For tests: as if the device could not play the next one. False if there is none.
+    func failNext() -> Bool {
+        guard let next else { return false }
+        handle(.failed, of: next)
+        return true
     }
 
     /// For tests: as the system does it.

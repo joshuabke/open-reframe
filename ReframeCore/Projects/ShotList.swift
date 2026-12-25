@@ -147,7 +147,9 @@ extension ShotList {
                 if let last = result.last, !last.isUnsearched, !isCut, !isBorder, tile.isUnsearched || !(last.isChangedByHand && shot.isChangedByHand) {
                     // The one the user has changed decides, otherwise the one that was there before.
                     let look = tile.isUnsearched || last.isChangedByHand ? last : shot
-                    result[result.count - 1] = look.with(last.start ..< shot.end)
+                    var longer = look.with(last.start ..< shot.end)
+                    longer.forgetMovement()
+                    result[result.count - 1] = longer
                 } else {
                     result.append(shot)
                 }
@@ -305,7 +307,7 @@ extension ShotList {
 
 extension ShotList {
     /// The Shots Autoframe may change when it runs for all.
-    public var forAutoframe: [Range<Int>] { filter { !$0.isChangedByHand }.map(\.frames) }
+    public var forAutoframe: [Range<Int>] { filter { !$0.isChangedByHand && !$0.isUnsearched }.map(\.frames) }
 
     /// Switches the Shots to Autoframe, in one step. Whatever the user does while Autoframe is at work comes first: a Shot
     /// that is no longer as it was stays, and so does one that was changed by hand before.
@@ -315,7 +317,7 @@ extension ShotList {
     public func withSuggestions(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> ShotList {
         var result = self
         let change = { (frames: Range<Int>, change: (inout Shot) -> Void) in
-            guard let index = index(at: frames.lowerBound), shots[index].frames == frames,
+            guard let index = index(at: frames.lowerBound), shots[index].frames == frames, !shots[index].isUnsearched,
                   let before = start.index(at: frames.lowerBound), start[before] == shots[index],
                   !shots[index].isChangedByHand || frames == asked else { return }
             change(&result.shots[index])

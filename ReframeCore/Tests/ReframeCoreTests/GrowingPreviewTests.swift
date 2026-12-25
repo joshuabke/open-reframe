@@ -206,6 +206,35 @@ extension FrameSourceTests {
             }
         }
 
+        /// A device may have no decoder for a second player. The first one plays on, and the longer film is opened behind it.
+        @Test func theNextOneFails() async throws {
+            try await TestVideo.withSound(640).growing(20 ..< 625) { _, _, first in
+                let player = PreviewPlayer(first, at: 240)
+                try await player.watch { $0.frames.last == 240 }
+                player.play()
+                let second = try await first.grown(to: 600)
+                player.grow(to: second)
+                try await player.watch { _ in player.failNext() }
+                #expect(player.isPlaying && !player.isBroken && player.frame < 320)
+                let seen = try await player.watch { _ in
+                    // It is not tried again with every picture.
+                    #expect(player.frame >= 320 || !player.failNext())
+                    return player.frame >= 340 || player.isBroken
+                }
+                print("without a second player: longest pause \(seen.longestPause) s")
+                #expect(seen.frames == seen.frames.sorted() && seen.frames.contains { $0 < 320 } && player.isPlaying && !player.isBroken, "\(seen.frames)")
+
+                // At the end of the next piece it is.
+                player.show(500)
+                player.play()
+                player.grow(to: try await second.grown(to: 605))
+                try await player.watch { _ in player.failNext() }
+                try await player.watch { _ in !player.isPlaying }
+                #expect(player.frame == 624 && !player.isBroken)
+                player.close()
+            }
+        }
+
         /// The system stops the player for a call or when the headphones are pulled out. Also while the next one is ready.
         @Test func somebodyElseStopsThePlayer() async throws {
             try await TestVideo.constant((25, 1), timescale: 600, count: 620).growing(0 ..< 620) { _, _, first in
