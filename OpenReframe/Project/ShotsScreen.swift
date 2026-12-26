@@ -38,7 +38,7 @@ struct ShotsScreen: View {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { list.scrollTo(project.project.shots[moving.picked].id) }
                 }
             }
-            .overlay(alignment: .bottom) { if let notice = project.notice.text { NoticeLabel(text: notice).padding(.bottom, 10) } }
+            .overlay(alignment: .bottom) { if let notice = project.notice.text { NoticeLabel(notice: project.notice, text: notice).padding(.bottom, 10) } }
             if let moving {
                 if let run = project.autoframing.run {
                     RunPanel(project: project, run: run).padding(.horizontal, 16).padding(.vertical, 8).dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -120,9 +120,15 @@ struct ShotsScreen: View {
             let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 card(.iconMove, "Verschieben", "Alle zusammen oder einzeln", action: project.startMoving)
-                card(.iconAutoframe, "Autoframe", waits ? "Wenn alle Schnitte gefunden sind" : "Setzt ihn für dich auf die Personen", isWaiting: waits) {
-                    project.autoframing.start(.all)
+                    .background(.panel, in: .rect(cornerRadius: Look.radius))
+                HStack(spacing: 0) {
+                    card(.iconAutoframe, "Autoframe", waits ? "Wenn alle Schnitte gefunden sind" : "Setzt ihn für dich in allen Shots", isWaiting: waits) {
+                        project.autoframing.start(.all)
+                    }
+                    Color.line.frame(width: 1).padding(.vertical, 13)
+                    AttentionForAllButton(autoframing: project.autoframing)
                 }
+                .background(.panel, in: .rect(cornerRadius: Look.radius))
                 // One that waits says why.
                 .disabled(run != nil && !waits)
                 .opacity(run == nil || waits ? 1 : 0.4)
@@ -137,23 +143,21 @@ struct ShotsScreen: View {
         }
     }
 
+    /// - Parameter detail: only for VoiceOver.
     /// - Parameter isWaiting: it looks like a `Pill` that waits.
     private func card(_ icon: ImageResource, _ title: LocalizedStringKey, _ detail: LocalizedStringKey, isWaiting: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Icon(icon).opacity(isWaiting ? 0.75 : 1)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).lettering(.actionTitle).lineLimit(typeSize >= .xxLarge ? nil : 1).minimumScaleFactor(0.8).opacity(isWaiting ? 0.75 : 1)
-                    Text(detail).lettering(.actionDetail).foregroundStyle(.muted).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
+            VStack(spacing: 4) {
+                Icon(icon)
+                Text(title).lettering(.actionTitle).lineLimit(typeSize >= .xxLarge ? nil : 1).minimumScaleFactor(0.8)
             }
+            .opacity(isWaiting ? 0.75 : 1)
             .foregroundStyle(isWaiting ? .muted : .text)
-            .padding(EdgeInsets(top: 11, leading: 12, bottom: 11, trailing: 8))
-            .frame(minHeight: 70, maxHeight: .infinity)
-            .background(.panel, in: .rect(cornerRadius: Look.radius))
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 60, maxHeight: .infinity)
         }
         .buttonStyle(.tap)
+        .accessibilityLabel(Text("\(Text(title)), \(Text(detail))"))
     }
 
     private func open(_ entry: OpenProject.Entry) { Task { await project.openEditor(at: entry) } }

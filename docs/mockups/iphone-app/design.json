@@ -5,6 +5,54 @@
   "description": "iPhone-App (SwiftUI, App Store), bis 24.12. unter dem Namen Shotwise. Nach der Schnittsuche sitzt der Ausschnitt überall in der Mitte; Autoframe läuft nur auf Wunsch. Editor mit dem fertigen Bild als Standard, drei Modi, Dialoge und Export, alles auf dem Handy. Dazu ein klickbarer Editor mit echten Schnitten. Bildmaterial: Tears of Steel, (CC) Blender Foundation, mango.blender.org, CC BY 3.0.",
   "artboards": [
     {
+      "id": "autoframe-bewegung",
+      "title": "Editor, Autoframe: „Was sich bewegt“ (Standard), Knopf rechts",
+      "file": "autoframe-bewegung.html",
+      "width": 390,
+      "height": 844,
+      "group": "#56 Autoframe: Bewegung oder Personen"
+    },
+    {
+      "id": "autoframe-sucht",
+      "title": "Editor, Autoframe: auf Personen umgeschaltet, sucht neu",
+      "file": "autoframe-sucht.html",
+      "width": 390,
+      "height": 844,
+      "group": "#56 Autoframe: Bewegung oder Personen"
+    },
+    {
+      "id": "autoframe-personen",
+      "title": "Editor, Autoframe: „Personen zuerst“ (Option)",
+      "file": "autoframe-personen.html",
+      "width": 390,
+      "height": 844,
+      "group": "#56 Autoframe: Bewegung oder Personen"
+    },
+    {
+      "id": "autoframe-nichts",
+      "title": "Editor, Autoframe: nichts bewegt sich, der Shot bleibt",
+      "file": "autoframe-nichts.html",
+      "width": 390,
+      "height": 844,
+      "group": "#56 Autoframe: Bewegung oder Personen"
+    },
+    {
+      "id": "autoframe-alle",
+      "title": "Übersicht: Autoframe, das kleine Symbol daneben zeigt die Wahl",
+      "file": "autoframe-alle.html",
+      "width": 390,
+      "height": 844,
+      "group": "#56 Autoframe: Bewegung oder Personen"
+    },
+    {
+      "id": "autoframe-alle-wahl",
+      "title": "Übersicht: auf „Personen zuerst“ umgeschaltet",
+      "file": "autoframe-alle-wahl.html",
+      "width": 390,
+      "height": 844,
+      "group": "#56 Autoframe: Bewegung oder Personen"
+    },
+    {
       "id": "editor-daumen",
       "title": "Editor: Knöpfe unten rechts, Ausschnitt verschoben",
       "file": "editor-daumen.html",

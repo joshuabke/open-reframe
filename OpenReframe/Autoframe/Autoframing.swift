@@ -14,6 +14,9 @@ final class Autoframing {
         let wish: Wish
         /// Shots to look at.
         let count: Int
+        let attention: Attention
+        /// Started by choosing something else to look at, for one Shot.
+        let isSwitch: Bool
     }
 
     /// What the overview says about the last run.
@@ -31,6 +34,8 @@ final class Autoframing {
     private(set) var movementSearch: Range<Int>?
     /// The Movement such a search began with, as long as none has come to its end in that Shot.
     @ObservationIgnored private var unsearched: [Range<Int>: Framing] = [:]
+    /// What the next run for all Shots looks at, and one for a Shot that has no choice of its own yet.
+    private(set) var attention = Settings.attention
     /// The overview shows only the Shots with a "?".
     var showsOnlyUnsure = false
 
@@ -50,17 +55,42 @@ final class Autoframing {
         }
     }
 
-    func start(_ wish: Wish) {
+    /// For all Shots from now on. Nothing is searched before the user starts it.
+    func switchAttention() {
+        attention = attention.other
+        Settings.attention = attention
+        project.notice.say(attention.inWords)
+    }
+
+    /// What one Shot is looked at for.
+    func attention(in shot: Shot) -> Attention {
+        if let run, run.isSwitch, run.wish == .shot(shot.frames) { return run.attention }
+        return shot.attention ?? attention
+    }
+
+    /// Looks at something else in this Shot only. A second tap while it still searches takes that back.
+    func switchAttention(in shot: Shot) {
+        if let run, run.isSwitch, run.wish == .shot(shot.frames) { return cancel() }
+        start(.shot(shot.frames), switchingTo: attention(in: shot).other)
+    }
+
+    /// - Parameter other: what one Shot is looked at for from now on, if it finds something.
+    func start(_ wish: Wish, switchingTo other: Attention? = nil) {
         guard !waits(for: wish) else {
             return project.notice.say(wish == .all ? "Autoframe für alle geht, sobald alle Schnitte gefunden sind." : "Autoframe geht hier, sobald das Ende dieses Shots gefunden ist.")
         }
         guard run == nil else { return project.notice.say("Autoframe läuft noch.") }
         let start = project.project.shots
-        let shots = if case .shot(let frames) = wish { [frames] } else { start.forAutoframe }
+        let (shots, attention) = if case .shot(let frames) = wish {
+            ([frames], other ?? start.index(of: frames).map { self.attention(in: start[$0]) } ?? self.attention)
+        } else {
+            (start.forAutoframe, self.attention)
+        }
         guard !shots.isEmpty else { return end(.allChangedByHand) }
         cancel()
-        (run, done, note, isUntold) = (Run(wish: wish, count: shots.count), 0, nil, false)
-        let (last, autoframe) = (work, project.autoframe)
+        let run = Run(wish: wish, count: shots.count, attention: attention, isSwitch: other != nil)
+        (self.run, done, note, isUntold) = (run, 0, nil, false)
+        let (last, autoframe) = (work, project.autoframe(attention))
         work = Task { [project] in
             await last?.value
             do {
@@ -75,12 +105,12 @@ final class Autoframing {
                 // The finger comes first.
                 while project.isInGesture { try await Task.sleep(for: .milliseconds(50)) }
                 try Task.checkCancellation()
-                finish(wish, found, since: start)
+                finish(run, found, since: start)
             } catch {
                 // Whoever cancelled it has said so already, and there may be another run by now.
                 guard !Task.isCancelled else { return }
                 Logger.app.error("autoframe: \(error.logText, privacy: .public)")
-                run = nil
+                self.run = nil
                 // `pause` may still be on its way.
                 end(error.isInterruption || UIApplication.shared.applicationState != .active ? .interrupted : .failed)
             }
@@ -93,8 +123,10 @@ final class Autoframing {
         guard run == nil, !waits(for: .shot(shot)) else { return }
         cancel()
         movementSearch = shot
-        let (last, autoframe, start) = (work, project.autoframe, project.project.shots)
-        unsearched[shot] = start.index(of: shot).flatMap { start[$0].framing(in: .movement) }
+        let (last, start) = (work, project.project.shots)
+        let now = start.index(of: shot).map { start[$0] }
+        let autoframe = project.autoframe(now.map { attention(in: $0) } ?? attention)
+        unsearched[shot] = now?.framing(in: .movement)
         work = Task { [project] in
             await last?.value
             do {
@@ -170,10 +202,10 @@ final class Autoframing {
         if case .shots = project.step, !project.isUnfinished, project.moving == nil { AccessibilityNotification.Announcement(words).post() } else { project.notice.say(words) }
     }
 
-    private func finish(_ wish: Wish, _ found: AutoframeResult, since start: ShotList) {
+    private func finish(_ run: Run, _ found: AutoframeResult, since start: ShotList) {
         let before = project.project.shots
-        run = nil
-        switch wish {
+        self.run = nil
+        switch run.wish {
         case .all:
             _ = project.suggest(found, since: start)
             note = .found(withoutSubject: found.withoutSubject, before: before)
@@ -186,8 +218,14 @@ final class Autoframing {
             // What the user did meanwhile counts more, and he knows it.
             guard start.index(of: frames).map({ start[$0] }) == before[index] else { return }
             let isSeen = project.suggest(found, since: start, asked: frames)
-            if found.suggestions.isEmpty {
+            if found.suggestions.isEmpty, run.attention == .people {
                 project.notice.say("In Shot \(index + 1) hat Autoframe kein Motiv gefunden. Er bleibt, wie er ist.")
+            } else if found.suggestions.isEmpty {
+                // In Autoframe the button for it is right there. In any other Mode there is none.
+                let offer = Notice.Offer(name: "Personen zuerst versuchen") { [weak self] in self?.start(run.wish, switchingTo: .people) }
+                project.notice.say("In Shot \(index + 1) bewegt sich nichts. Er bleibt, wie er ist.", offer: before[index].mode == .autoframe ? nil : offer)
+            } else if run.isSwitch {
+                project.notice.say(run.attention.inWords)
             } else if !isSeen {
                 project.notice.say("Autoframe schlägt wieder denselben Ausschnitt vor.")
             } else {

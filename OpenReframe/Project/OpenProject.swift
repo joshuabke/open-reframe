@@ -139,7 +139,8 @@ final class OpenProject {
     var isInGesture: Bool { editor.isInGesture }
 
     /// Finds Crops and similar Shots for the Project as it is now.
-    var autoframe: Autoframe { Autoframe(project, proxy: file.folder.proxy) }
+    /// - Parameter attention: only Crops depend on it.
+    func autoframe(_ attention: Attention = .movement) -> Autoframe { Autoframe(project, proxy: file.folder.proxy, attention: attention) }
 
     private func saving(_ change: (inout ProjectEditor) -> Void) {
         let old = project.shots.map(\.frames)

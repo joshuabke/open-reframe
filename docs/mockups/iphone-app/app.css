@@ -395,7 +395,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .kurve.gleich{grid-template-columns:1fr 1fr}
 .kurve.gleich button{font-size:14px;font-stretch:88%}
 .lauf.zwei .bahn{margin-right:2px}
-.buehne:has(.daumen) .meldung button{min-height:36px;font-weight:600;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.buehne:has(.daumen) .meldung button{min-height:44px;margin:-10px 0;font-weight:600;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 .fussknopf .kurz{display:none}
 @media (max-width:380px){.fussknopf .lang{display:none}.fussknopf .kurz{display:inline}}
 @media (max-width:350px){
@@ -408,3 +408,25 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
   .umsch button{padding:0 11px}
 }
 .phone:has(.wohin) .ios-bar{background:var(--panel)}
+
+/* #56: what Autoframe looks at. The choice of Shots in the header belongs to #51, the button with the time to #52. */
+.tat:has(.geteilt){grid-template-columns:1fr 1.42fr 1fr}
+.buehne:has(.spanne) .lauf{padding-right:22px}
+.buehne:has(.spanne) .lauf .bahn{margin-left:2px}
+.kopfwahl{flex:1;min-width:0;height:44px;display:grid;grid-template-columns:.8fr 1.15fr 1.05fr;align-items:center;position:relative}
+.kopfwahl::before{content:"";position:absolute;inset:4px 0;border-radius:11px;background:var(--panel)}
+.kopfwahl button{height:44px;display:flex;align-items:center;position:relative;min-width:0}
+.kopfwahl button span{flex:1;height:36px;line-height:36px;text-align:center;border-radius:11px;font-size:15px;font-stretch:92%;font-weight:500;color:var(--muted);white-space:nowrap}
+.kopfwahl .an span{background:var(--panel2);color:var(--text);font-weight:600}
+.top:has(.kopfwahl) .pille,.top:has(.wo) .pille{width:78px;justify-content:center;padding:0 2px}
+.top .kopfwahl+.icon{margin:0}
+.geteilt{display:grid;grid-template-columns:1fr 44px;border-radius:var(--radius);background:var(--panel);position:relative}
+.geteilt button{background:none;border-radius:var(--radius)}
+.geteilt button+button::before{content:"";position:absolute;right:44px;top:13px;bottom:13px;width:1px;background:var(--line)}
+.fussknopf .btn svg.i{width:20px;height:20px}
+.meldung.bogenhinweis{bottom:12px;padding:8px 14px}
+.daumen .spanne{height:44px;color:#fff}
+.wechsel.spanne::before{inset:2px 3px}
+.wechsel.spanne{display:grid;align-content:center;justify-items:center;gap:0}
+.wechsel.spanne time{position:relative;font-size:12px;line-height:14px;font-weight:600;font-stretch:78%;white-space:nowrap}
+.wechsel.spanne svg.i{width:15px;height:15px;stroke-width:2.2}

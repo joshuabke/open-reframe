@@ -32,6 +32,9 @@ extension Editing {
     /// Looks again, also if there is a suggestion or the user has changed the Shot.
     func suggestAgain() { project.autoframing.start(wish) }
 
+    /// What Autoframe looks at in this Shot. While it searches for something else, already that.
+    var attention: Attention { project.autoframing.attention(in: shot) }
+
     /// - Parameter start: the first frame of the Shot whose Crop the others get.
     func apply(from start: Int, to others: [Range<Int>]) {
         change { shots in shots.index(at: start).map { shots.like($0, for: others) } ?? shots }
@@ -44,9 +47,9 @@ extension Shot {
     var doubtInWords: String {
         for doubt in doubts {
             switch doubt {
-            case .onlyOneFits: return "Zwei Personen, nur eine passt ins Bild"
-            case .subjectLeaves: return "Die Person verlässt den Ausschnitt"
-            case .seldomSeen: return "Die Person ist nur kurz zu sehen"
+            case .onlyOneFits: return "Zwei Motive, nur eins passt ins Bild"
+            case .subjectLeaves: return "Das Motiv verlässt den Ausschnitt"
+            case .seldomSeen: return "Das Motiv ist nur kurz zu sehen"
             default: continue
             }
         }

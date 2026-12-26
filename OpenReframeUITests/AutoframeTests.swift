@@ -5,8 +5,10 @@ import XCTest
 /// Autoframe for all Shots and for one, with everything that can come in between. Vision really looks at the pictures.
 final class AutoframeTests: EditorCase {
     private var progress: XCUIElement { app.descendants(matching: .any)["autoframe-progress"].firstMatch }
-    private var card: XCUIElement { app.buttons["Autoframe, Setzt ihn für dich auf die Personen"] }
+    private var card: XCUIElement { app.buttons["Autoframe, Setzt ihn für dich in allen Shots"] }
     private var mode: XCUIElement { app.buttons["Autoframe"] }
+    private var attention: XCUIElement { app.buttons["attention"].firstMatch }
+    private static let (looksAtMovement, looksAtPeople) = ("Autoframe achtet auf Bewegung. Auf Personen umschalten", "Autoframe achtet zuerst auf Personen. Auf Bewegung umschalten")
 
     /// A face, two people who do not fit together, nothing, three people, the first face again, and another face.
     private static let video = TestVideo(scenes: [50, 50, 50, 50, 50, 50], pictures: [
@@ -40,6 +42,17 @@ final class AutoframeTests: EditorCase {
         launch(file: file, holdAutoframe: holdAutoframe, look: look)
         importVideo()
         overview(6)
+        lookAtPeopleFirst()
+    }
+
+    /// For all Shots, in the overview. The pictures of most tests stand still, only people are a Subject in them.
+    private func lookAtPeopleFirst(line: UInt = #line) {
+        guard !hasFailed else { return }
+        XCTAssert(attention.waitForExistence(timeout: 20), line: line)
+        XCTAssertEqual(attention.label, Self.looksAtMovement, line: line)
+        attention.tap()
+        text("Autoframe achtet jetzt zuerst auf Personen.", line: line)
+        XCTAssertEqual(attention.label, Self.looksAtPeople, line: line)
     }
 
     /// Stays in the editor, where the import leads to, with the search at a stop in the second piece.
@@ -112,7 +125,7 @@ final class AutoframeTests: EditorCase {
 
         // As soon as the user moves it, it is his.
         marked.tap()
-        words("Autoframe war hier unsicher: Zwei Personen, nur eine passt ins Bild")
+        words("Autoframe war hier unsicher: Zwei Motive, nur eins passt ins Bild")
         XCTAssert(mode.isSelected)
         drag(-30)
         kept("the drag of the unsure one") { $0[1].mode == "manual" && $0[1].isChangedByHand }
@@ -179,6 +192,71 @@ final class AutoframeTests: EditorCase {
         tap("Mehr")
         tap("Neuer Vorschlag, Autoframe nur für diesen Shot")
         text("Autoframe schlägt wieder denselben Ausschnitt vor.", timeout: 60)
+    }
+
+    /// Movement if nobody says otherwise. One Shot is switched in the editor and searched at once, all of them only for the
+    /// next run.
+    func testWhatItLooksAt() throws {
+        launch(file: try video(TestVideo(scenes: [50, 50], pictures: [0: .filmAndDisc("schnitt-a"), 1: .film("schnitt-b")]), named: "Grachtenfilm_final.mov"), holdAutoframe: 1)
+        try letAutoframeGoOn()
+        importVideo()
+        overview(2)
+        tap("Shot 1")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        XCTAssertFalse(attention.exists)
+        mode.tap()
+        kept("the disc and not the face", timeout: 60) { $0[0].mode == "autoframe" && $0[0].cx < 0.3 }
+        let moving = try framed
+        wait("the button", timeout: 10) { attention.exists && attention.label == Self.looksAtMovement }
+        picture("autoframe-bewegung")
+
+        // While it searches the button already shows what for, and a second tap takes it back.
+        try FileManager.default.removeItem(at: autoframeGoOn)
+        attention.tap()
+        words("Sucht nach Personen")
+        XCTAssertEqual(attention.label, Self.looksAtPeople)
+        picture("autoframe-sucht")
+        attention.tap()
+        XCTAssert(progress.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(attention.label, Self.looksAtMovement)
+        XCTAssertEqual(try framed, moving)
+
+        try letAutoframeGoOn()
+        attention.tap()
+        text("Autoframe achtet jetzt zuerst auf Personen.", timeout: 60)
+        kept("the face") { (0.48 ... 0.62).contains($0[0].cx) && $0[1] == moving[1] }
+        XCTAssertEqual(attention.label, Self.looksAtPeople)
+        picture("autoframe-personen")
+        // One step, with the choice.
+        tap("Rückgängig")
+        kept("the disc again") { $0 == moving }
+        wait("the choice from before", timeout: 5) { attention.label == Self.looksAtMovement }
+
+        // Nothing moves. In this Mode there is no button, so the message has one.
+        tap("Shot 2")
+        mode.tap()
+        text("In Shot 2 bewegt sich nichts. Er bleibt, wie er ist.", timeout: 60)
+        XCTAssertFalse(attention.exists)
+        XCTAssertEqual(try framed, moving)
+        picture("autoframe-nichts")
+        tap("Personen zuerst versuchen")
+        kept("the face in the second Shot", timeout: 60) { $0[1].mode == "autoframe" && $0[0] == moving[0] }
+        wait("the choice of this Shot", timeout: 5) { attention.exists && attention.label == Self.looksAtPeople }
+        let both = try framed
+
+        // For all of them it only switches, and stays when the app is closed.
+        tap("Alle Shots")
+        lookAtPeopleFirst()
+        picture("uebersicht-autoframe-wahl")
+        XCTAssertFalse(progress.exists)
+        XCTAssertEqual(try framed, both)
+        app.terminate()
+        app.launch()
+        openFirstProject()
+        XCTAssert(attention.waitForExistence(timeout: 20))
+        XCTAssertEqual(attention.label, Self.looksAtPeople)
+        card.tap()
+        kept("the faces", timeout: 60) { (0.48 ... 0.62).contains($0[0].cx) && $0[1] == both[1] }
     }
 
     func testSimilarShots() throws {
@@ -276,6 +354,8 @@ final class AutoframeTests: EditorCase {
             0: .film("schnitt-a"), 1: .shapes, 2: .film("k01"), 3: .shapes, 4: .film("schnitt-b"), 5: .film("schnitt-a"),
         ]))
         words("von bisher 3")
+        tap("Alle Shots")
+        lookAtPeopleFirst()
         tap("Shot 3")
         tap("Autoframe")
         words("Autoframe geht hier, sobald das Ende dieses Shots gefunden ist.")

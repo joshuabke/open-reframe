@@ -27,7 +27,7 @@ final class ShotLooks {
             (done, count) = (wanted.count - missing.count, wanted.count)
             guard !missing.isEmpty else { return shots.similar(to: own, wanted.compactMap { looks[$0] }) }
             // A few at a time, so that nothing is lost if the sheet is closed.
-            for look in try await project.autoframe.looks(of: Array(missing.prefix(8))) { looks[look.shot] = look }
+            for look in try await project.autoframe().looks(of: Array(missing.prefix(8))) { looks[look.shot] = look }
             try Task.checkCancellation()
         }
     }

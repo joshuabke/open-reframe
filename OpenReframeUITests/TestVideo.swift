@@ -21,9 +21,15 @@ struct TestVideo {
         case across
         /// A picture of the film in the mockups, with people.
         case film(String)
+        /// The same, and a disc that goes to and fro quickly at the left edge.
+        case filmAndDisc(String)
 
         fileprivate var image: UIImage? {
-            guard case .film(let name) = self else { return nil }
+            let name: String
+            switch self {
+            case .film(let film), .filmAndDisc(let film): name = film
+            default: return nil
+            }
             let file = URL(filePath: #filePath).appending(path: "../../docs/mockups/iphone-app/img/\(name).jpg").standardized
             return UIImage(contentsOfFile: file.path(percentEncoded: false))
         }
@@ -54,6 +60,7 @@ struct TestVideo {
                 switch pictures[index] {
                 case nil: 0.4 + 0.3 * sin(Double(k) / 60)
                 case .across?: 0.05 + 0.8 * Double(k) / Double(length)
+                case .filmAndDisc?: 0.07 + 0.05 * sin(Double(k) / 3)
                 default: nil
                 }
             }
@@ -76,7 +83,7 @@ struct TestVideo {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            if case .film? = pictures[scene] { return pictures[scene]!.image!.draw(in: CGRect(origin: .zero, size: size)) }
+            if let film = pictures[scene]?.image { return film.draw(in: CGRect(origin: .zero, size: size)) }
             var random = SystemRandom(state: UInt64(scene + 1) &* 0x9E37_79B9_7F4A_7C15)
             let color = { (random: inout SystemRandom) in
                 UIColor(hue: .random(in: 0 ... 1, using: &random), saturation: 0.6, brightness: .random(in: 0.2 ... 0.9, using: &random), alpha: 1)

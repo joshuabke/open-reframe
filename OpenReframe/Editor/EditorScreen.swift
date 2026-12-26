@@ -110,10 +110,11 @@ struct EditorScreen: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
-    /// For the thumb, right above the bar. The one that is not always there is at the top, so the others stay where they are.
+    /// For the thumb, right above the bar. Those that are not always there are at the top, so the others stay where they are.
     private var buttons: some View {
         VStack(spacing: 2) {
             if editing.canShowOverlay { OverlayButton(editing: editing, isChoosing: $isChoosingOverlay) }
+            if editing.mode == .autoframe { AttentionButton(editing: editing) }
             PictureButton(icon: .iconReset, action: editing.centre).disabled(!editing.canCentre).accessibilityLabel("Ausschnitt zurücksetzen")
             lookButton
         }
@@ -128,7 +129,7 @@ struct EditorScreen: View {
 
     @ViewBuilder private var words: some View {
         if let notice = project.notice.text {
-            NoticeLabel(text: notice)
+            NoticeLabel(notice: project.notice, text: notice)
         } else if let message = editing.message {
             HStack(spacing: 8) {
                 switch message {
