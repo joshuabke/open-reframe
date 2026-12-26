@@ -190,6 +190,20 @@ struct CutSearchTests {
         }
     }
 
+    /// The dark or white pictures after a Cut are no gap but the new Shot itself, in which something small happens soon.
+    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)], [1, 2, 4]) func aShotThatBeginsDarkOrWhite(_ rate: FrameRate, _ after: Int) {
+        for look in 1 ... 6 {
+            let before = pictures([Scene(length: 40, look: 100 * look)])
+            let dark = pictures([Scene(length: 30, look: 100 * look + 1)]).map { $0.dark(0.1) }
+            // A small lamp goes on.
+            let lamp = dark.enumerated().map { $0.offset < after ? $0.element : $0.element.filled(rows: 8 ..< 12, columns: 40 ..< 46, 200) }
+            #expect(cuts(before + lamp, rate) == [40], "look \(look), lamp")
+            // A white studio, a little less white as somebody gets up in front of it.
+            let studio = (0 ..< 30).map { SmallPicture(even: 225).filled(rows: ($0 < after ? 27 : 26) ..< 36, columns: 10 ..< 60, 70) }
+            #expect(cuts(before + studio, rate) == [40], "look \(look), studio")
+        }
+    }
+
     @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)]) func aShortDissolveIsNoHardCut(_ rate: FrameRate) {
         for look in 1 ... 4 {
             for over in 2 ... 4 {
@@ -233,7 +247,9 @@ struct CutSearchTests {
         #expect(lit.share(without: lit.barred(rows: 0, columns: 18, onlyFirst: true).bars) == 1)
         let uneven = lit.barred(rows: 0, columns: 18, 34).mixed(with: lit, 0.1)
         #expect(uneven.share(without: uneven.bars) == 1)
-        #expect(lit.barred(rows: 0, columns: 16).bars == .init(rows: 0, columns: 16))
+        // Dark at both sides, but not equally far.
+        #expect(lit.share(without: lit.barred(rows: 0, columns: 14).barred(rows: 0, columns: 18, onlyFirst: true).bars) == 1)
+        #expect(lit.barred(rows: 0, columns: 16).bars == .init(top: 0, bottom: 0, left: 16, right: 16))
     }
 
     @Test func sensitivityIsOneNumber() {
@@ -278,6 +294,13 @@ extension SmallPicture {
     init(even brightness: UInt8) {
         let cells = Self.long * Self.short
         self.init(width: Self.long, height: Self.short, brightness: Array(repeating: brightness, count: cells), color: Array(repeating: 128, count: 2 * cells))
+    }
+
+    /// The same picture with one part in an even grey.
+    func filled(rows: Range<Int>, columns: Range<Int>, _ level: UInt8) -> SmallPicture {
+        var brightness = brightness
+        for row in rows { for column in columns { brightness[row * width + column] = level } }
+        return SmallPicture(width: width, height: height, brightness: brightness, color: color)
     }
 
     /// This share of the other picture, the rest of this one.

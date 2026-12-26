@@ -40,6 +40,31 @@ extension ProxyPass {
     }
 }
 
+struct ProxyFolderTests {
+    /// As version 3 wrote it, whose search knew less. Autoframe and the like read the finished films of old Projects, and
+    /// nothing makes those again. The search itself does not go on from there.
+    @Test func anOlderVersionStillSaysWhatItsFilmsAreFor() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (brightness, color) = (Data(repeating: 90, count: 64 * 36).base64EncodedString(), Data(repeating: 128, count: 2 * 64 * 36).base64EncodedString())
+        let picture = #"{"width":64,"height":36,"brightness":"\#(brightness)","color":"\#(color)"}"#
+        let state = #"""
+        {"plan":{"version":3,"sourceBytes":5000,"rate":"25","first":100,"end":400,"sensitivity":1},"filmBytes":3,"replacedFrames":0,
+        "search":{"sensitivity":1,"reach":2,"flash":7,"next":400,"last":\#(picture),"steps":[{"change":0.5,"likeness":1},{"change":30,"likeness":0.1}],
+        "hits":[{"frame":399,"step":{"change":30,"likeness":0.1},"around":{"change":0.5,"likeness":1},"before":\#(picture),"isFlash":false}],"cuts":[250]}}
+        """#
+        try Data(state.utf8).write(to: folder.appendingPathComponent("0000.json"))
+        try Data([1, 2, 3]).write(to: folder.appendingPathComponent("0000.mov"))
+        let proxy = ProxyFolder(url: folder)
+        let plan = try #require(proxy.plan(0))
+        #expect(plan.version == 3 && plan.range == 100 ..< 400 && plan.rate == FrameRate(25))
+        var now = plan
+        now.version = ProxyPlan.version
+        #expect(proxy.finished(now).count == 0)
+    }
+}
+
 extension FrameSourceTests {
     @Suite(.serialized, .needs(.metal)) struct Pass {
         /// Cancels a pass after so many frames, counted from the start of the Range.

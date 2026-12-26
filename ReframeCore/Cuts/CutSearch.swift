@@ -120,6 +120,8 @@ struct CutSearch: Codable, Equatable, Sendable {
             guard !isBlank, gap.length <= 2 * reach else { return }
             (before, between, frame, spread) = (gap.before, gap.length, next, 1 + Double(gap.length) / 2)
             change = picture.change(from: before) / used
+            // A small step is no way out of a gap. Then the new Shot itself began dark or white, and the hit there is exact.
+            guard step.change >= change / 2 else { return }
         } else {
             guard let lastButOne, let first = steps.last?.change else { return }
             // What lies between two pictures is as far from both together as they are from each other. If the first step is

@@ -156,7 +156,7 @@ A Cut is found like this:
 3. **Flash:** if a hit makes the picture nearly white, or a black one follows, and the picture from before is back within a quarter of a second, neither end of it is a Cut. Nearly white means that a quarter of it is as bright as it gets and hardly anything became darker. Back means that more than half of the edges lie in the same place again and less than half of the change is left. A short Shot between two pictures of the same camera is no flash.
 4. **Something in between:** the pictures on both sides are compared, if
    - the one between them is a mixture of both, as a change of the frame rate with blending leaves it. A mixture is as far from both together as they are from each other (15 % tolerance), and not nearly the later one. The Cut is on the first frame that shows mostly the new Shot. A dissolve over two pictures or more would look the same, only that the change goes on before or after, so the changes nearby count 2.5 times.
-   - one or two pictures between them are all black or white. Each may be stored several times, as above. The Cut is on the first frame after them. The longer the gap, the more anything has moved in it, so the changes nearby count half as much again for every frame in the gap.
+   - one or two pictures between them are all black or white. Each may be stored several times, as above. The Cut is on the first frame after them. The longer the gap, the more anything has moved in it, so the changes nearby count half as much again for every frame in the gap. The step out of the gap has to be at least half as large as the change across it. If it is not, the new Shot itself began dark or white, and its Cut stays where it was.
 
    The rest is as in 1 and 2. If the picture from before a flash is back, 3 comes first.
 5. **Black end:** a hit after which everything is black up to the end of the Range is not a Cut.
@@ -171,7 +171,7 @@ iOS takes decoder and writer away when the app goes to the background, and the p
 - the changes of the last frames, as many as the second check looks back, and the bars,
 - hits whose second check still needs frames that come later, each with the small picture from before it, in case it is a flash.
 
-A piece counts only when its film and its state are both completely written, the state last. The film is written first under a name of its own in every pass, and passes in the same folder run one after the other: one that was cancelled needs a moment to stop. If the disk is full, the finished pieces stay and the pass can go on later.
+A piece counts only when its film and its state are both completely written, the state last. Who only needs the film, such as Autoframe, reads nothing of the state but what the pass was asked for, so the films of an older version stay good. The film is written first under a name of its own in every pass, and passes in the same folder run one after the other: one that was cancelled needs a moment to stop. If the disk is full, the finished pieces stay and the pass can go on later.
 
 After every frame the pass reports how many are finished, and after every piece the Cuts that are certain by then. They are also in the state of the last finished piece. The pictures of the Shots come from the films. The last Shot has no end yet, and its middle would be another frame with every piece. So until then its picture comes from its first 300 frames.
 

@@ -63,28 +63,39 @@ struct SmallPicture: Equatable, Sendable {
     /// Rows and columns at each side that are bars.
     struct Bars: Codable, Equatable, Sendable {
         /// As good as endless.
-        static let all = Bars(rows: .max, columns: .max)
+        static let all = Bars(top: .max, bottom: .max, left: .max, right: .max)
 
-        var rows: Int
-        var columns: Int
+        var top: Int
+        var bottom: Int
+        var left: Int
+        var right: Int
 
-        func common(with other: Bars) -> Bars { Bars(rows: min(rows, other.rows), columns: min(columns, other.columns)) }
+        func common(with other: Bars) -> Bars {
+            Bars(top: min(top, other.top), bottom: min(bottom, other.bottom), left: min(left, other.left), right: min(right, other.right))
+        }
     }
 
-    /// Bars are of one even black, and equally wide on both sides. A dark scene seldom is.
+    /// Bars are of one even black.
     var bars: Bars {
         let level = Int(brightness[0])
         let isBar = { (cell: Int) in brightness[cell] <= Self.black && abs(Int(brightness[cell]) - level) <= 3 }
-        let rows = (0 ..< height / 2).prefix { row in [row, height - 1 - row].allSatisfy { row in (0 ..< width).allSatisfy { isBar(row * width + $0) } } }
-        let columns = (0 ..< width / 2).prefix { column in [column, width - 1 - column].allSatisfy { column in (0 ..< height).allSatisfy { isBar($0 * width + column) } } }
-        return Bars(rows: rows.count, columns: columns.count)
+        let isRow = { (row: Int) in (0 ..< width).allSatisfy { isBar(row * width + $0) } }
+        let isColumn = { (column: Int) in (0 ..< height).allSatisfy { isBar($0 * width + column) } }
+        let (rows, columns) = (0 ..< height / 2, 0 ..< width / 2)
+        return Bars(
+            top: rows.prefix(while: isRow).count, bottom: rows.prefix { isRow(height - 1 - $0) }.count,
+            left: columns.prefix(while: isColumn).count, right: columns.prefix { isColumn(width - 1 - $0) }.count
+        )
     }
 
-    /// How much of the picture lies between the bars. Black at all four sides is no bar but something small on black,
-    /// such as writing, and so is a very narrow picture.
+    /// How much of the picture lies between the bars. They are equally wide on both sides, but for a rounded cell: a stage
+    /// that is dark at its sides seldom is. Black at all four sides is no bar either but something small on black, such as
+    /// writing, and so is a very narrow picture.
     func share(without bars: Bars) -> Double {
-        guard (bars.rows > 0) != (bars.columns > 0) else { return 1 }
-        let share = max(0, 1 - 2 * Double(bars.rows) / Double(height)) * max(0, 1 - 2 * Double(bars.columns) / Double(width))
+        guard abs(bars.top - bars.bottom) <= 1, abs(bars.left - bars.right) <= 1 else { return 1 }
+        let (rows, columns) = (min(bars.top, bars.bottom), min(bars.left, bars.right))
+        guard (rows > 0) != (columns > 0) else { return 1 }
+        let share = max(0, 1 - 2 * Double(rows) / Double(height)) * max(0, 1 - 2 * Double(columns) / Double(width))
         return share >= 0.2 ? share : 1
     }
 
