@@ -255,6 +255,7 @@ A small app without a real interface ([tools/iphone-measure](../tools/iphone-mea
 | Does it encode 5952x3968 as HEVC, 8 and 10 bit? | the size "Maximum" |
 | Speed, memory and heat of a decode with a Proxy over 40 minutes in 4K | the pass over the Source, a warning before a long run |
 | Does iOS 26 offer the GPU to a continued processing task (`supportedResources`), and does decoding and encoding go on in the background? | whether the app has to stay open |
+| How fast can VideoToolbox, Accelerate and the CPU scale and crop there without the GPU, and how far are they from the drawing routine? | how the search and an export go on in the background |
 
 On a slow pan a soft spot is off by 0.005 px at most, measured in the tests. That is the rounding to 10 bit; without it the same sum is off by 0.0001 px.
 

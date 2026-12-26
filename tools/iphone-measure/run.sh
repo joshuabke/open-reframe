@@ -82,6 +82,7 @@ if [ $run = search ]; then
 	echo "Läuft. In der App bleiben, bis dort „Fertig“ steht."
 elif [ $run = everything ]; then
 	echo "Läuft. In der App bleiben, bis sie groß dazu auffordert: dann zum Home-Bildschirm, bis die Dynamic Island fertig meldet."
+	echo "Verschwindet die Messung dort vorher: App wieder öffnen, sie sagt, wie es weitergeht."
 else
 	echo "Läuft. Wenn die App es sagt: zum Home-Bildschirm wechseln und nach drei Minuten zurück."
 fi

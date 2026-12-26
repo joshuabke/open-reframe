@@ -107,12 +107,12 @@ final class MeasureModel {
             try? FileManager.default.removeItem(at: options.workDirectory)
             await away.finish()
             UIApplication.shared.isIdleTimerDisabled = false
-            if load == nil {
-                stage = .preparing
-                await prepareBackgroundLoad()
-            }
-            stage = .ready
+            stage = .preparing
             status = "Fertig"
+            // Needs the GPU, so not before the user is back.
+            while phase.isInBackground { try? await Task.sleep(for: .milliseconds(500)) }
+            if load == nil { await prepareBackgroundLoad() }
+            stage = .ready
         }
     }
 
