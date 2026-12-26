@@ -53,6 +53,41 @@ struct SmallPicture: Equatable, Sendable {
     private static let black: UInt8 = 40
     var isBlack: Bool { brightness.allSatisfy { $0 <= Self.black } }
 
+    /// Nothing but white, apart from black bars and what is left of an edge.
+    var isWhite: Bool {
+        let (rows, columns) = area(with: self)
+        let white = rows.reduce(0) { sum, row in sum + columns.count { brightness[row * width + $0] >= 200 } }
+        return 5 * white >= 4 * rows.count * columns.count
+    }
+
+    /// Rows and columns at each side that are bars.
+    struct Bars: Codable, Equatable, Sendable {
+        /// As good as endless.
+        static let all = Bars(rows: .max, columns: .max)
+
+        var rows: Int
+        var columns: Int
+
+        func common(with other: Bars) -> Bars { Bars(rows: min(rows, other.rows), columns: min(columns, other.columns)) }
+    }
+
+    /// Bars are of one even black, and equally wide on both sides. A dark scene seldom is.
+    var bars: Bars {
+        let level = Int(brightness[0])
+        let isBar = { (cell: Int) in brightness[cell] <= Self.black && abs(Int(brightness[cell]) - level) <= 3 }
+        let rows = (0 ..< height / 2).prefix { row in [row, height - 1 - row].allSatisfy { row in (0 ..< width).allSatisfy { isBar(row * width + $0) } } }
+        let columns = (0 ..< width / 2).prefix { column in [column, width - 1 - column].allSatisfy { column in (0 ..< height).allSatisfy { isBar($0 * width + column) } } }
+        return Bars(rows: rows.count, columns: columns.count)
+    }
+
+    /// How much of the picture lies between the bars. Black at all four sides is no bar but something small on black,
+    /// such as writing, and so is a very narrow picture.
+    func share(without bars: Bars) -> Double {
+        guard (bars.rows > 0) != (bars.columns > 0) else { return 1 }
+        let share = max(0, 1 - 2 * Double(bars.rows) / Double(height)) * max(0, 1 - 2 * Double(bars.columns) / Double(width))
+        return share >= 0.2 ? share : 1
+    }
+
     /// Almost white: a quarter of the picture is as bright as it gets, and next to nothing is darker than in the other.
     func isWashedOut(from other: SmallPicture) -> Bool {
         let (rows, columns) = area(with: other)

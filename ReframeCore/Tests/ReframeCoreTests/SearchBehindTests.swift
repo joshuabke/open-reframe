@@ -561,8 +561,10 @@ extension CutSearchTests {
             Scene(length: 60, look: 6, disturbances: [.fadeOut(over: 1, black: 20)]), Scene(length: 40, look: 7),
             Scene(length: 40, look: 8, disturbances: [.fadeOut(over: 1, black: 15)]),
         ]
-        let pictures = pictures(scenes), whole = cuts(pictures, rate)
-        #expect(whole.count >= 7)
+        let shots = self.pictures(scenes), gap = [SmallPicture(even: 16), SmallPicture(even: 235)]
+        // With a black and a white picture between two Shots, and once more as mixtures.
+        let pictures = Array(shots[..<38]) + gap + shots[38...] + converted(shots, (24, 25)), whole = cuts(pictures, rate)
+        #expect(whole.count >= 14)
         var search = CutSearch(first: 0, rate: rate)
         var (settled, wasOpen, wasWrong) = (0, false, false)
         for picture in pictures {
