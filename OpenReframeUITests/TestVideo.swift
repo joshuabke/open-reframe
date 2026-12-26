@@ -11,6 +11,8 @@ struct TestVideo {
     var size = CGSize(width: 640, height: 360)
     /// What is seen in some scenes, by their number. In all others a disc drifts over shapes.
     var pictures: [Int: Picture] = [:]
+    /// The file says HLG. The app goes by that.
+    var isHDR = false
 
     enum Picture {
         /// Shapes only: no Subject.
@@ -29,9 +31,15 @@ struct TestVideo {
 
     func write(to url: URL) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
-        ])
+        var settings: [String: Any] = [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height]
+        if isHDR {
+            settings[AVVideoColorPropertiesKey] = [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_2100_HLG,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020,
+            ]
+        }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: size.width, kCVPixelBufferHeightKey as String: size.height,

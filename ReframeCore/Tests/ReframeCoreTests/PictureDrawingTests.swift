@@ -168,7 +168,7 @@ func facts(
     // MARK: HDR
 
     /// Codes of 10 bit for light of the display in cd/m², red, green and blue of Rec.2020.
-    private func codes(_ light: [Double], isPQ: Bool) -> (Double, Double, Double) {
+    static func codes(_ light: [Double], isPQ: Bool) -> (Double, Double, Double) {
         let brightness = 0.2627 * light[0] + 0.678 * light[1] + 0.0593 * light[2]
         let signal = light.map { light in
             if isPQ {
@@ -183,9 +183,21 @@ func facts(
         return (64 + 876 * y, 512 + 896 * (signal[2] - y) / 1.8814, 512 + 896 * (signal[0] - y) / 1.4746)
     }
 
+    /// The same light in Rec.2020 instead of Rec.709 (BT.2087).
+    static func wide(_ light: [Double]) -> [Double] {
+        [[0.6274, 0.3293, 0.0433], [0.0691, 0.9195, 0.0114], [0.0164, 0.0880, 0.8956]].map { zip($0, light).reduce(0) { $0 + $1.0 * $1.1 } }
+    }
+
+    /// Codes of 8 bit that show light in Rec.709 as it is, with white on paper as white. True up to half of that.
+    static func rec709Codes(_ light: [Double]) -> [Double] {
+        let signal = light.map { pow($0 / 203, 1 / 2.4) }
+        let y = 0.2126 * signal[0] + 0.7152 * signal[1] + 0.0722 * signal[2]
+        return [16 + 219 * y, 128 + 224 * (signal[2] - y) / 1.8556, 128 + 224 * (signal[0] - y) / 1.5748]
+    }
+
     private func drawn(_ light: [Double], isPQ: Bool) throws -> [Double] {
         let picture = makePicture(32, 32, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange), result = makePicture(16, 16, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
-        let (y, cb, cr) = codes(light, isPQ: isPQ)
+        let (y, cb, cr) = Self.codes(light, isPQ: isPQ)
         picture.fill(y, cb, cr)
         let drawing = try PictureDrawing(facts(32, 32, tags: isPQ ? Self.pq : Self.hlg), to: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         #expect(drawing.tags == .rec709)
@@ -195,7 +207,7 @@ func facts(
 
     /// The same light looks the same, whether it was stored as HLG or as PQ.
     @Test func bothKindsOfHDRLookTheSame() throws {
-        #expect(abs(codes([203, 203, 203], isPQ: false).0 - 721) < 1 && abs(codes([203, 203, 203], isPQ: true).0 - 573) < 2)
+        #expect(abs(Self.codes([203, 203, 203], isPQ: false).0 - 721) < 1 && abs(Self.codes([203, 203, 203], isPQ: true).0 - 573) < 2)
         var greys: [Double] = []
         for light in [0.0, 1, 5, 20, 50, 100, 150, 203, 300, 500, 800, 1000] {
             let (hlg, pq) = (try drawn([light, light, light], isPQ: false), try drawn([light, light, light], isPQ: true))
@@ -218,14 +230,9 @@ func facts(
 
     /// The primaries are converted: a grey of Rec.2020 with a little red has more of it in the smaller Rec.709.
     @Test func coloursOfHDR() throws {
-        // Light in Rec.709 and the same in Rec.2020 (BT.2087).
-        let light = [80.0, 40, 30]
-        let wide = [[0.6274, 0.3293, 0.0433], [0.0691, 0.9195, 0.0114], [0.0164, 0.0880, 0.8956]].map { zip($0, light).reduce(0) { $0 + $1.0 * $1.1 } }
-        let signal = light.map { pow($0 / 203, 1 / 2.4) }
-        let y = 0.2126 * signal[0] + 0.7152 * signal[1] + 0.0722 * signal[2]
-        let expected = [16 + 219 * y, 128 + 224 * (signal[2] - y) / 1.8556, 128 + 224 * (signal[0] - y) / 1.5748]
+        let light = [80.0, 40, 30], expected = Self.rec709Codes(light)
         for isPQ in [false, true] {
-            let found = try drawn(wide, isPQ: isPQ)
+            let found = try drawn(Self.wide(light), isPQ: isPQ)
             #expect(zip(found, expected).allSatisfy { abs($0 - $1) <= 1.5 }, "\(found), not \(expected)")
         }
     }

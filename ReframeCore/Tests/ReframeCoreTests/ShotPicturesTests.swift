@@ -2,6 +2,7 @@
 
 import CoreGraphics
 import Foundation
+import ImageIO
 @testable import ReframeCore
 import Synchronization
 import Testing
@@ -47,6 +48,26 @@ extension FrameSourceTests {
                 let scenes = Array(colours.prefix(3))
                 #expect(min(difference(scenes[0], scenes[1]), difference(scenes[1], scenes[2]), difference(scenes[0], scenes[2])) > 12)
                 for (index, scene) in zip(3..., [0, 1, 1, 2]) { #expect(difference(colours[index], scenes[scene]) < 6, "\(shots[index])") }
+            }
+        }
+
+        /// The pictures for picking a part of a short video. Its next keyframe may be as far away as the whole of it.
+        @Test func picturesNoFartherOffThanAsked() async throws {
+            var video = TestVideo.constant((25, 1), timescale: 600, count: 40)
+            video.scenes = [Scene(length: 20, look: 1, objects: .none), Scene(length: 20, look: 2, objects: .none)]
+            video.isNumbered = false
+            try await video.use { url in
+                let source = try await Source(url: url)
+                var found: [Int: [Int]] = [:]
+                for await picture in source.pictures(at: [10, 30], within: 5, longSide: 80) {
+                    let file = url.deletingLastPathComponent().appending(path: "\(picture.frame).png")
+                    let target = try #require(CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil))
+                    CGImageDestinationAddImage(target, picture.image, nil)
+                    #expect(CGImageDestinationFinalize(target))
+                    found[picture.frame] = try await colour(file)
+                }
+                let (one, other) = (try #require(found[10]), try #require(found[30]))
+                #expect(difference(one, other) > 12, "\(found)")
             }
         }
 

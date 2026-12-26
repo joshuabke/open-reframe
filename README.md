@@ -16,7 +16,7 @@ Everything runs on the phone. There is no account, no server and no upload.
 - Move the crop in all shots at once
 - Split or join shots where a cut was missed or is wrong
 - Remember your videos and crops, so you can go on later
-- Ask which part you need before it starts on a long video
+- Work on the whole video or only on the part you need
 
 The screens are drawn in [docs/mockups](docs/mockups/iphone-app/notes.md).
 

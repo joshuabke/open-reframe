@@ -62,4 +62,13 @@ extension SourceFacts {
     var colorTags: ColorTags {
         ColorTags(primaries: colorPrimaries, transfer: transferFunction, matrix: yCbCrMatrix)
     }
+
+    /// HLG or PQ.
+    public var isHDR: Bool { colorTags.isHDR }
+
+    /// HDR needs 10 bit. What is drawn in fewer becomes Rec.709, and nothing but this decides that.
+    func becomesRec709(in depth: Int) -> Bool { isHDR && depth < 10 }
+
+    /// Whether a film in this codec is still in HDR. Never if the Source is not.
+    public func staysHDR(in codec: Export.Codec) -> Bool { isHDR && !becomesRec709(in: codec.depth) }
 }

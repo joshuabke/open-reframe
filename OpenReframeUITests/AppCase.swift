@@ -79,6 +79,12 @@ class AppCase: XCTestCase {
         button.tap()
     }
 
+    /// Imports the video of `launch` and takes the whole of it. The search begins.
+    func importVideo(line: UInt = #line) {
+        tap("Aus Dateien wählen", line: line)
+        tap("Weiter", line: line)
+    }
+
     /// The video at the top of the Library.
     func openFirstProject(line: UInt = #line) {
         guard !hasFailed else { return }
