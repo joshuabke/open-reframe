@@ -32,15 +32,13 @@ extension Editing {
         guard isMovementOpen else { return }
         endScrubbing()
         pause()
-        let formula = project.project.formula, before = (shots: shots, time: shot.time(with: formula))
-        change { [index, frame = player.frame] in $0.timed(index, end, at: frame, with: formula) }
-        // What it finds would come too late.
-        if shots != before.shots, isMovementSearched { project.autoframing.cancel() }
+        let formula = project.project.formula, before = shot.time(with: formula)
+        changeMovement { [index, frame = player.frame] in $0.timed(index, end, at: frame, with: formula) }
         pick(end)
         let time = shot.time(with: formula), place = secondsOfEnd(end)
         switch end {
-        case .start: say("Start bei \(place)" + (time.upperBound == before.time.upperBound ? "" : ", Ende am Ende des Shots"))
-        case .end: say("Ende bei \(place)" + (time.lowerBound == before.time.lowerBound ? "" : ", Start am Anfang des Shots"))
+        case .start: say("Start bei \(place)" + (time.upperBound == before.upperBound ? "" : ", Ende am Ende des Shots"))
+        case .end: say("Ende bei \(place)" + (time.lowerBound == before.lowerBound ? "" : ", Start am Anfang des Shots"))
         }
     }
 
@@ -52,8 +50,15 @@ extension Editing {
 
     func switchCurve() {
         let isSoft = shot.framing.timing.curve == .soft
-        change { [index] in $0.withCurve(isSoft ? .linear : .soft, at: index) }
+        changeMovement { [index] in $0.withCurve(isSoft ? .linear : .soft, at: index) }
         say(isSoft ? "Tempo jetzt linear" : "Tempo jetzt weich")
+    }
+
+    private func changeMovement(_ edit: (ShotList) -> ShotList) {
+        let before = shots
+        change(edit)
+        // What it finds would come too late.
+        if shots != before, isMovementSearched { project.autoframing.cancel() }
     }
 
     /// A single tap on the picture, on one of the boxes or beside them.
