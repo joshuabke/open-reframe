@@ -8,11 +8,13 @@ struct PictureButton: View {
     let icon: ImageResource
     var isOn = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         let fill: Color = isOn ? .frame : .onFrame.opacity(0.6)
         Button(action: action) {
             Icon(icon, size: 24)
+                .opacity(isEnabled ? 1 : 0.35)
                 .frame(minWidth: 36, minHeight: 36)
                 .foregroundStyle(isOn ? .onFrame : .overPicture)
                 .background(fill, in: .rect(cornerRadius: 10))
@@ -42,7 +44,8 @@ struct OverlayButton: View {
     }
 }
 
-/// The choice to the left of the button. Until it is closed, a tap anywhere else on the screen does nothing but that.
+/// The choice to the left of the button, up from there. Until it is closed, a tap anywhere else on the screen does nothing
+/// but that.
 struct OverlayChoosing: ViewModifier {
     let editing: Editing
     @Binding var isChoosing: Bool
@@ -58,8 +61,8 @@ struct OverlayChoosing: ViewModifier {
                         isChoosing = false
                     }
                     .accessibilityAction(.escape) { isChoosing = false }
-                    .padding(EdgeInsets(top: button.minY, leading: 8, bottom: 8, trailing: space.size.width - button.minX + 4))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(EdgeInsets(top: 8, leading: 8, bottom: space.size.height - button.maxY, trailing: space.size.width - button.minX + 4))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
             }
         }

@@ -11,7 +11,8 @@ extension Editing {
     func chooseMovement() {
         let isNew = shot.framing(in: .movement) == nil, formula = project.project.formula
         change { [index] in $0.withMovement(at: index, with: formula) }
-        if isNew { project.autoframing.findMovement(in: shot.frames) }
+        // Or it looks again, for example because the video ran on into the next Shot.
+        if isNew || project.autoframing.isMovementUnsearched(in: shot) { project.autoframing.findMovement(in: shot.frames) }
     }
 
     /// Shows the picture the end belongs to, so that the user sees what he puts the box around. Nil picks none, and the

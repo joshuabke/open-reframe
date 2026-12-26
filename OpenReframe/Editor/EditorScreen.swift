@@ -69,22 +69,12 @@ struct EditorScreen: View {
         }
         .overlay(alignment: .top) { EndTag(editing: editing) }
         .overlay(alignment: .topLeading) { zoomChip }
-        .overlay(alignment: .topTrailing) {
-            VStack(spacing: 4) {
-                lookButton
-                if editing.canShowOverlay { OverlayButton(editing: editing, isChoosing: $isChoosingOverlay) }
-            }
-            .padding(4)
-            .modifier(HiddenWhileDragging(editing: editing))
-        }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
-                words.dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                if let problem = project.searchProblem {
-                    SearchProblemMessage(project: project, problem: problem).dynamicTypeSize(...DynamicTypeSize.accessibility1).modifier(HiddenWhileDragging(editing: editing))
-                }
-                if let run = project.autoframing.run {
-                    RunMessage(project: project, run: run).dynamicTypeSize(...DynamicTypeSize.accessibility1).modifier(HiddenWhileDragging(editing: editing))
+                // Beside each other, so that no message covers the buttons or moves them away from the thumb.
+                HStack(alignment: .bottom, spacing: 0) {
+                    messages.frame(maxWidth: .infinity)
+                    buttons.padding(.trailing, 4).modifier(HiddenWhileDragging(editing: editing))
                 }
                 PlayBar(editing: editing).modifier(HiddenWhileDragging(editing: editing))
             }
@@ -107,6 +97,28 @@ struct EditorScreen: View {
             .padding(EdgeInsets(top: 4, leading: 8, bottom: 0, trailing: 0))
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .accessibilityLabel("Zoom \(Texts.zoom(editing.zoom)), tippen setzt zurück")
+        }
+    }
+
+    private var messages: some View {
+        VStack(spacing: 6) {
+            words
+            if let problem = project.searchProblem {
+                SearchProblemMessage(project: project, problem: problem).modifier(HiddenWhileDragging(editing: editing))
+            }
+            if let run = project.autoframing.run {
+                RunMessage(project: project, run: run).modifier(HiddenWhileDragging(editing: editing))
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    /// For the thumb, right above the bar. The one that is not always there is at the top, so the others stay where they are.
+    private var buttons: some View {
+        VStack(spacing: 4) {
+            if editing.canShowOverlay { OverlayButton(editing: editing, isChoosing: $isChoosingOverlay) }
+            PictureButton(icon: .iconReset, action: editing.centre).disabled(!editing.canCentre).accessibilityLabel("Ausschnitt zurücksetzen")
+            lookButton
         }
     }
 

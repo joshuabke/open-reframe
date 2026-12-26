@@ -106,6 +106,30 @@ struct SearchBehindTests {
         #expect(editor.zooms == [3, 1, 1, 1] && editor.frames.count == 4)
     }
 
+    /// Back to the centre is for what is found later as well, and one step.
+    @Test mutating func aPieceAfterAllShotsWentBackToTheCentre() {
+        editor.add(found([100], to: 300))
+        editor.edit { $0.allZoomed(to: 2) }
+        editor.edit { $0.allCentred() }
+        editor.add(found([100, 400], to: 600))
+        #expect(editor.zooms == [1, 1, 1])
+        editor.undo()
+        #expect(editor.zooms == [2, 2, 2])
+    }
+
+    /// The last Shot counts as soon as its end is known, also if that is where it ended before: "Mehr" counts the similar
+    /// Shots again when this changes.
+    @Test mutating func theLastShotCanBeComparedWhenTheSearchIsOver() {
+        editor.add(found([100, 400], to: 600))
+        #expect(editor.project.comparable(to: 0) == [0 ..< 100, 100 ..< 400])
+        #expect(editor.project.comparable(to: 400) == editor.frames)
+        editor.add(found([100, 400, 700], to: 900))
+        let (frames, before) = (editor.frames, editor.project.comparable(to: 0))
+        #expect(before == [0 ..< 100, 100 ..< 400, 400 ..< 700])
+        editor.finishSearch(cuts: [100, 400, 700])
+        #expect(editor.frames == frames && editor.project.comparable(to: 0) == frames)
+    }
+
     /// Every Shot there is was changed by hand. What will be found still follows.
     @Test mutating func allShotsWhenOnlyTheRestIsLeft() {
         editor.add(found([], to: 300))

@@ -51,13 +51,19 @@ struct MovingPanel: View {
         VStack(spacing: 0) {
             switch moving.kind {
             case .all:
-                words(Text("Zieh irgendwo in den Bildern, alle gehen mit. Mit zwei Fingern zoomst du. Einzeln geänderte bleiben."))
-                    .padding(.bottom, 4)
-                    .modifier(CropByVoice(name: "Ausschnitt aller Shots", zoom: moving.zoom, move: moving.move, zoomBy: moving.zoom(by:), reset: moving.resetZoom))
-                    .accessibilityIdentifier("moving-all")
+                HStack(spacing: 0) {
+                    words(Text("Zieh irgendwo in den Bildern, alle gehen mit. Mit zwei Fingern zoomst du. Einzeln geänderte bleiben."))
+                        .modifier(CropByVoice(name: "Ausschnitt aller Shots", zoom: moving.zoom, move: moving.move, zoomBy: moving.zoom(by:), reset: moving.resetZoom))
+                        .accessibilityIdentifier("moving-all")
+                    reset("Ausschnitte zurücksetzen")
+                }
+                .padding(.bottom, 4)
             case .one:
                 let shot = Text("Shot \(moving.picked + 1)").font(Lettering.strongHelp.font(for: min(typeSize, .accessibility1))).foregroundStyle(.text)
-                words(Text("Zieh den Rahmen, nur \(shot) ändert sich. Tippe oben auf den nächsten."))
+                HStack(spacing: 0) {
+                    words(Text("Zieh den Rahmen, nur \(shot) ändert sich. Tippe oben auf den nächsten."))
+                    reset("Ausschnitt zurücksetzen")
+                }
                 WholePicture(project: project, moving: moving, shot: project.project.shots[moving.picked], width: width)
             }
         }
@@ -68,8 +74,15 @@ struct MovingPanel: View {
     private func words(_ text: Text) -> some View {
         text.lettering(.help).foregroundStyle(.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(EdgeInsets(top: 9, leading: 16, bottom: 8, trailing: 16))
+            .padding(EdgeInsets(top: 9, leading: 16, bottom: 8, trailing: 4))
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    /// Puts back what is moved here.
+    private func reset(_ name: LocalizedStringKey) -> some View {
+        HeaderButton(icon: .iconReset, name: name, action: moving.reset).disabled(!moving.canReset)
+            .padding(.trailing, 6)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 

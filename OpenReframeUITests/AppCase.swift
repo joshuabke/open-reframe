@@ -119,10 +119,14 @@ class AppCase: XCTestCase {
         button.tap()
     }
 
+    /// For the first video of a test. In a fresh simulator on a slow runner more than a minute went by until it was read, or
+    /// until its first piece was ready, and then the app went on by itself.
+    static let firstVideo: TimeInterval = 180
+
     /// Imports the video of `launch` and takes the whole of it. The search begins.
     func importVideo(line: UInt = #line) {
         tap("Aus Dateien wählen", line: line)
-        tap("Weiter", line: line)
+        tap("Weiter", timeout: Self.firstVideo, line: line)
     }
 
     /// The video at the top of the Library.
@@ -145,7 +149,7 @@ class AppCase: XCTestCase {
 
     /// The first piece is there, so the editor has opened by itself. From there to the overview once the search is over.
     func overview(_ count: Int, line: UInt = #line) {
-        tap("Alle Shots", timeout: 180, line: line)
+        tap("Alle Shots", timeout: Self.firstVideo, line: line)
         // Right after the app is back on screen the simulator may lose a tap. The picture tells when that happened.
         let button = app.buttons["Alle Shots"].firstMatch
         if !hasFailed, !button.waitForNonExistence(timeout: 5) {
