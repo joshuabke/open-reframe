@@ -109,7 +109,7 @@ jobs:
           for lost in .build/screens/verloren-*; do
             if [[ -e "$lost" ]]; then echo "::warning title=Lost touch::$(basename "$lost" .png)"; fi
           done
-          # Those that the simulator broke off, by the time in the pictures. A lost touch that is not here is the app's fault.
+          # Those that the simulator broke off, by the time in the pictures. A lost touch not in here is probably the app's fault.
           xcrun simctl spawn "$SIMULATOR" log show --last 2h --style compact --predicate 'process == "backboardd"' > .build/backboardd.log || true
           {
             echo "$(wc -l < .build/backboardd.log) lines read"
