@@ -116,8 +116,13 @@ struct Problem: Equatable {
             help = "Lösch etwas, das du nicht mehr brauchst. Dann geht es an derselben Stelle weiter."
         } else {
             title = "Die Schnittsuche ist stehen geblieben"
-            reason = "„\(name)“ lässt sich an einer Stelle nicht weiter lesen."
-            help = "Versuch es noch einmal. Bleibt es dabei, ist die Datei wahrscheinlich beschädigt."
+            if error.isHang || error.isInterruption {
+                reason = "Beim Lesen von „\(name)“ ging es nicht weiter."
+                help = "Versuch es noch einmal."
+            } else {
+                reason = "„\(name)“ lässt sich an einer Stelle nicht weiter lesen."
+                help = "Versuch es noch einmal. Bleibt es dabei, ist die Datei wahrscheinlich beschädigt."
+            }
         }
     }
 }

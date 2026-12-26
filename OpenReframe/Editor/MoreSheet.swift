@@ -53,8 +53,10 @@ struct MoreSheet: View {
             }
             .buttonStyle(.tap)
         }
-        // If it does not work, the next step says so.
-        .task { similar = try? await editing.project.looks.similar(to: editing.shot.start).count }
+        // Counted again when Cuts are found meanwhile. If it does not work, the next step says so.
+        .task(id: editing.shots.map(\.frames)) {
+            if let found = try? await editing.project.looks.similar(to: editing.shot.start), !Task.isCancelled { similar = found.count }
+        }
     }
 
     private var similarDetail: LocalizedStringKey {

@@ -201,6 +201,57 @@ extension FrameSourceTests {
             }
         }
 
+        /// Right after `play` a player has its rate, but its clock still stands. If a piece is finished then, the next deck has
+        /// to wait for the clock, or it does not know when to start.
+        @Test func thePieceComesRightAfterPlay() async throws {
+            try await TestVideo.withSound(640).growing(20 ..< 625) { _, _, first in
+                let second = try await first.grown(to: 600)
+                for round in 0 ..< 5 {
+                    let decks = [first, second].map { PreviewDeck($0) { _, _ in } }
+                    for deck in decks {
+                        // So that the second one needs no time to get ready.
+                        await withCheckedContinuation { ready in deck.seek(to: deck === decks[0] ? 260 : 320) { ready.resume() } }
+                        #expect(await deck.player.preroll(atRate: 1))
+                    }
+                    decks[0].player.play()
+                    let clock = try #require(decks[0].item.timebase)
+                    #expect(decks[0].player.rate == 1 && clock.rate == 0, "it was too late for this test")
+                    let start = try #require(await decks[1].follow(decks[0]))
+                    // The clock goes on as it began, so that is still the right moment later.
+                    try await Task.sleep(for: .milliseconds(500))
+                    let end = clock.convertTime(second.clock.time(of: 320), to: CMClockGetHostTimeClock()).seconds
+                    print("round \(round): \(end - start) s off")
+                    #expect(abs(end - start) < 0.01)
+                    decks.forEach { $0.close() }
+                }
+            }
+        }
+
+        /// A Cut is found in front of the picture while a finger holds the Shot: the player goes back into it. What comes
+        /// behind the Shot must not be heard until it is there.
+        @Test func nothingIsHeardOnTheWayBack() async throws {
+            try await TestVideo.withSound(640).growing(0 ..< 620) { _, _, first in
+                let player = PreviewPlayer(first, at: 200)
+                try await player.watch { $0.frames.last == 200 }
+                player.play()
+                try await player.watch { _ in player.frame >= 210 }
+                let deck = try #require(player.deck)
+                #expect(deck.player.rate == 1)
+                player.repeated = 180 ..< 205
+                #expect(deck.player.rate == 0 && player.isPlaying)
+                try await player.watch { $0.frames.last.map { (185 ..< 205).contains($0) } ?? false }
+                #expect(player.deck === deck && deck.player.rate == 1)
+
+                // The same if the film grows by the frames that are to be repeated.
+                player.repeated = 400 ..< 420
+                try await player.watch { _ in player.frame >= 210 }
+                player.grow(to: try await first.grown(to: 600))
+                #expect(deck.player.rate == 0 && player.isPlaying)
+                try await player.watch { $0.frames.last.map { (405 ..< 420).contains($0) } ?? false }
+                player.close()
+            }
+        }
+
         /// The deck with the longer film is ready when a finger takes a Shot that ends before that is needed.
         @Test func aFingerTakesAShotBeforeThePieceEnds() async throws {
             try await TestVideo.withSound(640).growing(20 ..< 625) { _, _, first in

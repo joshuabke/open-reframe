@@ -21,6 +21,9 @@ struct SimilarSheet: View {
         _start = State(initialValue: editing.shot.start)
     }
 
+    /// That Shot. The editor may look at another one meanwhile: at the next, if a Cut is found in front of its picture.
+    private var index: Int { editing.shots.index(at: start) ?? editing.index }
+
     /// Without those in which a Cut was found meanwhile.
     private var found: [SimilarShot]? { all?.filter { editing.shots.index(of: $0.shot) != nil } }
 
@@ -31,8 +34,8 @@ struct SimilarSheet: View {
             Group {
                 if let found {
                     Text(found.isEmpty
-                        ? "Keiner sieht aus wie Shot \(editing.index + 1)."
-                        : "Diese Shots sehen aus wie Shot \(editing.index + 1). Tippe an, welche denselben Ausschnitt bekommen.")
+                        ? "Keiner sieht aus wie Shot \(index + 1)."
+                        : "Diese Shots sehen aus wie Shot \(index + 1). Tippe an, welche denselben Ausschnitt bekommen.")
                 } else if isBroken {
                     Text("Das hat nicht geklappt. Schließ das Blatt und versuch es noch einmal.")
                 } else {
@@ -79,7 +82,7 @@ struct SimilarSheet: View {
         if let index = shots.index(of: similar.shot) {
             let length = Texts.length(project.project.timeline.rate.seconds(of: similar.shot.count))
             VStack(alignment: .leading, spacing: 8) {
-                ShotPicture(project: project, frames: similar.shot, framing: isChosen ? editing.shot.framing : shots[index].framing)
+                ShotPicture(project: project, frames: similar.shot, framing: shots[isChosen ? self.index : index].framing)
                     .overlay(alignment: .topTrailing) { if isChosen { PenMark(kind: .chosen).padding(2) } }
                     .overlay { if isChosen { RoundedRectangle(cornerRadius: 7).inset(by: -3.25).stroke(.strong, lineWidth: 2.5) } }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -105,7 +108,7 @@ struct SimilarSheet: View {
             if found?.isEmpty != true {
                 Button("Auf \(Texts.shots(chosen.count)) anwenden") {
                     dismiss()
-                    editing.apply(to: chosen)
+                    editing.apply(from: start, to: chosen)
                 }
                 .buttonStyle(.wide(.main))
                 .disabled(chosen.isEmpty)

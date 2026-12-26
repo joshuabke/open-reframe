@@ -85,7 +85,12 @@ import AVFoundation
         }
         guard !isClosed, !deck.isClosed, item.status == .readyToPlay, player.status == .readyToPlay,
               await player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero), !isClosed, player.status == .readyToPlay,
-              await player.preroll(atRate: 1), !isClosed, !deck.isClosed, deck.player.rate == 1, let clock = deck.item.timebase else { return nil }
+              await player.preroll(atRate: 1) else { return nil }
+        // Right after `play` the other one has its rate, but its clock still stands. Nobody can say then when it gets there.
+        while !isClosed, !deck.isClosed, deck.player.rate == 1, deck.item.timebase?.rate == 0 {
+            guard (try? await Task.sleep(for: .milliseconds(5))) != nil else { return nil }
+        }
+        guard !isClosed, !deck.isClosed, deck.player.rate == 1, let clock = deck.item.timebase else { return nil }
         let host = CMClockGetHostTimeClock(), moment = clock.convertTime(start, to: host)
         guard moment.isValid, (moment - host.time).seconds > 0.02 else { return nil }
         player.setRate(1, time: start, atHostTime: moment)

@@ -13,7 +13,10 @@ final class Moving {
     /// The first frame of the Shot that moves alone. Its index may change when Cuts are found.
     private var first: Int
     /// Where the pictures are, for the fingers.
-    @ObservationIgnored let places = PicturePlaces()
+    @ObservationIgnored var places = PicturePlaces()
+    /// Where the tile of the search is. All fingers in the list come here, also one that wants to go on with a search that
+    /// has stopped.
+    @ObservationIgnored var placeOfSearch = CGRect.null
 
     /// What the fingers began with: the frame that says which Shot, and the Crop that follows them. There is none if all
     /// are to move and every Shot was changed by hand.
@@ -46,9 +49,10 @@ final class Moving {
     // MARK: Fingers
 
     /// The first finger comes down.
-    /// - Parameter shot: the first frame of the one whose picture is there, if all move. None between the pictures.
-    func begin(on shot: Int? = nil) {
+    /// - Parameter point: in the list, if all move.
+    func begin(at point: CGPoint? = nil) {
         dropDragging()
+        let shot = point.flatMap { places.shot(at: $0, in: shots) }
         let frame = kind == .one ? shots[picked].start : shot ?? shots.range.lowerBound
         let leader = kind == .one ? shots[picked] : shots.leader(seenAt: frame)
         (start, isOnPicture, isDropped) = ((frame, leader?.cropOfPicture(with: formula)), shot != nil, false)
@@ -84,6 +88,9 @@ final class Moving {
             }
         }
     }
+
+    /// - Parameter point: in the list.
+    func tapped(at point: CGPoint) { if project.searchProblem != nil, placeOfSearch.contains(point) { project.tryAgain() } }
 
     /// All fingers are lifted.
     func endDragging() {
@@ -140,16 +147,4 @@ final class Moving {
         project.undo()
         if kind == .one, let changed = shots.changedShot(since: old, near: first) { first = shots[changed].start }
     }
-}
-
-/// Where the pictures of the Shots are in the list that shows them. Nothing is drawn again when that changes.
-@MainActor
-final class PicturePlaces {
-    /// By the first frame of the Shot.
-    private var places: [Int: CGRect] = [:]
-
-    func set(_ place: CGRect?, of shot: Int) { places[shot] = place }
-    func shot(at point: CGPoint) -> Int? { places.first { $0.value.contains(point) }?.key }
-    /// All pictures have the same.
-    var size: CGSize { places.values.first?.size ?? .zero }
 }

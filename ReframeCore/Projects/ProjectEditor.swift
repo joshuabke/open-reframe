@@ -67,6 +67,18 @@ public struct ProjectEditor: Sendable {
         spread(change)
     }
 
+    /// What Autoframe has found, see `ShotList.withSuggestions`. One step for undo, or none if nobody sees a difference, for
+    /// example because only the ends of a Movement are new that is not switched on. They are kept all the same.
+    /// - Returns: whether something is seen.
+    public mutating func suggest(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> Bool {
+        endGesture()
+        let change = { (shots: ShotList) in shots.withSuggestions(found, since: start, asked: asked) }
+        let (old, new) = (project.shots, change(project.shots))
+        let isSeen = !zip(old, new).allSatisfy { $0.looks(like: $1) }
+        if isSeen { edit(change) } else { complete(change) }
+        return isSeen
+    }
+
     /// Everything that is no edit of the Shots: target ratio, Range, a search that starts or fails. If the Shots become
     /// others, the steps so far no longer fit and are dropped. Otherwise a gesture goes on.
     public mutating func update(_ change: (inout Project) -> Void) {

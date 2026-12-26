@@ -120,6 +120,45 @@ struct SuggestionTests {
         #expect(editor.project == project && !editor.canUndo)
     }
 
+    /// Autoframe looks again at a Project from before Movement: the Crop is the same, and only the ends of a Movement that
+    /// is not switched on are new. That is kept, but undo has nothing to take back.
+    @Test func whatNobodySeesIsNoStep() {
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        project.shots = list.withSuggestions([suggestion(0 ..< 30)], since: list)
+        let again = AutoframeResult(suggestions: [suggestion(0 ..< 30, movement: path)])
+        for asked in [nil, 0 ..< 30] {
+            var editor = ProjectEditor(project)
+            editor.edit { $0.dragged(2, x: 0.1, y: 0, with: formula) }
+            editor.undo()
+            let isSeen = editor.suggest(again, since: editor.project.shots, asked: asked)
+            #expect(!isSeen && !editor.canUndo && editor.canRedo && editor.project.shots[0].framing(in: .movement)?.path == path)
+            // It is in the other steps as well.
+            editor.redo()
+            #expect(editor.project.shots[2].isChangedByHand && editor.project.shots[0].framing(in: .movement)?.path == path)
+        }
+
+        // Another place, or another "?", is seen.
+        var certain = suggestion(0 ..< 30)
+        certain.confidence = 0.9
+        for other in [suggestion(0 ..< 30, 0.6), certain, suggestion(30 ..< 60)] {
+            var editor = ProjectEditor(project)
+            let isSeen = editor.suggest(AutoframeResult(suggestions: [other]), since: project.shots)
+            #expect(isSeen && editor.canUndo)
+            editor.undo()
+            #expect(editor.project == project)
+        }
+        // So is a "?" that goes. In Manual there is none.
+        let nobody = AutoframeResult(withoutSubject: [0 ..< 30])
+        var editor = ProjectEditor(project)
+        var isSeen = editor.suggest(nobody, since: project.shots)
+        #expect(isSeen && editor.canUndo)
+        project.shots = project.shots.withMode(.manual, at: 0)
+        editor = ProjectEditor(project)
+        isSeen = editor.suggest(nobody, since: project.shots, asked: 0 ..< 30)
+        #expect(!isSeen && !editor.canUndo && !editor.project.shots[0].hasSuggestion)
+    }
+
     /// The app says how many there are, also when the user has split or joined some of them while Autoframe was at work.
     @Test func onlyShotsThatAreStillThereCount() {
         let none = list.map(\.frames)

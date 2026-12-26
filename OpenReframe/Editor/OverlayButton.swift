@@ -78,7 +78,8 @@ private struct OverlayChoice: View {
             rows
             ScrollView { rows }
         }
-        .frame(width: min(width, 300))
+        // Less if there is no room for that beside the button.
+        .frame(maxWidth: min(width, 300))
         .foregroundStyle(.text)
         .background(.panel, in: .rect(cornerRadius: Look.radius))
         .clipShape(.rect(cornerRadius: Look.radius))

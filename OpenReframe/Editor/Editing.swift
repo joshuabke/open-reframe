@@ -39,8 +39,10 @@ final class Editing {
         set { if isOnMovement { looks.movement = newValue } else { looks.still = newValue } }
     }
     /// The Shot that is looked at is in Movement. While the video runs on into other Shots, nothing around the picture changes.
-    private var isOnMovement: Bool { player.isPlaying ? startedInMovement : mode == .movement }
+    var isOnMovement: Bool { isRunning ? startedInMovement : mode == .movement }
     private var startedInMovement = false
+    /// Also while a finger on the bar holds the video for a moment.
+    private var isRunning: Bool { player.isPlaying || scrubbing?.wasPlaying == true }
     var isMovementOpen: Bool { isOnMovement && mode == .movement }
     /// One end of a Movement, and the frame its Shot starts with. See `end`.
     var picked: (end: Framing.End, shot: Int)?
@@ -122,7 +124,8 @@ final class Editing {
             if !player.isPlaying { player.show(shots[held].end - 1) }
         }
         if now != index { index = now }
-        if !player.isPlaying { seeMode() }
+        project.autoframing.stopMovementSearch(unlessIn: shot.frames)
+        if !isRunning { seeMode() }
         // While a finger holds a Shot, the video does not run out of it.
         let repeated = isRepeating || isDragging ? shots[now].frames : nil
         if player.repeated != repeated { player.repeated = repeated }
@@ -171,7 +174,7 @@ final class Editing {
 
     var stretch: Stretch {
         if let scrubbing { return scrubbing.stretch }
-        if showsWholeVideo, !isMovementOpen { return Stretch(frames: there, share: Double(there.count) / Double(shots.range.count)) }
+        if showsWholeVideo, !isOnMovement { return Stretch(frames: there, share: Double(there.count) / Double(shots.range.count)) }
         let frames = shot.frames.clamped(to: there)
         // Nobody knows how long the last Shot will be.
         return Stretch(frames: frames, share: shot.end >= there.upperBound && there.upperBound < shots.range.upperBound ? 0.78 : 1)

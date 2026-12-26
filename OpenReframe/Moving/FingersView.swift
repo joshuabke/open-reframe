@@ -37,7 +37,7 @@ private final class FingersRecognizer: UIGestureRecognizer {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         for touch in touches {
-            if !fingers.isDown { moving.begin(on: isOnList ? moving.places.shot(at: touch.location(in: view)) : nil) }
+            if !fingers.isDown { moving.begin(at: isOnList ? touch.location(in: view) : nil) }
             fingers.down(touch.hash, at: point(touch), time: touch.timestamp)
         }
         // Two fingers never scroll.
@@ -57,7 +57,13 @@ private final class FingersRecognizer: UIGestureRecognizer {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        for touch in touches where fingers.up(touch.hash, time: touch.timestamp) == .tappedTwice { moving.resetZoom() }
+        for touch in touches {
+            switch fingers.up(touch.hash, time: touch.timestamp) {
+            case .tapped where isOnList: moving.tapped(at: touch.location(in: view))
+            case .tappedTwice: moving.resetZoom()
+            default: break
+            }
+        }
         if !fingers.isDown { state = state == .possible ? .failed : .ended }
     }
 
