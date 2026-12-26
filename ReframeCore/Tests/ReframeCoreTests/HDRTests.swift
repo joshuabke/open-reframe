@@ -146,7 +146,10 @@ extension FrameSourceTests {
         }
 
         /// Fast hands, a flash, a lamp that flickers and a Shot of a few frames, over the border of two pieces.
-        @Test(arguments: [hlg, pq]) func theSameCuts(_ tags: ColorTags) async throws {
+        ///
+        /// The Proxy from before is in Rec.709. A Project with it opens as it was. If its Proxy is made again, for example for
+        /// another part, it is in HDR, with the same Cuts, and no piece in Rec.709 stays among the new ones.
+        @Test(arguments: [hlg, pq]) func theSameCutsAsInAnOldProxy(_ tags: ColorTags) async throws {
             var video = TestVideo.constant((25, 1), timescale: 600, count: 400)
             (video.hdr, video.isNumbered) = (tags, false)
             video.scenes = [
@@ -155,9 +158,20 @@ extension FrameSourceTests {
                 Scene(length: 60, look: 6, disturbances: [.pan(at: 20, lasting: 4)]), Scene(length: 40, look: 7, disturbances: [.fadeOut(over: 10, black: 10)]),
             ]
             try await video.use { url in
-                let (source, folder) = (try await Source(url: url), url.deletingLastPathComponent())
-                let result = try await ProxyPass(source, folder: folder.appendingPathComponent("proxy")).run()
-                let before = try await ProxyPass(source.inRec709(folder.appendingPathComponent("before.mp4")), folder: folder.appendingPathComponent("before")).run()
+                let (source, folder) = (try await Source(url: url), url.deletingLastPathComponent()), proxy = folder.appendingPathComponent("proxy")
+                let before = try await ProxyPass(source.inRec709(folder.appendingPathComponent("before.mp4")), folder: proxy).run()
+                let film = try await PreviewFilm(source, range: 0 ..< 400, proxy: proxy)
+                #expect(source.facts.isHDR && film.facts.colorTags == .rec709 && film.facts.pixelFormat == eightBit)
+                try await withScreen(film) { #expect(!$0.wantsExtendedDynamicRangeContent) }
+                #expect(try await film.still(at: 310, longSide: 160).width == 160)
+
+                let (result, start) = try await ProxyPass(source, folder: proxy).runNoting()
+                #expect(start == 0)
+                #expect(result.films.count == 2)
+                for (film, length) in zip(result.films, [300, 100]) {
+                    let piece = try await Source(url: film, rate: FrameRate(25))
+                    #expect(piece.facts.colorTags == tags && piece.timeline.length == length)
+                }
                 #expect(result.cuts == [60, 140, 148, 238, 300, 360] && result.cuts == before.cuts, "\(result.cuts), \(before.cuts)")
             }
         }
@@ -165,8 +179,8 @@ extension FrameSourceTests {
         /// Faces, two people, something that moves and nothing at all, and what the Shots look like.
         @Test(.needs(.vision), arguments: [hlg, pq]) func theSameSuggestions(_ tags: ColorTags) async throws {
             let scenes = [
-                Scene(length: 30, still: .init(name: "schnitt-a")), Scene(length: 30, still: .init(name: "k01")), Scene(length: 30, still: .init(name: "k09")),
-                Scene(length: 60, look: 5, objects: .left), Scene(length: 40, look: 3, objects: .none), Scene(length: 100, look: 5, objects: .across),
+                Scene(length: 10, still: .init(name: "schnitt-a")), Scene(length: 30, still: .init(name: "k01")), Scene(length: 30, still: .init(name: "k09")),
+                Scene(length: 30, look: 5, objects: .left), Scene(length: 10, look: 3, objects: .none), Scene(length: 50, look: 5, objects: .across),
             ]
             var video = TestVideo.stills(scenes)
             video.hdr = tags
@@ -177,13 +191,13 @@ extension FrameSourceTests {
                 var found: [(cuts: [Int], result: AutoframeResult, looks: [ShotLook])] = []
                 for (name, source) in [("before", old), ("now", source)] {
                     let proxy = folder.appendingPathComponent(name)
-                    let cuts = try await ProxyPass(source, folder: proxy).run().cuts, shots = ShotList(range: 0 ..< 290, cuts: cuts).map(\.frames)
-                    let autoframe = Autoframe(proxy: proxy, range: 0 ..< 290, formula: formula, sourceRatio: source.facts.aspectRatio)
+                    let cuts = try await ProxyPass(source, folder: proxy).run().cuts, shots = ShotList(range: 0 ..< 160, cuts: cuts).map(\.frames)
+                    let autoframe = Autoframe(proxy: proxy, range: 0 ..< 160, formula: formula, sourceRatio: source.facts.aspectRatio)
                     found.append((cuts, try await autoframe.run(shots), try await autoframe.looks(of: shots)))
                 }
                 let (before, now) = (found[0], found[1])
                 #expect(now.cuts == before.cuts)
-                #expect(now.cuts == [30, 60, 90, 150, 190])
+                #expect(now.cuts == [10, 40, 70, 100, 110])
                 #expect(now.result.withoutSubject == before.result.withoutSubject && now.result.suggestions.map(\.shot) == before.result.suggestions.map(\.shot))
                 for (a, b) in zip(before.result.suggestions, now.result.suggestions) {
                     print("\(a.shot): \(a.crop.cx) \(a.confidence) \(a.doubts), now \(b.crop.cx) \(b.confidence) \(b.doubts)")
@@ -199,13 +213,13 @@ extension FrameSourceTests {
 
         /// The pictures of the Shots and of the sheet for a Cut have the colours they had, also in an upright film.
         @Test(arguments: [hlg, pq]) func thePicturesOfTheShots(_ tags: ColorTags) async throws {
-            var video = TestVideo.constant((25, 1), timescale: 600, count: 320)
+            var video = TestVideo.constant((25, 1), timescale: 600, count: 120)
             (video.width, video.height, video.rotation, video.hdr, video.isNumbered) = (1280, 720, 90, tags, false)
-            video.scenes = [Scene(length: 100, look: 1, objects: .none), Scene(length: 210, look: 2, objects: .none), Scene(length: 10, look: 3, objects: .none)]
+            video.scenes = [Scene(length: 40, look: 1, objects: .none), Scene(length: 70, look: 2, objects: .none), Scene(length: 10, look: 3, objects: .none)]
             try await video.use { url in
                 let (source, folder) = (try await Source(url: url), url.deletingLastPathComponent())
                 let old = try await source.inRec709(folder.appendingPathComponent("before.mp4"))
-                let shots = [20 ..< 100, 100 ..< 310, 310 ..< 320], range = 20 ..< 320
+                let shots = [20 ..< 40, 40 ..< 110, 110 ..< 120], range = 20 ..< 120
                 var pictures: [[CGImage]] = []
                 for (name, source) in [("before", old), ("now", source)] {
                     let (proxy, thumbs) = (folder.appendingPathComponent(name), ShotPictures(folder: folder.appendingPathComponent("thumbs-" + name)))
@@ -214,7 +228,7 @@ extension FrameSourceTests {
                     let film = try await PreviewFilm(source, range: range, proxy: proxy)
                     var own: [CGImage] = []
                     for shot in shots { own.append(try #require(await ShotPictures.load(thumbs.file(for: shot), longSide: 800))) }
-                    own.append(try await film.still(at: 315, longSide: 640))
+                    own.append(try await film.still(at: 115, longSide: 640))
                     pictures.append(own)
                 }
                 for (a, b) in zip(pictures[0], pictures[1]) {
@@ -235,27 +249,6 @@ extension FrameSourceTests {
             ))
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
             return pixels
-        }
-
-        /// A Project from before opens as it was. If its Proxy is made again, for example for another part, it is in HDR, and
-        /// no piece in Rec.709 stays among the new ones.
-        @Test func anOldProxyStillWorks() async throws {
-            var video = TestVideo.constant((25, 1), timescale: 600, count: 320)
-            video.hdr = hlg
-            try await video.use { url in
-                let (source, folder) = (try await Source(url: url), url.deletingLastPathComponent()), proxy = folder.appendingPathComponent("proxy")
-                _ = try await ProxyPass(source.inRec709(folder.appendingPathComponent("before.mp4")), folder: proxy).run()
-                let film = try await PreviewFilm(source, range: 0 ..< 320, proxy: proxy)
-                #expect(source.facts.isHDR && film.facts.colorTags == .rec709 && film.facts.pixelFormat == eightBit)
-                try await withScreen(film) { #expect(!$0.wantsExtendedDynamicRangeContent) }
-                #expect(try await film.still(at: 310, longSide: 160).width == 160)
-
-                let pass = try ProxyPass(source, folder: proxy)
-                let (result, start) = try await pass.runNoting()
-                #expect(start == 0)
-                for film in result.films { #expect(try await Source(url: film).facts.colorTags == hlg) }
-                #expect(try await result.numbers(FrameRate(25)) == Array(0 ..< 320))
-            }
         }
     }
 }
