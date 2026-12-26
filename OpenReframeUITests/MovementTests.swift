@@ -304,6 +304,8 @@ final class MovementTests: EditorCase {
         let set = try timing(1)
         picture("bewegung-zeit-ende")
         try audit()
+        // Whoever has set a time knows how it works.
+        XCTAssertFalse(message("Zieh Start und Ende dorthin, wo du sie haben willst. Mit zwei Fingern änderst du die Größe.").waitForExistence(timeout: 4))
 
         // Looking at the start leaves it where it is.
         pick(start, inBoxAt: first.start.cx)

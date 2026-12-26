@@ -33,6 +33,7 @@ extension Editing {
         endScrubbing()
         pause()
         let formula = project.project.formula, before = shot.time(with: formula)
+        hasMovedEnds = true
         changeMovement { [index, frame = player.frame] in $0.timed(index, end, at: frame, with: formula) }
         pick(end)
         let time = shot.time(with: formula), place = secondsOfEnd(end)

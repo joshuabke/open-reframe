@@ -47,7 +47,7 @@ final class Editing {
     /// One end of a Movement, and the frame its Shot starts with. See `end`.
     var picked: (end: Framing.End, shot: Int)?
     /// The user knows by now how it works.
-    private var hasMovedEnds = false
+    var hasMovedEnds = false
     /// The app whose interface the user wants to see over the picture.
     var overlay = Settings.overlay { didSet { Settings.overlay = overlay } }
     /// The bar runs over the whole video, not only over the Shot. That stays when another Shot is picked.
