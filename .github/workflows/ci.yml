@@ -96,6 +96,7 @@ jobs:
           ${{ matrix.tests }}
       # Which test failed and why, and the pictures under their own names.
       - name: Results
+        id: results
         if: always()
         run: |
           xcrun xcresulttool get test-results summary --path .build/ui.xcresult
@@ -105,15 +106,21 @@ jobs:
             while IFS=$'\t' read -r file name; do
               if [[ "$file" == *.png ]]; then cp ".build/attachments/$file" ".build/screens/${name%%_0_*}.png"; fi
             done
+          # Touches that a test had to repeat.
+          for lost in .build/screens/verloren-*; do
+            [[ -e "$lost" ]] || continue
+            echo "::warning title=Lost touch::$(basename "$lost" .png)"
+            echo "lost=true" >> "$GITHUB_OUTPUT"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: screens-${{ matrix.part }}
           path: .build/screens
-      # Everything Xcode knows about a failure, with what was on screen before it. `gh run download` makes a folder with this
-      # name, which Xcode opens.
+      # Everything Xcode knows about a failure or a lost touch, with what was on screen before it. `gh run download` makes a
+      # folder with this name, which Xcode opens.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() || steps.results.outputs.lost == 'true'
         with:
           name: ui-${{ matrix.part }}.xcresult
           path: .build/ui.xcresult

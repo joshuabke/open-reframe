@@ -21,7 +21,7 @@ class EditorCase: AppCase {
         swipe()
         // The simulator may lose a swipe. Then nothing at all has changed on the disk.
         guard let before, !happens(within: 5, { (try? project() as NSDictionary).map { $0 != before } ?? false }) else { return }
-        picture("ziehen-verloren")
+        lost("ziehen")
         swipe()
     }
 
@@ -45,7 +45,7 @@ class EditorCase: AppCase {
         app.swipeDown(velocity: .fast)
         guard !element.waitForNonExistence(timeout: 5) else { return }
         // The simulator once put a whole swipe into 7 ms. That moves nothing. The picture tells when it happens.
-        picture("wischen-verloren")
+        lost("wischen")
         app.swipeDown(velocity: .fast)
         XCTAssert(element.waitForNonExistence(timeout: 5), "the sheet did not close", line: line)
     }

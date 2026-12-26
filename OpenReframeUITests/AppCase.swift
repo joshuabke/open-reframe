@@ -129,10 +129,10 @@ class AppCase: XCTestCase {
     func importVideo(line: UInt = #line) {
         tap("Aus Dateien wählen", line: line)
         tap("Weiter", timeout: Self.firstVideo, line: line)
-        // The simulator may lose this tap too. Then the screen is still the same.
-        if !hasFailed, !app.buttons["Anderes Video"].firstMatch.waitForNonExistence(timeout: 5) {
-            picture("weiter-verloren")
-            tap("Weiter", line: line)
+        let other = app.buttons["Anderes Video"].firstMatch
+        if !hasFailed, !other.waitForNonExistence(timeout: 5) {
+            lost("weiter")
+            if other.exists { tap("Weiter", line: line) }
         }
     }
 
@@ -166,8 +166,8 @@ class AppCase: XCTestCase {
         // Right after the app is back on screen the simulator may lose a tap. The picture tells when that happened.
         let button = app.buttons["Alle Shots"].firstMatch
         if !hasFailed, !button.waitForNonExistence(timeout: 5) {
-            picture("tipp-verloren")
-            button.tap()
+            lost("tipp")
+            if button.exists { button.tap() }
         }
         wait("the end of the search", timeout: 180, line: line) { app.staticTexts["\(count) Shots"].exists && !isSearching }
     }
@@ -184,6 +184,16 @@ class AppCase: XCTestCase {
     }
 
     func picture(_ name: String) { if !hasFailed { attach(name) } }
+
+    /// The simulator sometimes loses a touch (#41), and the test repeats it. The picture says which one, and CI warns and keeps
+    /// everything Xcode knows: if it is always the same touch, the app is at fault.
+    func lost(_ touch: String) {
+        guard !hasFailed else { return }
+        lostTouches += 1
+        attach("verloren-\(touch)-\(lostTouches)-\(name)")
+    }
+
+    private var lostTouches = 0
 
     /// Of the whole screen: the app may not be running any more, and asking it then never ends.
     private func attach(_ name: String) {

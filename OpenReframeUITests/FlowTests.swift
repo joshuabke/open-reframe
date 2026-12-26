@@ -317,8 +317,8 @@ final class FlowTests: EditorCase {
         let tapVideo = { videos.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         tapVideo()
         if !videos.firstMatch.waitForNonExistence(timeout: 10) {
-            picture("fotos-verloren")
-            tapVideo()
+            lost("fotos")
+            if videos.firstMatch.exists { tapVideo() }
         }
         // iOS took the decoder away. The video is fine and need not be picked again.
         text("Das Video ließ sich nicht prüfen", timeout: 120)
