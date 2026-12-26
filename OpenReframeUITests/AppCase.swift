@@ -129,6 +129,11 @@ class AppCase: XCTestCase {
     func importVideo(line: UInt = #line) {
         tap("Aus Dateien wählen", line: line)
         tap("Weiter", timeout: Self.firstVideo, line: line)
+        // The simulator may lose this tap too. Then the screen is still the same.
+        if !hasFailed, !app.buttons["Anderes Video"].firstMatch.waitForNonExistence(timeout: 5) {
+            picture("weiter-verloren")
+            tap("Weiter", line: line)
+        }
     }
 
     /// The video at the top of the Library.
@@ -139,14 +144,20 @@ class AppCase: XCTestCase {
         card.tap()
     }
 
+    /// Whether the condition holds before the time is up. That is no failure.
+    func happens(within timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let end = Date.now + timeout
+        while !condition() {
+            if Date.now > end { return false }
+            RunLoop.current.run(until: .now + 0.2)
+        }
+        return true
+    }
+
     /// Waits until the condition holds.
     func wait(_ what: String, timeout: TimeInterval = 60, line: UInt = #line, until condition: () -> Bool) {
         guard !hasFailed else { return }
-        let end = Date.now + timeout
-        while !condition() {
-            if Date.now > end { return XCTFail("\(what) did not happen", line: line) }
-            RunLoop.current.run(until: .now + 0.2)
-        }
+        if !happens(within: timeout, condition) { XCTFail("\(what) did not happen", line: line) }
     }
 
     /// The first piece is there, so the editor has opened by itself. From there to the overview once the search is over.

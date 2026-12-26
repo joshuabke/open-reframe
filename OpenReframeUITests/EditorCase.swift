@@ -15,8 +15,14 @@ class EditorCase: AppCase {
 
     func drag(_ x: CGFloat, _ y: CGFloat = 0) {
         guard !hasFailed else { return }
+        let before = try? project() as NSDictionary
         let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1)
+        let swipe = { start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1) }
+        swipe()
+        // The simulator may lose a swipe. Then nothing at all has changed on the disk.
+        guard let before, !happens(within: 5, { (try? project() as NSDictionary).map { $0 != before } ?? false }) else { return }
+        picture("ziehen-verloren")
+        swipe()
     }
 
     /// The screen while the fingers are still down: no bar, and the whole picture in the corner.
