@@ -74,7 +74,7 @@ struct CutSearch: Codable, Equatable, Sendable {
         next = first
         reach = max(1, Int((rate.framesPerSecond / 24).rounded(.up)))
         flash = max(1, Int((rate.framesPerSecond / 4).rounded(.up)))
-        bars = BarMemory(length: Int(rate.framesPerSecond.rounded(.up)))
+        bars = BarMemory(length: Int((rate.framesPerSecond / 2).rounded(.up)))
     }
 
     mutating func add(_ picture: SmallPicture) {
@@ -159,13 +159,13 @@ struct CutSearch: Codable, Equatable, Sendable {
     }
 }
 
-/// The bars that were there all the time lately, for one to two seconds. So a scene that is dark at both sides for a
+/// The bars that were there all the time lately, for half a second to a whole one. So a scene that is dark at both sides for a
 /// moment has none.
 private struct BarMemory: Codable, Equatable {
-    /// So many pictures are one second.
+    /// So many pictures are half a second.
     let length: Int
     private(set) var narrowest = SmallPicture.Bars.all
-    /// Since the last full second.
+    /// Since the last full half second.
     private var coming = SmallPicture.Bars.all
     private var count = 0
 
