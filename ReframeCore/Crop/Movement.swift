@@ -68,10 +68,11 @@ extension MovementTiming {
 }
 
 extension ClosedRange<Int> {
-    /// The nearer end, if this frame is no further away from it than that. Otherwise the frame itself.
-    public func snapped(_ frame: Int, within reach: Double) -> Int {
+    /// The nearer end, if this frame is no further away from it than that and than a quarter of a second. Otherwise the
+    /// frame itself: in a long Shot a few points on the bar are seconds, and all of them must be within reach.
+    public func snapped(_ frame: Int, within reach: Double, at rate: FrameRate) -> Int {
         let nearer = abs(frame - lowerBound) <= abs(frame - upperBound) ? lowerBound : upperBound
-        return Double(abs(frame - nearer)) <= reach ? nearer : frame
+        return Double(abs(frame - nearer)) <= Swift.min(reach, rate.framesPerSecond / 4) ? nearer : frame
     }
 }
 

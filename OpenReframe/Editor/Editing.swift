@@ -181,13 +181,18 @@ final class Editing {
     }
 
     /// - Parameter position: on the bar, 0 to 1.
-    /// - Parameter reach: a share of the bar. So close to a mark of the Movement it goes there.
+    /// - Parameter reach: a share of the bar. So close to a mark of the Movement it goes there, see `snapped`.
     func scrub(to position: Double, reach: Double) {
-        if scrubbing == nil { (scrubbing, picked) = ((stretch, player.isPlaying), nil) }
+        if scrubbing == nil {
+            // What is held under the finger is what is seen now. The video may have run to its end in another Shot, and
+            // Autoframe may have changed this one.
+            if !player.isPlaying { seeMode() }
+            (scrubbing, picked) = ((stretch, player.isPlaying), nil)
+        }
         let stretch = stretch
         let last = Double(stretch.frames.count - 1)
         var frame = stretch.frames.lowerBound + Int((min(max(position / stretch.share, 0), 1) * last).rounded())
-        if let time = timeOnBar { frame = time.snapped(frame, within: reach / stretch.share * last) }
+        if let time = timeOnBar { frame = time.snapped(frame, within: reach / stretch.share * last, at: project.project.timeline.rate) }
         player.show(frame)
         follow()
     }

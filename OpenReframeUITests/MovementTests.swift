@@ -353,6 +353,47 @@ final class MovementTests: EditorCase {
         XCTAssertFalse(app.buttons[reverse].exists)
     }
 
+    /// The video began in a Shot without a Movement and stands still at its end in one with it. A finger on the bar finds
+    /// the marks there.
+    func testBarAfterTheEndOfTheVideo() throws {
+        try open(TestVideo(scenes: [50, 250], pictures: [0: .shapes, 1: .shapes]), count: 2)
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        mode.tap()
+        kept("the Movement", 2) { $0.mode == "movement" }
+        go(to: 0.4)
+        start.tap()
+        timed("the start", 2) { (145 ... 155).contains($0.first ?? 0) }
+        let set = position.value as? String, share = try Double(XCTUnwrap(timing(2).first) - 50) / 249
+
+        tap("Shot 1")
+        XCTAssertFalse(start.exists)
+        tap("Abspielen")
+        XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 10))
+        wait("the end of the video", timeout: 40) { app.buttons["Abspielen"].exists && app.buttons["Shot 2"].isSelected && start.exists }
+        XCTAssertNotEqual(position.value as? String, set)
+        // Beside the mark, and still close enough.
+        position.coordinate(withNormalizedOffset: CGVector(dx: share, dy: 0.5)).withOffset(CGVector(dx: 4, dy: 0)).tap()
+        wait("the mark", timeout: 5) { position.value as? String == set }
+    }
+
+    /// Autoframe has put its suggestion in the place of a Movement. The bar has its new length before a finger is on it, and
+    /// keeps it under the finger.
+    func testBarAfterAutoframe() throws {
+        try open(TestVideo(scenes: [50, 250], pictures: [0: .shapes, 1: .film("schnitt-a")]), count: 2)
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        mode.tap()
+        kept("the Movement", 2) { $0.mode == "movement" }
+        tap("Autoframe")
+        wait("the suggestion", timeout: 60) { (try? shots[1]["mode"] as? String) == "autoframe" }
+        XCTAssert(start.waitForNonExistence(timeout: 5))
+        position.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: position.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        let place = try XCTUnwrap(position.value as? String)
+        XCTAssert(["8,9", "9,0", "9,1"].contains { place.hasPrefix($0) }, "the finger was at nine tenths, the picture is at \(place)")
+    }
+
     /// The narrowest and lowest screen: two buttons beside each other, below the picture and not over the bar.
     func testLowScreen() throws {
         let file = try video(TestVideo(scenes: [150, 60], size: CGSize(width: 1920, height: 1080), pictures: [0: .film("k09")]), named: "Grachtenfilm_final.mov")

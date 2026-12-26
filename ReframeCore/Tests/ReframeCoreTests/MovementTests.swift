@@ -215,9 +215,13 @@ struct MovementTests {
 
     /// A finger on the bar that comes close to a mark goes there.
     @Test func snapping() {
-        #expect([26, 27, 30, 33, 34].map { (30 ... 120).snapped($0, within: 3) } == [26, 30, 30, 30, 34])
-        #expect([75, 116.0, 118, 122, 149].map { (30 ... 120).snapped(Int($0), within: 2.5) } == [75, 116, 120, 120, 149])
-        #expect((30 ... 45).snapped(38, within: 20) == 45 && (30 ... 45).snapped(37, within: 20) == 30 && (30 ... 45).snapped(31, within: 0) == 31)
+        let rate = FrameRate(25)
+        #expect([26, 27, 30, 33, 34].map { (30 ... 120).snapped($0, within: 3, at: rate) } == [26, 30, 30, 30, 34])
+        #expect([75, 117, 118, 122, 149].map { (30 ... 120).snapped($0, within: 2.5, at: rate) } == [75, 117, 120, 120, 149])
+        #expect((30 ... 40).snapped(36, within: 6, at: rate) == 40 && (30 ... 40).snapped(35, within: 6, at: rate) == 30 && (30 ... 45).snapped(31, within: 0, at: rate) == 31)
+        // On the bar of a long Shot it has more than a second to both sides, and still only a quarter of one counts.
+        #expect([1493, 1494, 1506, 1507].map { (1500 ... 2900).snapped($0, within: 32, at: rate) } == [1493, 1500, 1500, 1507])
+        #expect([1484, 1485].map { (1500 ... 2900).snapped($0, within: 32, at: FrameRate(60)) } == [1484, 1500])
     }
 
     @Test func eachIsOneStep() {
