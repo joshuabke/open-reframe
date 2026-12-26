@@ -48,7 +48,7 @@ final class PictureDrawing {
 
     private init(_ facts: SourceFacts, _ target: PlaneFormat?) throws {
         (self.facts, self.target) = (facts, target)
-        becomesRec709 = facts.colorTags.isHDR && target?.depth == 8
+        becomesRec709 = target.map { facts.becomesRec709(in: $0.depth) } ?? false
         tags = becomesRec709 ? .rec709 : facts.colorTags
 
         kernels = try Kernels.shared()
