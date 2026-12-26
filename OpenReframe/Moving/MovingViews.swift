@@ -75,15 +75,14 @@ struct MovingPanel: View {
         let layout = typeSize > .xLarge ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
         return layout(content)
             .frame(minHeight: 50)
+            // The list above gives way, not the words.
+            .fixedSize(horizontal: false, vertical: true)
             .padding(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 12))
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func words(_ text: Text) -> some View {
-        text.lettering(.help).foregroundStyle(.muted)
-            // The list above gives way, not the words.
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        text.lettering(.help).foregroundStyle(.muted).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Puts back what is moved here.
