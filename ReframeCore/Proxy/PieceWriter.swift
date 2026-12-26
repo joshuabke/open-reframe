@@ -59,6 +59,18 @@ actor PieceWriter {
     /// The frame after the last one written.
     private var end: Int
 
+    /// Encoding takes longer than drawing, and nobody shall wait for it. But an encoder that does not know this wish must not
+    /// be asked: the film would fail.
+    private static let hurry = kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality as String
+    private static let canHurry: Bool = {
+        var known: CFDictionary?
+        VTCopySupportedPropertyDictionaryForEncoder(
+            width: Int32(ProxyShape.longSide), height: 1080, codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+            encoderIDOut: nil, supportedPropertiesOut: &known
+        )
+        return (known as? [String: Any])?[hurry] != nil
+    }()
+
     /// - Parameter first: number of the frame the piece begins with.
     init(url: URL, facts: SourceFacts, rate: FrameRate, first: Int) throws {
         (self.rate, self.first, end) = (rate, first, first)
@@ -80,8 +92,7 @@ actor PieceWriter {
             AVVideoMaxKeyFrameIntervalKey: max(1, Int(rate.framesPerSecond / 2)),
             AVVideoAllowFrameReorderingKey: false,
         ]
-        // HEVC is slower to encode, and nobody shall wait for that.
-        if film.isHDR { compression[kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality as String] = true }
+        if film.isHDR, Self.canHurry { compression[Self.hurry] = true }
         let settings: [String: Any] = [
             AVVideoCodecKey: film.isHDR ? AVVideoCodecType.hevc : .h264, AVVideoWidthKey: shape.width, AVVideoHeightKey: shape.height,
             // Nothing about colour: the encoder takes that from the pictures.

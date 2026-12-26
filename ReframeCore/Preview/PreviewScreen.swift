@@ -31,7 +31,7 @@ import QuartzCore
         layer.colorspace = drawing.tags.colorSpace
         if drawing.tags.isHDR {
             // The numbers stay those of the film. The system knows the curve from the colour space and fits the light to the
-            // screen, as in its own player. White on paper is as bright as the white of the interface, and light shines above.
+            // screen, as in its own player. The white of the interface stays as it is, and light shines above it.
             layer.pixelFormat = .bgr10a2Unorm
             layer.wantsExtendedDynamicRangeContent = true
             // 10,000 cd/m² is the end of PQ. On which display a film was made its Proxy does not say, and neither does the export.
