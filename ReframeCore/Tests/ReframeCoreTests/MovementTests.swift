@@ -213,6 +213,13 @@ struct MovementTests {
         #expect(list.timed(0, .start, at: 30, with: formula) == list && list.withCurve(.linear, at: 0) == list && list.timed(9, .start, at: 30, with: formula) == list)
     }
 
+    /// A finger on the bar that comes close to a mark goes there.
+    @Test func snapping() {
+        #expect([26, 27, 30, 33, 34].map { (30 ... 120).snapped($0, within: 3) } == [26, 30, 30, 30, 34])
+        #expect([75, 116.0, 118, 122, 149].map { (30 ... 120).snapped(Int($0), within: 2.5) } == [75, 116, 120, 120, 149])
+        #expect((30 ... 45).snapped(38, within: 20) == 45 && (30 ... 45).snapped(37, within: 20) == 30 && (30 ... 45).snapped(31, within: 0) == 31)
+    }
+
     @Test func eachIsOneStep() {
         var project = Project.sample(length: 400)
         project.finishSearch(cuts: [150, 155])

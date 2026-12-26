@@ -93,7 +93,7 @@ struct PictureView: UIViewRepresentable {
             let shown = editing.shownOverlay
             // The bar must not lie on the text of the other app.
             let space = shown == nil ? bounds : bounds.divided(atDistance: PlayBar.height, from: .maxYEdge).remainder
-            let place = fitted(isWhole ? project.source.aspectRatio : project.targetRatio.value, in: space)
+            let place = fitted(isWhole ? project.source.aspectRatio : project.targetRatio.value, in: space, isRaised: isWhole)
             self.place = place
             let shot = project.shots.index(at: picture.frame).map { project.shots[$0] }
             let movement = editing.isMovementOpen && shot?.mode == .movement ? shot?.ends(with: project.formula) : nil
@@ -120,11 +120,13 @@ struct PictureView: UIViewRepresentable {
         }
 
         /// As large as possible, on whole pixels.
-        private func fitted(_ ratio: Double, in space: CGRect) -> CGRect {
+        /// - Parameter isRaised: above the middle, because the buttons lie below it. On a tall screen not right at the top.
+        private func fitted(_ ratio: Double, in space: CGRect, isRaised: Bool) -> CGRect {
             let (width, scale) = (min(space.width, space.height * ratio), traitCollection.displayScale)
             let round = { (length: CGFloat) in (length * scale).rounded() / scale }
             let size = CGSize(width: round(width), height: round(width / ratio))
-            return CGRect(x: round(space.midX - size.width / 2), y: round(space.midY - size.height / 2), width: size.width, height: size.height)
+            let up = isRaised ? min(space.height - size.height, 240) / 2 : 0
+            return CGRect(x: round(space.midX - size.width / 2), y: round(space.midY - size.height / 2 - up), width: size.width, height: size.height)
         }
 
         // MARK: Fingers

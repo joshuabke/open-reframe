@@ -41,8 +41,8 @@ final class Editing {
     /// The Shot that is looked at is in Movement. While the video runs on into other Shots, nothing around the picture changes.
     var isOnMovement: Bool { isRunning ? startedInMovement : mode == .movement }
     private var startedInMovement = false
-    /// Also while a finger on the bar holds the video for a moment.
-    private var isRunning: Bool { player.isPlaying || scrubbing?.wasPlaying == true }
+    /// A finger on the bar counts as well: it goes through other Shots, and the bar must not change under it.
+    private var isRunning: Bool { player.isPlaying || scrubbing != nil }
     var isMovementOpen: Bool { isOnMovement && mode == .movement }
     /// One end of a Movement, and the frame its Shot starts with. See `end`.
     var picked: (end: Framing.End, shot: Int)?
@@ -174,24 +174,31 @@ final class Editing {
 
     var stretch: Stretch {
         if let scrubbing { return scrubbing.stretch }
-        if showsWholeVideo, !isOnMovement { return Stretch(frames: there, share: Double(there.count) / Double(shots.range.count)) }
+        if showsWholeVideo { return Stretch(frames: there, share: Double(there.count) / Double(shots.range.count)) }
         let frames = shot.frames.clamped(to: there)
         // Nobody knows how long the last Shot will be.
         return Stretch(frames: frames, share: shot.end >= there.upperBound && there.upperBound < shots.range.upperBound ? 0.78 : 1)
     }
 
     /// - Parameter position: on the bar, 0 to 1.
-    func scrub(to position: Double) {
+    /// - Parameter reach: a share of the bar. So close to a mark of the Movement it goes there.
+    func scrub(to position: Double, reach: Double) {
         if scrubbing == nil { (scrubbing, picked) = ((stretch, player.isPlaying), nil) }
         let stretch = stretch
-        player.show(stretch.frames.lowerBound + Int((min(max(position / stretch.share, 0), 1) * Double(stretch.frames.count - 1)).rounded()))
+        let last = Double(stretch.frames.count - 1)
+        var frame = stretch.frames.lowerBound + Int((min(max(position / stretch.share, 0), 1) * last).rounded())
+        if let time = timeOnBar { frame = time.snapped(frame, within: reach / stretch.share * last) }
+        player.show(frame)
         follow()
     }
+
+    /// From the start to the end of the Movement, if the bar shows it. On the whole video both would lie on one spot.
+    var timeOnBar: ClosedRange<Int>? { isMovementOpen && !showsWholeVideo ? shot.time(with: project.project.formula) : nil }
 
     func endScrubbing() {
         guard let last = scrubbing else { return }
         scrubbing = nil
-        if last.wasPlaying { player.play() }
+        if last.wasPlaying { player.play() } else { seeMode() }
     }
 
     func step(seconds: Int) {

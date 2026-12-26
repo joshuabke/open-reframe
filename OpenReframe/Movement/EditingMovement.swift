@@ -27,10 +27,33 @@ extension Editing {
         player.show(min(end == .start ? time.lowerBound : time.upperBound, there.upperBound - 1))
     }
 
-    /// By its button, which lets go of an end that is picked already.
-    func switchEnd(_ end: Framing.End) {
-        dropDragging()
-        pick(self.end == end ? nil : end)
+    /// The Movement starts or ends where the video stands, and that end is picked.
+    func setTime(of end: Framing.End) {
+        guard isMovementOpen else { return }
+        endScrubbing()
+        pause()
+        let formula = project.project.formula, before = (shots: shots, time: shot.time(with: formula))
+        change { [index, frame = player.frame] in $0.timed(index, end, at: frame, with: formula) }
+        // What it finds would come too late.
+        if shots != before.shots, isMovementSearched { project.autoframing.cancel() }
+        pick(end)
+        let time = shot.time(with: formula), place = secondsOfEnd(end)
+        switch end {
+        case .start: say("Start bei \(place)" + (time.upperBound == before.time.upperBound ? "" : ", Ende am Ende des Shots"))
+        case .end: say("Ende bei \(place)" + (time.lowerBound == before.time.lowerBound ? "" : ", Start am Anfang des Shots"))
+        }
+    }
+
+    /// Since the first frame of the Shot, as on the bar.
+    func secondsOfEnd(_ end: Framing.End) -> String {
+        let project = project.project, time = shot.time(with: project.formula)
+        return Texts.length(project.timeline.rate.seconds(of: (end == .start ? time.lowerBound : time.upperBound) - shot.start))
+    }
+
+    func switchCurve() {
+        let isSoft = shot.framing.timing.curve == .soft
+        change { [index] in $0.withCurve(isSoft ? .linear : .soft, at: index) }
+        say(isSoft ? "Tempo jetzt linear" : "Tempo jetzt weich")
     }
 
     /// A single tap on the picture, on one of the boxes or beside them.

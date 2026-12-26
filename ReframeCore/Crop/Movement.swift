@@ -67,6 +67,14 @@ extension MovementTiming {
     }
 }
 
+extension ClosedRange<Int> {
+    /// The nearer end, if this frame is no further away from it than that. Otherwise the frame itself.
+    public func snapped(_ frame: Int, within reach: Double) -> Int {
+        let nearer = abs(frame - lowerBound) <= abs(frame - upperBound) ? lowerBound : upperBound
+        return Double(abs(frame - nearer)) <= reach ? nearer : frame
+    }
+}
+
 extension Shot {
     /// Both ends as they will be. In a still Shot they are the same.
     public func ends(with formula: CropFormula) -> (start: Crop, end: Crop) { formula.ends(framing, in: frames) }
