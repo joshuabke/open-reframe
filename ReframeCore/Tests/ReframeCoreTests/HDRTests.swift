@@ -182,7 +182,8 @@ extension FrameSourceTests {
                     found.append((cuts, try await autoframe.run(shots), try await autoframe.looks(of: shots)))
                 }
                 let (before, now) = (found[0], found[1])
-                #expect(now.cuts == before.cuts && now.cuts == [30, 60, 90, 150, 190])
+                #expect(now.cuts == before.cuts)
+                #expect(now.cuts == [30, 60, 90, 150, 190])
                 #expect(now.result.withoutSubject == before.result.withoutSubject && now.result.suggestions.map(\.shot) == before.result.suggestions.map(\.shot))
                 for (a, b) in zip(before.result.suggestions, now.result.suggestions) {
                     print("\(a.shot): \(a.crop.cx) \(a.confidence) \(a.doubts), now \(b.crop.cx) \(b.confidence) \(b.doubts)")
