@@ -1,8 +1,12 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
+import os
 import XCTest
 
 /// Starts the app with a Library of its own and lays the screens down as pictures, for a look next to the mockups.
+///
+/// No test is `async`: XCTest ends the others with their first failure, but an async one goes on, taps, and lets the app go
+/// on too. Then nobody can tell any more what was on screen. For async work there is `finished`.
 @MainActor
 class AppCase: XCTestCase {
     let app = XCUIApplication()
@@ -17,12 +21,30 @@ class AppCase: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    /// XCTest does not stop an async test after a failure. So nothing here waits, taps or takes pictures any more: they
-    /// would show another screen than their name says.
+    /// Should a test be async all the same, at least nothing here waits, taps or takes pictures after a failure: they would
+    /// show another screen than their name says.
     var hasFailed: Bool { (testRun?.totalFailureCount ?? 0) > 0 }
 
+    /// At the moment of the first failure, before anything else can happen on screen. Warnings of Xcode come here as well.
+    override func record(_ issue: XCTIssue) {
+        if issue.isFailure, Thread.isMainThread {
+            nonisolated(unsafe) let test = self
+            MainActor.assumeIsolated { test.attachFailure() }
+        }
+        super.record(issue)
+    }
+
+    private var isFailureAttached = false
+
+    private func attachFailure() {
+        guard !isFailureAttached else { return }
+        isFailureAttached = true
+        attach("fehler-\(name)")
+    }
+
     override func tearDown() async throws {
-        if hasFailed { attach("fehler-\(name)") }
+        // Only if the failure came from another thread, where no picture can be taken.
+        if hasFailed { attachFailure() }
         app.terminate()
         try? FileManager.default.removeItem(at: folder)
     }
@@ -61,10 +83,27 @@ class AppCase: XCTestCase {
         app.launch()
     }
 
-    func video(_ video: TestVideo, named name: String = "Test.mov") async throws -> URL {
+    func video(_ video: TestVideo, named name: String = "Test.mov") throws -> URL {
         let url = folder.appending(path: name)
-        try await video.write(to: url)
+        try finished { try await video.write(to: url) }
         return url
+    }
+
+    /// Waits for async work, so that the test itself need not be async.
+    func finished<Value: Sendable>(_ work: @escaping @Sendable () async throws -> Value) throws -> Value {
+        let result = OSAllocatedUnfairLock<Result<Value, any Error>?>(initialState: nil)
+        let done = expectation(description: "async work")
+        Task.detached {
+            do {
+                let value = try await work()
+                result.withLock { $0 = .success(value) }
+            } catch {
+                result.withLock { $0 = .failure(error) }
+            }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 600)
+        return try XCTUnwrap(result.withLock { $0 }).get()
     }
 
     func text(_ text: String, timeout: TimeInterval = 30, line: UInt = #line) {

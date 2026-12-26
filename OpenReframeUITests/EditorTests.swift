@@ -6,15 +6,15 @@ import XCTest
 /// From the Shots to the saved film, and what can come in between.
 final class EditorTests: EditorCase {
     /// Imports a video and waits for its Shots.
-    private func open(_ video: TestVideo, count: Int, stall: String? = nil, holdExport: Int? = nil, holdSaving: URL? = nil, look: Look = .dark, named name: String = "Test.mov") async throws {
-        let file = try await self.video(video, named: name)
+    private func open(_ video: TestVideo, count: Int, stall: String? = nil, holdExport: Int? = nil, holdSaving: URL? = nil, look: Look = .dark, named name: String = "Test.mov") throws {
+        let file = try self.video(video, named: name)
         launch(file: file, holdExport: holdExport, holdSaving: holdSaving, look: look)
         importVideo()
         overview(count)
     }
 
-    func testFromTheShotsToTheSavedFilm() async throws {
-        try await open(TestVideo(scenes: [90, 70, 110]), count: 3, named: "Hochzeit.mov")
+    func testFromTheShotsToTheSavedFilm() throws {
+        try open(TestVideo(scenes: [90, 70, 110]), count: 3, named: "Hochzeit.mov")
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["Rückgängig"].isEnabled)
@@ -81,8 +81,8 @@ final class EditorTests: EditorCase {
         tap("Exportieren")
         XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 180))
         let film = try XCTUnwrap(projectFolder).appending(path: "export.mp4")
-        let track = try await AVURLAsset(url: film).loadTracks(withMediaType: .video).first
-        let (size, length) = try await XCTUnwrap(track).load(.naturalSize, .timeRange)
+        let track = try finished { try await AVURLAsset(url: film).loadTracks(withMediaType: .video).first?.load(.naturalSize, .timeRange) }
+        let (size, length) = try XCTUnwrap(track)
         XCTAssertEqual(size, CGSize(width: 1080, height: 1920))
         XCTAssertEqual(length.duration.seconds, 270.0 / 25, accuracy: 0.001)
 
@@ -98,8 +98,8 @@ final class EditorTests: EditorCase {
     }
 
     /// The bar runs over the Shot or over the whole video, and stays so when another Shot is picked.
-    func testTheBar() async throws {
-        try await open(TestVideo(scenes: [90, 70, 110]), count: 3)
+    func testTheBar() throws {
+        try open(TestVideo(scenes: [90, 70, 110]), count: 3)
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 20))
         // Everything for the thumb is below the picture.
@@ -135,8 +135,8 @@ final class EditorTests: EditorCase {
     }
 
     /// The video goes on into the next Shot, and stays in one if that is wanted.
-    func testPlaying() async throws {
-        try await open(TestVideo(scenes: [50, 50, 100]), count: 3)
+    func testPlaying() throws {
+        try open(TestVideo(scenes: [50, 50, 100]), count: 3)
         tap("Von vorn ansehen")
         XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 20))
         wait("the next Shot", timeout: 30) { app.buttons["Shot 3"].isSelected }
@@ -169,8 +169,8 @@ final class EditorTests: EditorCase {
     }
 
     /// It is made again, and nothing the user did is lost.
-    func testDamagedPreviewCopy() async throws {
-        try await open(TestVideo(scenes: [90, 70, 200]), count: 3)
+    func testDamagedPreviewCopy() throws {
+        try open(TestVideo(scenes: [90, 70, 200]), count: 3)
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 20))
         drag(-120)
@@ -203,9 +203,9 @@ final class EditorTests: EditorCase {
     }
 
     /// Photos gets the film that was on screen, and nothing is said about the one that was made meanwhile.
-    func testNewFilmWhileTheLastOneIsSaved() async throws {
+    func testNewFilmWhileTheLastOneIsSaved() throws {
         let sign = folder.appending(path: "save"), taken = folder.appending(path: "save.mp4")
-        try await open(TestVideo(scenes: [60, 60]), count: 2, holdSaving: sign)
+        try open(TestVideo(scenes: [60, 60]), count: 2, holdSaving: sign)
         tap("Export")
         tap("Exportieren")
         XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 120))
@@ -231,8 +231,8 @@ final class EditorTests: EditorCase {
         text("Letzter Export")
     }
 
-    func testExportInTheBackground() async throws {
-        try await open(TestVideo(scenes: [90, 70, 110]), count: 3, holdExport: 100, named: "Grachtenfilm_final.mov")
+    func testExportInTheBackground() throws {
+        try open(TestVideo(scenes: [90, 70, 110]), count: 3, holdExport: 100, named: "Grachtenfilm_final.mov")
         tap("Export")
         tap("Exportieren")
         text("Video wird erstellt")
@@ -335,8 +335,8 @@ final class EditorTests: EditorCase {
         tap("Zurück")
     }
 
-    func testScreens() async throws {
-        let file = try await video(TestVideo(scenes: Self.scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
+    func testScreens() throws {
+        let file = try video(TestVideo(scenes: Self.scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
         launch(file: file)
         importVideo()
         overview(12)
@@ -358,8 +358,8 @@ final class EditorTests: EditorCase {
     }
 
     /// Only for a video in HDR the export says what becomes of it. The film is what it says.
-    func testExportOfHDR() async throws {
-        try await open(TestVideo(scenes: [90, 70], size: CGSize(width: 1920, height: 1080), isHDR: true), count: 2, named: "Grachtenfilm_final.mov")
+    func testExportOfHDR() throws {
+        try open(TestVideo(scenes: [90, 70], size: CGSize(width: 1920, height: 1080), isHDR: true), count: 2, named: "Grachtenfilm_final.mov")
         for look in Look.allCases {
             launch(look: look)
             openFirstProject()
@@ -379,17 +379,16 @@ final class EditorTests: EditorCase {
             tap("Exportieren")
             XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 180))
             let film = try XCTUnwrap(projectFolder).appending(path: "export.mp4")
-            let track = try await AVURLAsset(url: film).loadTracks(withMediaType: .video).first
-            let format = try await XCTUnwrap(track).load(.formatDescriptions).first
+            let format = try finished { try await AVURLAsset(url: film).loadTracks(withMediaType: .video).first?.load(.formatDescriptions).first }
             XCTAssertEqual(try XCTUnwrap(format).extensions[.transferFunction]?.propertyListRepresentation as? String, transfer)
             tap("Weiter bearbeiten")
         }
     }
 
     /// Tall, and nearly as high as it is wide.
-    func testOtherSources() async throws {
+    func testOtherSources() throws {
         for (name, size, target) in [("quelle-hochkant", CGSize(width: 360, height: 640), "1:1"), ("quelle-opengate", CGSize(width: 1080, height: 720), "9:16")] {
-            launch(file: try await video(TestVideo(scenes: [60, 60], size: size), named: name + ".mov"))
+            launch(file: try video(TestVideo(scenes: [60, 60], size: size), named: name + ".mov"))
             tap(target)
             importVideo()
             tap("Shot 2")
@@ -404,8 +403,8 @@ final class EditorTests: EditorCase {
         }
     }
 
-    func testAccessibility() async throws {
-        try await open(TestVideo(scenes: [60, 60]), count: 2)
+    func testAccessibility() throws {
+        try open(TestVideo(scenes: [60, 60]), count: 2)
         let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 10))

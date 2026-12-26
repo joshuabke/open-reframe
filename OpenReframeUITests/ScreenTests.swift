@@ -61,9 +61,9 @@ final class ScreenTests: AppCase {
         XCTAssert(app.buttons["Eigenes Format, 21:9"].isSelected)
     }
 
-    func testLongVideo() async throws {
+    func testLongVideo() throws {
         // Ten minutes in few pictures.
-        let file = try await video(
+        let file = try video(
             TestVideo(rate: 5, scenes: Array(repeating: 100, count: 30), size: CGSize(width: 320, height: 180)), named: "Grachtenfilm_final.mov"
         )
         for look in Look.allCases {
@@ -79,8 +79,8 @@ final class ScreenTests: AppCase {
     }
 
     /// As long as the one in the mockup, and it can start before the video is open.
-    func testShortVideo() async throws {
-        let file = try await video(TestVideo(scenes: Array(repeating: 140, count: 15)), named: "Grachtenfilm_final.mov")
+    func testShortVideo() throws {
+        let file = try video(TestVideo(scenes: Array(repeating: 140, count: 15)), named: "Grachtenfilm_final.mov")
         for look in Look.allCases {
             launch(file: file, look: look)
             if folders.isEmpty { tap("Aus Dateien wählen") } else { app.cells.buttons.firstMatch.tap() }
@@ -100,8 +100,8 @@ final class ScreenTests: AppCase {
         text("Gleich kannst du loslegen")
     }
 
-    func testAccessibility() async throws {
-        let file = try await video(TestVideo(scenes: [60, 60]))
+    func testAccessibility() throws {
+        let file = try video(TestVideo(scenes: [60, 60]))
         launch(file: file)
         text("Dein Video in einem anderen Format")
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])
