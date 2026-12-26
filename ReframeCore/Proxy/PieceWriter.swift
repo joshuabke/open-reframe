@@ -1,6 +1,7 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
+import VideoToolbox
 
 /// Size and direction of the Proxy.
 struct ProxyShape: Equatable, Sendable {
@@ -25,12 +26,13 @@ struct ProxyShape: Equatable, Sendable {
 
 extension SourceFacts {
     /// What the pictures of the Proxy are: stored and turned like those of the Source, smaller, and in the colours
-    /// `PictureDrawing` gives them.
-    var ofProxy: SourceFacts {
+    /// `PictureDrawing` gives them. HDR takes 10 bit, and those take HEVC.
+    /// - Parameter isHDR: as `ProxyPlan` says. False for an older Proxy, also if the Source is in HDR.
+    func ofProxy(isHDR: Bool) -> SourceFacts {
         let shape = ProxyShape(self)
         var facts = self
         (facts.width, facts.height, facts.pixelWidth, facts.pixelHeight) = (shape.width, shape.height, 1, 1)
-        (facts.codec, facts.bitDepth, facts.chroma, facts.isFullRange) = ("avc1", 8, .half, false)
+        (facts.codec, facts.bitDepth, facts.chroma, facts.isFullRange) = (isHDR ? "hvc1" : "avc1", isHDR ? 10 : 8, .half, false)
         facts.chromaLocation = kCVImageBufferChromaLocation_Left as String
         if becomesRec709(in: facts.bitDepth) {
             let tags = ColorTags.rec709
@@ -40,8 +42,8 @@ extension SourceFacts {
     }
 }
 
-/// Writes one piece of the Proxy: draws every picture smaller and in 8 bit, and encodes it. It works on a queue
-/// of its own, because most of its calls block.
+/// Writes one piece of the Proxy: draws every picture smaller, in 8 bit or in HDR, and encodes it. It works on a queue of
+/// its own, because most of its calls block.
 actor PieceWriter {
     private let queue = DispatchSerialQueue(label: "proxy.writer", qos: .userInitiated, autoreleaseFrequency: .workItem)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
@@ -50,6 +52,8 @@ actor PieceWriter {
     private let input: AVAssetWriterInput
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
     private let drawing: PictureDrawing
+    /// For the search for Cuts.
+    private let plain: PlainPictures
     private let rate: FrameRate
     private let first: Int
     /// The frame after the last one written.
@@ -58,33 +62,37 @@ actor PieceWriter {
     /// - Parameter first: number of the frame the piece begins with.
     init(url: URL, facts: SourceFacts, rate: FrameRate, first: Int) throws {
         (self.rate, self.first, end) = (rate, first, first)
-        let shape = ProxyShape(facts)
+        let (shape, film) = (ProxyShape(facts), facts.ofProxy(isHDR: facts.isHDR))
         // The film is turned for display, not its pictures.
         var stored = facts
         (stored.rotation, stored.isMirrored) = (0, false)
-        drawing = try PictureDrawing(stored, to: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+        drawing = try PictureDrawing(stored, to: film.pixelFormat)
+        plain = try PlainPictures(film)
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         // A frame lasts a whole number of ticks, also in the movie around the pictures.
         let timescale = rate.numerator * max(1, 600 / rate.numerator)
         writer.movieTimeScale = timescale
         let pixelsPerSecond = Double(shape.width * shape.height) * 30 * (rate.framesPerSecond / 30).squareRoot()
+        var compression: [String: Any] = [
+            AVVideoProfileLevelKey: film.isHDR ? kVTProfileLevel_HEVC_Main10_AutoLevel as String : AVVideoProfileLevelH264HighAutoLevel,
+            AVVideoAverageBitRateKey: Int(pixelsPerSecond / 10),
+            // Two keyframes a second, and no picture that waits for a later one: the editor jumps a lot.
+            AVVideoMaxKeyFrameIntervalKey: max(1, Int(rate.framesPerSecond / 2)),
+            AVVideoAllowFrameReorderingKey: false,
+        ]
+        // HEVC is slower to encode, and nobody shall wait for that.
+        if film.isHDR { compression[kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality as String] = true }
         let settings: [String: Any] = [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: shape.width, AVVideoHeightKey: shape.height,
+            AVVideoCodecKey: film.isHDR ? AVVideoCodecType.hevc : .h264, AVVideoWidthKey: shape.width, AVVideoHeightKey: shape.height,
             // Nothing about colour: the encoder takes that from the pictures.
-            AVVideoCompressionPropertiesKey: [
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-                AVVideoAverageBitRateKey: Int(pixelsPerSecond / 10),
-                // Two keyframes a second, and no picture that waits for a later one: the editor jumps a lot.
-                AVVideoMaxKeyFrameIntervalKey: max(1, Int(rate.framesPerSecond / 2)),
-                AVVideoAllowFrameReorderingKey: false,
-            ],
+            AVVideoCompressionPropertiesKey: compression,
         ]
         guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw CocoaError(.featureUnsupported) }
         input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.mediaTimeScale = timescale
         input.transform = shape.transform
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferPixelFormatTypeKey as String: film.pixelFormat,
             kCVPixelBufferWidthKey as String: shape.width, kCVPixelBufferHeightKey as String: shape.height,
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](), kCVPixelBufferMetalCompatibilityKey as String: true,
         ])
@@ -104,7 +112,7 @@ actor PieceWriter {
         if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) }
         guard let buffer else { throw failure }
         try drawing.draw(frame.pixelBuffer, Crop(cx: 0.5, cy: 0.5, w: 1, h: 1), into: buffer)
-        let small = try SmallPicture(buffer)
+        let small = try SmallPicture(plain.plain(buffer))
         guard adaptor.append(buffer, withPresentationTime: time(frame.number)) else { throw failure }
         end = frame.number + 1
         return small

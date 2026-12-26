@@ -19,10 +19,17 @@ import AVFoundation
     init(_ film: PreviewFilm, report: @escaping @MainActor (PreviewDeck, Event) -> Void) {
         self.film = film
         item = AVPlayerItem(asset: film.asset)
-        output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        var attributes: [String: any Sendable] = [
+            kCVPixelBufferPixelFormatTypeKey as String: film.facts.pixelFormat,
             kCVPixelBufferMetalCompatibilityKey as String: true, kCVPixelBufferIOSurfacePropertiesKey as String: [String: any Sendable](),
-        ])
+        ]
+        if film.facts.isHDR {
+            // Without this the system may turn it into something narrower.
+            attributes[AVVideoAllowWideColorKey] = true
+            output = AVPlayerItemVideoOutput(outputSettings: attributes)
+        } else {
+            output = AVPlayerItemVideoOutput(pixelBufferAttributes: attributes)
+        }
         item.add(output)
         player = AVPlayer(playerItem: item)
         // Everything is on the disk.

@@ -1,7 +1,9 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
+import CoreImage
 import VideoToolbox
+@testable import ReframeCore
 
 /// Recipe for a generated video. Every picture carries its number as blocks at the lower edge, see NumberStrip.
 struct TestVideo: Sendable {
@@ -17,6 +19,8 @@ struct TestVideo: Sendable {
     var pixelAspect = (across: 1, down: 1)
     /// Clockwise turn for display.
     var rotation = 0
+    /// HLG or PQ, in HEVC with 10 bit. What is white in the scenes is twice as bright as white on paper then.
+    var hdr: ColorTags?
 
     var timescale: Int32
     /// Start of every picture in ticks, and the end of the last one.
@@ -51,6 +55,7 @@ struct TestVideo: Sendable {
     func write(to url: URL) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         writer.movieTimeScale = timescale
+        let (codec, profile) = hdr == nil ? (codec, profile) : (.hevc, kVTProfileLevel_HEVC_Main10_AutoLevel as String)
 
         var compression: [String: Any] = [:]
         if codec == .h264 || codec == .hevc {
@@ -69,9 +74,9 @@ struct TestVideo: Sendable {
         var settings: [String: Any] = [
             AVVideoCodecKey: codec, AVVideoWidthKey: width, AVVideoHeightKey: height,
             AVVideoColorPropertiesKey: [
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+                AVVideoColorPrimariesKey: hdr?.primaries ?? AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: hdr?.transfer ?? AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: hdr?.matrix ?? AVVideoYCbCrMatrix_ITU_R_709_2,
             ],
         ]
         if !compression.isEmpty { settings[AVVideoCompressionPropertiesKey] = compression }
@@ -82,7 +87,7 @@ struct TestVideo: Sendable {
         video.mediaTimeScale = timescale
         video.transform = CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 180)
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferPixelFormatTypeKey as String: hdr == nil ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
             kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
         ])
@@ -97,6 +102,7 @@ struct TestVideo: Sendable {
         writer.startSession(atSourceTime: time(shown?.lowerBound ?? ticks[0]))
 
         let painter = Painter(width: width, height: height, scenes: scenes, isNumbered: isNumbered, rotation: rotation)
+        let light = hdr.map { Light($0, width, height) }
         for number in 0 ..< count {
             // The writer takes pictures only as long as the sound keeps up, and the other way round.
             try await writer.wait {
@@ -108,7 +114,8 @@ struct TestVideo: Sendable {
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
             guard let buffer else { throw Failure(description: "no buffer") }
-            painter.draw(number, into: buffer)
+            painter.draw(number, into: light?.canvas ?? buffer)
+            light?.render(into: buffer)
             guard adaptor.append(buffer, withPresentationTime: time(ticks[number])) else {
                 throw writer.error ?? Failure(description: "picture \(number) not taken")
             }
@@ -120,6 +127,25 @@ struct TestVideo: Sendable {
         writer.endSession(atSourceTime: time(shown?.upperBound ?? ticks[count]))
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? Failure(description: "not finished") }
+    }
+
+    /// Turns what the painter draws into HDR.
+    private struct Light {
+        let canvas: CVPixelBuffer
+        private let tags: ColorTags
+        private let context = CIContext(options: [.cacheIntermediates: false])
+
+        init(_ tags: ColorTags, _ width: Int, _ height: Int) {
+            var canvas: CVPixelBuffer?
+            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()] as CFDictionary, &canvas)
+            (self.canvas, self.tags) = (canvas!, tags)
+        }
+
+        func render(into buffer: CVPixelBuffer) {
+            let picture = CIImage(cvPixelBuffer: canvas, options: [.colorSpace: CGColorSpace(name: CGColorSpace.itur_709)!])
+            tags.mark(buffer)
+            context.render(picture.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: 1]), to: buffer, bounds: picture.extent, colorSpace: tags.colorSpace)
+        }
     }
 
     /// Writes the video to a folder that is deleted afterwards.

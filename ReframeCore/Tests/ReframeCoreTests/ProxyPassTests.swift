@@ -58,10 +58,20 @@ struct ProxyFolderTests {
         try Data([1, 2, 3]).write(to: folder.appendingPathComponent("0000.mov"))
         let proxy = ProxyFolder(url: folder)
         let plan = try #require(proxy.plan(0))
-        #expect(plan.version == 3 && plan.range == 100 ..< 400 && plan.rate == FrameRate(25))
+        #expect(plan.version == 3 && plan.isHDR == nil && plan.range == 100 ..< 400 && plan.rate == FrameRate(25))
         var now = plan
         now.version = ProxyPlan.version
         #expect(proxy.finished(now).count == 0)
+    }
+
+    /// Nothing changes for a Source that is not in HDR: what was stored about its pieces before still counts.
+    @Test func onlyHDRIsMentioned() throws {
+        var plan = ProxyPlan(sourceBytes: 5000, rate: FrameRate(25), first: 100, end: 400, sensitivity: 1)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        #expect(String(decoding: try encoder.encode(plan), as: UTF8.self) == #"{"end":400,"first":100,"rate":"25","sensitivity":1,"sourceBytes":5000,"version":5}"#)
+        plan.isHDR = true
+        #expect(String(decoding: try encoder.encode(plan), as: UTF8.self).contains(#""isHDR":true"#))
     }
 }
 
@@ -369,7 +379,7 @@ extension FrameSourceTests {
             }
         }
 
-        /// A picture of one colour as the film would show it, in 8 bit.
+        /// A picture of one colour as the search for Cuts sees it.
         func inTheProxy(_ y: Int, _ cb: Int = 512, _ cr: Int = 512, primaries: CFString, transfer: CFString, matrix: CFString) async throws -> SmallPicture {
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()] as CFDictionary, &buffer)
@@ -435,9 +445,10 @@ extension FrameSourceTests {
             }
         }
 
-        /// White on paper is 75 % of the signal in HLG and 58 % in PQ. Both look the same in the Proxy, and as in the film.
-        @Test(arguments: [(kCVImageBufferTransferFunction_ITU_R_2100_HLG as String, 721), (kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String, 573)])
-        func hdrBecomesRec709(_ transfer: String, _ white: Int) async throws {
+        /// White on paper is 75 % of the signal in HLG and 58 % in PQ. Both look the same to the search, and as in a film in
+        /// Rec.709.
+        @Test(.needs(.hevc10), arguments: [(kCVImageBufferTransferFunction_ITU_R_2100_HLG as String, 721), (kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String, 573)])
+        func theSearchSeesHDRInRec709(_ transfer: String, _ white: Int) async throws {
             let (primaries, matrix) = (kCVImageBufferColorPrimaries_ITU_R_2020, kCVImageBufferYCbCrMatrix_ITU_R_2020)
             var last = 0
             for y in [64, 200, 350, 500, white] {
@@ -470,10 +481,10 @@ extension FrameSourceTests {
                 let source = try await Source(url: original)
                 let proxy = try await Source(url: ProxyPass(source, folder: folder.appendingPathComponent("proxy")).run().films[0])
                 let whole = Export.Shot(frames: 0 ..< 5, framing: Framing(path: CropPath(still: KeyCrop(cx: 0.5, cy: 0.5, s: 1))))
-                _ = try await Export(source, shots: [whole], targetRatio: 16.0 / 9, size: .maximum).run(to: exported)
+                _ = try await Export(source, shots: [whole], targetRatio: 16.0 / 9, size: .maximum, codec: tags.isHDR ? .hevc : .h264).run(to: exported)
                 let film = try await Source(url: exported)
-                #expect((film.facts.width, film.facts.height, film.facts.bitDepth) == (320, 180, 8))
-                #expect(proxy.facts.colorTags == film.facts.colorTags && proxy.facts.colorTags == (tags.isHDR ? .rec709 : tags))
+                #expect((film.facts.width, film.facts.height, film.facts.bitDepth) == (320, 180, tags.isHDR ? 10 : 8))
+                #expect(proxy.facts.colorTags == film.facts.colorTags && proxy.facts.colorTags == tags && proxy.facts.pixelFormat == film.facts.pixelFormat)
                 var pictures: [[Int]] = []
                 for each in [proxy, film] {
                     for try await frame in each.frames(2 ..< 3) {
@@ -485,8 +496,8 @@ extension FrameSourceTests {
                     }
                 }
                 let off = zip(pictures[0], pictures[1]).map { abs($0 - $1) }.max()!
-                print("Proxy and film, \(tags.transfer ?? "no transfer"): \(off) of 255 apart")
-                #expect(off <= 2, "\(pictures)")
+                print("Proxy and film, \(tags.transfer ?? "no transfer"): \(off) of \(tags.isHDR ? 1023 : 255) apart")
+                #expect(off <= (tags.isHDR ? 6 : 2), "\(pictures)")
             }
         }
     }

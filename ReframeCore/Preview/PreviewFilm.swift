@@ -58,9 +58,8 @@ public struct PreviewFilm: @unchecked Sendable {
         let done = done < whole.count ? done / ProxyFolder.pieceLength * ProxyFolder.pieceLength : whole.count
         guard done > 0 else { throw CocoaError(.fileReadNoSuchFile) }
         let range = whole.lowerBound ..< whole.lowerBound + done
-        let clock = PreviewClock(range: range, rate: source.timeline.rate)
-        (self.range, self.whole, self.source, self.proxy, self.clock, facts) = (range, whole, source, proxy, clock, source.facts.ofProxy)
-        let films = ProxyFolder(url: proxy)
+        let (clock, films) = (PreviewClock(range: range, rate: source.timeline.rate), ProxyFolder(url: proxy))
+        (self.range, self.whole, self.source, self.proxy, self.clock, facts) = (range, whole, source, proxy, clock, source.facts.ofProxy(isHDR: films.plan(0)?.isHDR == true))
         guard let composition = last == nil ? AVMutableComposition() : last?.asset.mutableCopy() as? AVMutableComposition,
               let pictures = composition.tracks(withMediaType: .video).first
                   ?? composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
@@ -86,9 +85,13 @@ public struct PreviewFilm: @unchecked Sendable {
         asset = copy
     }
 
-    /// One picture as it is displayed, without a Crop.
+    /// One picture as it is displayed, without a Crop. In Rec.709, also from a film in HDR.
     /// - Parameter longSide: in pixels.
     public func still(at frame: Int, longSide: Int) async throws -> CGImage {
+        if facts.isHDR {
+            var pictures = ProxyPictures(proxy: proxy, range: whole, rate: clock.rate)
+            return try await pictures.image(of: frame, longSide: longSide)
+        }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: longSide, height: longSide)

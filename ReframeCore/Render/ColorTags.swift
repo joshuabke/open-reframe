@@ -36,8 +36,15 @@ struct ColorTags: Equatable, Sendable {
         return [SIMD4(1.660491, -0.587641, -0.072850, 0), SIMD4(-0.124550, 1.132900, -0.008350, 0), SIMD4(-0.018151, -0.100579, 1.118730, 0)]
     }
 
-    /// For a picture on the screen. Where the file says nothing or has a log curve, it is Rec.709, as in players.
+    /// For a picture on the screen. Where the file says nothing or has a log curve, it is Rec.709, as in players. HDR
+    /// without its primaries or its matrix is Rec.2020.
     var colorSpace: CGColorSpace {
+        if isHDR, primaries == nil || matrix == nil {
+            return ColorTags(
+                primaries: primaries ?? kCVImageBufferColorPrimaries_ITU_R_2020 as String, transfer: transfer,
+                matrix: matrix ?? kCVImageBufferYCbCrMatrix_ITU_R_2020 as String
+            ).colorSpace
+        }
         var attachments: [CFString: CFString] = [:]
         attachments[kCVImageBufferColorPrimariesKey] = primaries as CFString?
         attachments[kCVImageBufferTransferFunctionKey] = transfer as CFString?

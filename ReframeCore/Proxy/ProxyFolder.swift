@@ -14,6 +14,9 @@ struct ProxyPlan: Codable, Equatable, Sendable {
     var first: Int
     var end: Int
     var sensitivity: Double
+    /// The films are in HDR, like the Source. Nil and not false for all others, so what is stored about them stays as it was,
+    /// and films from before there were any in HDR are not continued in HDR.
+    var isHDR: Bool?
 
     var range: Range<Int> { first ..< end }
 }
