@@ -25,9 +25,15 @@ extension Project {
         return Film(width: width, height: height, fitsH264: Export.fitsH264(width, height, timeline.rate))
     }
 
-    /// Pixels of the Source across the smallest Crop of a Shot. Fewer than the film has across make it soft.
-    public func pixelsAcross(_ shot: Shot) -> Int {
-        let formula = formula, ends = formula.ends(shot.framing.path, zoom: shot.framing.zoom, of: shot.count)
-        return 2 * Int((Double(film(.maximum).width) * min(ends.start.w, ends.end.w) / formula.w / 2).rounded())
+    /// Pixels of the Source across the smallest Crop of a Shot, or across one end of a Movement. Fewer than the film has
+    /// across make it soft.
+    public func pixelsAcross(_ shot: Shot, at end: Framing.End? = nil) -> Int {
+        let formula = formula, ends = shot.ends(with: formula)
+        let width = switch end {
+        case .start?: ends.start.w
+        case .end?: ends.end.w
+        case nil: min(ends.start.w, ends.end.w)
+        }
+        return 2 * Int((Double(film(.maximum).width) * width / formula.w / 2).rounded())
     }
 }

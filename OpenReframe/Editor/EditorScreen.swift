@@ -57,13 +57,17 @@ struct EditorScreen: View {
     private var picture: some View {
         ZStack {
             Color.stage
-            PictureView(editing: editing, project: project.project, look: editing.look, overlay: editing.shownOverlay, isDragging: editing.isDragging)
+            PictureView(
+                editing: editing, project: project.project, look: editing.look, overlay: editing.shownOverlay,
+                isDragging: editing.isDragging, isMovement: editing.isMovementOpen, end: editing.end
+            )
                 .modifier(CropByVoice(
-                    name: "Ausschnitt von Shot \(editing.index + 1)", zoom: editing.zoom, crop: project.project.crop(at: editing.shot.start),
+                    name: editing.nameOfCrop, zoom: editing.zoom, crop: editing.cropToMove,
                     move: editing.move, zoomBy: editing.zoom(by:), reset: editing.resetZoom
                 ))
                 .accessibilityIdentifier("picture")
         }
+        .overlay(alignment: .top) { EndTag(editing: editing) }
         .overlay(alignment: .topLeading) { zoomChip }
         .overlay(alignment: .topTrailing) {
             VStack(spacing: 4) {
@@ -127,6 +131,13 @@ struct EditorScreen: View {
                 case .unsure(let reason):
                     PenMark(kind: .unsure, size: 19)
                     Text(verbatim: reason).accessibilityLabel("Autoframe war hier unsicher: \(reason)")
+                case .limited(let limit):
+                    if limit == .edge { Icon(.iconEdge, size: 18) }
+                    Text(limit.words)
+                case .searching:
+                    Text("Sucht eine Bewegung, die passt")
+                case .howToMove:
+                    Text("Zieh Start und Ende dorthin, wo du sie haben willst. Mit zwei Fingern änderst du die Größe.")
                 case .waiting:
                     WaitingWords(project: project)
                 }

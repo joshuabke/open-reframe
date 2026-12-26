@@ -56,11 +56,13 @@ jobs:
       matrix:
         include:
           - part: import
-            tests: -skip-testing:OpenReframeUITests/EditorTests -skip-testing:OpenReframeUITests/SearchTests -skip-testing:OpenReframeUITests/AutoframeTests
+            tests: -skip-testing:OpenReframeUITests/EditorTests -skip-testing:OpenReframeUITests/SearchTests -skip-testing:OpenReframeUITests/AutoframeTests -skip-testing:OpenReframeUITests/MovementTests
           - part: search
             tests: -only-testing:OpenReframeUITests/SearchTests
+          - part: movement
+            tests: -only-testing:OpenReframeUITests/MovementTests -only-testing:OpenReframeUITests/AutoframeTests
           - part: editor
-            tests: -only-testing:OpenReframeUITests/EditorTests -only-testing:OpenReframeUITests/AutoframeTests
+            tests: -only-testing:OpenReframeUITests/EditorTests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,8 +85,9 @@ jobs:
         run: >
           xcodebuild build -quiet -project OpenReframe.xcodeproj -scheme OpenReframe -configuration Release
           -destination generic/platform=iOS -derivedDataPath .build/release CODE_SIGNING_ALLOWED=NO
-      # For the test that picks it there.
+      # For the test that picks it there, and to have Photos ready for the films that are saved. That takes minutes.
       - name: Video in Photos
+        if: matrix.part == 'import' || matrix.part == 'editor'
         run: xcrun simctl addmedia "$SIMULATOR" "$PWD/ReframeCore/Tests/ReframeCoreTests/TestVideo/long-b-groups.mov"
       - name: UI tests
         run: >

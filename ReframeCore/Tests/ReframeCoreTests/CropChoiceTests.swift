@@ -20,6 +20,11 @@ private func change(_ cells: [Int] = [], shift: Double = 0, isLost: Bool = false
 private func search(
     _ count: Int = 10, source: Double = 16.0 / 9, target: Double = 9.0 / 16, _ sighting: (Int) -> Sighting
 ) -> CropChoice.Result? {
+    // It throws only when it is cancelled.
+    try? look(count, source: source, target: target, sighting).result()
+}
+
+private func look(_ count: Int, source: Double = 16.0 / 9, target: Double = 9.0 / 16, _ sighting: (Int) -> Sighting) -> CropChoice {
     let sightings = (0 ..< count).map { index in
         var sighting = sighting(index)
         sighting.frame = 8 * index
@@ -27,8 +32,7 @@ private func search(
         return sighting
     }
     let formula = CropFormula(sourceRatio: source, targetRatio: target, rate: FrameRate(24))
-    // It throws only when it is cancelled.
-    return try? CropChoice(formula: formula, sourceRatio: source, count: 8 * (count - 1) + 1, sightings: sightings).result()
+    return CropChoice(formula: formula, sourceRatio: source, count: 8 * (count - 1) + 1, sightings: sightings)
 }
 
 /// Where there is a Subject. Without one, nothing about the Confidence is true.
@@ -382,5 +386,27 @@ struct CropChoiceTests {
         let back = choice(21) { index in Sighting(frame: 0, faces: [face(0.2 + 0.06 * Double(min(index, 20 - index)))]) }
         #expect(back.movement == nil)
         #expect(choice(15) { _ in Sighting(frame: 0, faces: [face(0.4)]) }.movement == nil)
+    }
+
+    /// Two columns of cells that go from one place to another without a person.
+    private func things(_ count: Int = 25, shift: Double = 0, faces: [Sighting.Face] = [], _ place: (Double) -> Double = { 0.1 + 0.8 * $0 }) throws -> CropPath? {
+        try look(count) { index in
+            let column = Int(place((Double(index) - 0.5) / Double(count - 1)) * 32)
+            return Sighting(frame: 0, faces: faces, change: index > 0 ? change([5, 6, 7, 8].flatMap { [$0 * 32 + column - 1, $0 * 32 + column] }, shift: shift) : nil)
+        }.movement()
+    }
+
+    @Test func somethingThatGoesThroughThePicture() throws {
+        let path = try #require(try things())
+        #expect(path.start.cx < 0.25 && path.end.cx > 0.75 && path.start.s == 1 && path.end.s == 1 && path.start.cy == 0.5)
+        let back = try #require(try things { 0.9 - 0.8 * $0 })
+        #expect(back.start.cx > 0.75 && back.end.cx < 0.25)
+        #expect(try things(6) == nil, "too short")
+        #expect(try things(12) == nil, "too fast for the highest speed")
+        #expect(try things(shift: 0.02) == nil, "the camera moves")
+        #expect(try things { $0 < 0.5 ? 0.1 + 1.6 * $0 : 0.9 - 1.6 * ($0 - 0.5) } == nil, "there and back")
+        #expect(try things { _ in 0.5 } == nil)
+        // Somebody who stands still in front of it is more important.
+        #expect(try things(faces: [face(0.5)]) == nil)
     }
 }

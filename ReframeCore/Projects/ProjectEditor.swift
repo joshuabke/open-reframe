@@ -57,6 +57,16 @@ public struct ProjectEditor: Sendable {
         project.shots = shots
     }
 
+    /// Something that belongs to an edit but took longer. It is no step of its own: undo goes back to before that edit, and
+    /// never to what was there while it was awaited. A gesture has to be over.
+    public mutating func complete(_ change: (ShotList) -> ShotList) {
+        precondition(!isInGesture)
+        let shots = change(project.shots)
+        guard shots != project.shots else { return }
+        project.shots = shots
+        spread(change)
+    }
+
     /// Everything that is no edit of the Shots: target ratio, Range, a search that starts or fails. If the Shots become
     /// others, the steps so far no longer fit and are dropped. Otherwise a gesture goes on.
     public mutating func update(_ change: (inout Project) -> Void) {

@@ -279,6 +279,32 @@ extension ShotList {
     }
 }
 
+// MARK: Movement
+
+extension ShotList {
+    /// Switches the Shot to Movement. The one it has kept comes back. Without one it begins at the present Crop, and both ends
+    /// are a little apart. A suggested one is the user's own from now on, so no other suggestion takes it away.
+    public func withMovement(at index: Int, with formula: CropFormula) -> ShotList {
+        changed(index) { shot in
+            if shot.framing(in: .movement) == nil { shot.set(shot.framing.movement(in: shot.count, with: formula), in: .movement, unknown: nil) }
+            (shot.mode, shot.isMovementSuggested) = (.movement, false)
+        }
+    }
+
+    /// A Movement that was found after the Shot had been switched to one. Whatever the user has done with the Shot meanwhile
+    /// comes first. With an open `ProjectEditor` this goes through `complete`.
+    /// - Parameter start: the Shots right after they were switched.
+    public func withMovement(_ found: CropPath, for shot: Range<Int>, since start: ShotList) -> ShotList {
+        guard let index = index(of: shot), let before = start.index(of: shot), start[before] == shots[index], shots[index].mode == .movement else { return self }
+        return changed(index) { $0.set(Framing(path: found), in: .movement, unknown: nil) }
+    }
+
+    /// Start and end change places.
+    public func reversed(_ index: Int) -> ShotList {
+        changed(index) { if $0.mode == .movement { $0.set($0.framing.reversed, in: .movement, unknown: $0.unknown(in: .movement)) } }
+    }
+}
+
 // MARK: All Shots
 
 extension ShotList {

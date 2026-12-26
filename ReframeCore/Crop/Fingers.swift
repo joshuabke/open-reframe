@@ -24,6 +24,8 @@ public struct Fingers: Sendable {
     public enum End: Equatable, Sendable {
         /// The last finger of a gesture that did something.
         case ofGesture
+        /// Also the first of two taps: nobody waits for the second.
+        case tapped
         case tappedTwice
     }
 
@@ -86,7 +88,7 @@ public struct Fingers: Sendable {
         return way
     }
 
-    /// Nil as long as there are other fingers, and for a single tap.
+    /// Nil as long as there are other fingers.
     public mutating func up(_ id: Int, time: Double) -> End? {
         guard let index = places.firstIndex(where: { $0.id == id }) else { return nil }
         let last = places.remove(at: index)
@@ -101,7 +103,7 @@ public struct Fingers: Sendable {
             return .tappedTwice
         }
         tap = (last.at, time)
-        return nil
+        return .tapped
     }
 }
 

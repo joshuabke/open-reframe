@@ -58,6 +58,13 @@ struct CropChoice {
         return result
     }
 
+    /// Both ends of a Movement, also if the way is all there is: what goes through the whole picture is in no one place, so
+    /// there is no still Crop for it.
+    func movement() throws -> CropPath? {
+        if let result = try result() { return result.movement }
+        return 1 - size > Self.leastRoom ? movementOfAreas() : nil
+    }
+
     // MARK: Faces and people
 
     /// A fifth of the pictures, and a single one only if there are hardly more: Vision sees a face in a bush now and then.
@@ -182,12 +189,16 @@ struct CropChoice {
 
     // MARK: Whatever moves
 
-    private func chooseByMovement() throws -> Result? {
-        guard !camera.isFast else { return nil }
+    /// Nothing if hardly anything moves, only now and then, or everywhere: then it is no subject.
+    private var areas: [PictureChange] {
         let changes = sightings.compactMap(\.change).filter { !$0.isLost }
         let cells = changes.reduce(0) { $0 + $1.columns * $1.rows }, moved = changes.reduce(0) { $0 + $1.moved.count }
-        // Hardly anything, only now and then, or everywhere: then it is no subject.
-        guard 250 * moved >= cells, 2 * moved <= cells, 3 * changes.count(where: { !$0.moved.isEmpty }) >= changes.count, moved > 0 else { return nil }
+        return 250 * moved >= cells && 2 * moved <= cells && 3 * changes.count(where: { !$0.moved.isEmpty }) >= changes.count && moved > 0 ? changes : []
+    }
+
+    private func chooseByMovement() throws -> Result? {
+        let changes = areas, moved = changes.reduce(0) { $0 + $1.moved.count }
+        guard !camera.isFast, moved > 0 else { return nil }
 
         // How much of the movement lies in each part of the axis.
         let parts = axis == .x ? changes[0].columns : changes[0].rows
@@ -205,10 +216,12 @@ struct CropChoice {
         }
         let centre = best.closest(to: (span(low).lowerBound + span(high).upperBound) / 2)
         // Movement all over the picture gives as much as the Crop is large, and that says nothing.
-        let concentration = (value(centre) - size) / (1 - size)
+        let concentration = concentration(value(centre))
         guard concentration > 0.7 else { return nil }
-        return Result(crop: key(centre), confidence: 0.7 * concentration + 0.02)
+        return Result(crop: key(centre), confidence: 0.7 * concentration + 0.02, movement: movementOfAreas(still: value(centre)))
     }
+
+    private func concentration(_ value: Double) -> Double { (value - size) / (1 - size) }
 
     // MARK: Camera
 
@@ -232,19 +245,46 @@ struct CropChoice {
     /// Both ends of a Movement that follows the subject. Only if it goes from one place to another and the Crop, moving as
     /// the formula does it, keeps up with it.
     private func movement(of subject: Track, still: Double) -> CropPath? {
-        let seconds = Double(count) / formula.rate.framesPerSecond
-        guard seconds >= 2, camera.isStill, 5 * subject.seen.count >= 4 * sightings.count else { return nil }
+        guard isLongAndStill, 5 * subject.seen.count >= 4 * sightings.count else { return nil }
         let edge = max(1, sightings.count / 6)
         let first = subject.seen.filter { $0.sample < edge }, last = subject.seen.filter { $0.sample >= sightings.count - edge }
         guard !first.isEmpty, !last.isEmpty else { return nil }
-        let ends = [first, last].map { limited(ideal(for: $0, gaze: subject.gaze)) }
-        guard abs(ends[1] - ends[0]) >= 0.5 * size else { return nil }
-        let path = CropPath(start: key(ends[0]), end: key(ends[1]))
-        let follows = inside(subject) { spot in
-            let crop = formula.crop(path, zoom: 1, at: sightings[spot.sample].frame, of: count)
-            return axis == .x ? (crop.cx, crop.w) : (crop.cy, crop.h)
-        }
+        guard let path = path([first, last].map { ideal(for: $0, gaze: subject.gaze) }) else { return nil }
+        let follows = inside(subject) { place(path, at: sightings[$0.sample].frame) }
         return follows >= 0.9 && follows >= still ? path : nil
+    }
+
+    /// The same for whatever moves in front of a still camera without being a person.
+    /// - Parameter still: how much of it a still Crop holds.
+    private func movementOfAreas(still: Double = 0) -> CropPath? {
+        guard isLongAndStill, !areas.isEmpty else { return nil }
+        // What has moved lies where it was in the picture before and where it is now, so on average it belongs in between.
+        let spots = zip(sightings, sightings.dropFirst()).compactMap { before, now -> (frame: Int, places: [ClosedRange<Double>])? in
+            guard let change = now.change, !change.moved.isEmpty else { return nil }
+            return ((before.frame + now.frame) / 2, change.moved.map { change.span(of: $0, axis) })
+        }
+        guard 5 * spots.count >= 4 * (sightings.count - 1) else { return nil }
+        let edge = max(1, count / 6)
+        let ends = [spots.filter { $0.frame < edge }, spots.filter { $0.frame >= count - edge }].map { $0.flatMap(\.places).map(\.middle) }
+        guard ends.allSatisfy({ !$0.isEmpty }), let path = path(ends.map { $0.reduce(0, +) / Double($0.count) }) else { return nil }
+        let follows = spots.reduce(0) { sum, spot in
+            let (centre, size) = place(path, at: spot.frame)
+            return sum + spot.places.reduce(0) { $0 + visible($1, centre, size) } / Double(spot.places.count)
+        } / Double(spots.count)
+        return concentration(follows) > 0.7 && follows >= still ? path : nil
+    }
+
+    private var isLongAndStill: Bool { Double(count) / formula.rate.framesPerSecond >= 2 && camera.isStill }
+
+    /// From one centre to another. Nil if they are less than half a Crop apart.
+    private func path(_ centres: [Double]) -> CropPath? {
+        let ends = centres.map(limited)
+        return abs(ends[1] - ends[0]) >= 0.5 * size ? CropPath(start: key(ends[0]), end: key(ends[1])) : nil
+    }
+
+    private func place(_ path: CropPath, at frame: Int) -> (centre: Double, size: Double) {
+        let crop = formula.crop(path, zoom: 1, at: frame, of: count)
+        return axis == .x ? (crop.cx, crop.w) : (crop.cy, crop.h)
     }
 
     // MARK: The axis

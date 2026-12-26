@@ -3,17 +3,18 @@
 import ReframeCore
 import SwiftUI
 
-/// At the bottom of the editor: how the Crop is found, and the scissors, which are there in every Mode. "Bewegung" follows
-/// with its editor.
+/// At the bottom of the editor: how the Crop is found, and the scissors, which are there in every Mode.
 struct ModeRow: View {
     let editing: Editing
     let openScissors: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 0) {
                 button(.manual, .iconMove, "Manuell")
                 button(.autoframe, .iconAutoframe, "Autoframe")
+                button(.movement, .iconMovement, "Bewegung")
             }
             .background(.panel, in: .rect(cornerRadius: Look.radius))
             .accessibilityElement(children: .contain)
@@ -29,11 +30,14 @@ struct ModeRow: View {
 
     private func button(_ mode: Mode, _ icon: ImageResource, _ name: LocalizedStringKey) -> some View {
         let isOn = editing.mode == mode, isWaiting = mode == .autoframe && editing.isWaitingForCuts
+        // Three names in large type do not fit beside their icons.
+        let layout = typeSize > .large ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 5))
         return Button { editing.choose(mode) } label: {
-            HStack(spacing: 5) {
+            layout {
                 Icon(icon, size: 20)
-                Text(name).lettering(isOn ? .chosenMode : .mode)
+                Text(name).lettering(isOn ? .chosenMode : .mode).lineLimit(1).minimumScaleFactor(0.7)
             }
+            .padding(.vertical, typeSize > .large ? 4 : 0)
             .frame(maxWidth: .infinity, minHeight: 44)
             .foregroundStyle(isOn ? .text : .muted)
             .opacity(isWaiting && !isOn ? 0.6 : 1)
