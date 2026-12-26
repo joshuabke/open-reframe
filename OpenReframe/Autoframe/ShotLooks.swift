@@ -16,14 +16,13 @@ final class ShotLooks {
 
     init(_ project: OpenProject) { self.project = project }
 
-    /// The Shots that look like the one that starts at this frame, the closest first. One whose end is not found yet is not
-    /// among them: it would be another one by the time the user has picked it.
+    /// The Shots that look like the one that starts at this frame, the closest first, see `Project.comparable`.
     func similar(to start: Int) async throws -> [SimilarShot] {
         let project = project
         while true {
             let shots = project.project.shots
             guard let own = shots.index(at: start) else { return [] }
-            let wanted = shots.map(\.frames).filter { $0 == shots[own].frames || !project.isOpen($0) }
+            let wanted = project.project.comparable(to: shots[own].start)
             let missing = wanted.filter { looks[$0] == nil }
             (done, count) = (wanted.count - missing.count, wanted.count)
             guard !missing.isEmpty else { return shots.similar(to: own, wanted.compactMap { looks[$0] }) }

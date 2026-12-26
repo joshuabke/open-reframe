@@ -46,7 +46,7 @@ final class AutoframeTests: EditorCase {
     private func openDuringTheSearch(_ video: TestVideo) throws {
         launch(file: try self.video(video, named: "Grachtenfilm_final.mov"), hold: 400, holdAutoframe: 1)
         importVideo()
-        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
+        editorOpensByItself()
     }
 
     private func letAutoframeGoOn() throws { try Data().write(to: autoframeGoOn) }

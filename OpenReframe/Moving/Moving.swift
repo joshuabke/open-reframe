@@ -12,11 +12,9 @@ final class Moving {
     private(set) var kind = Kind.all
     /// The first frame of the Shot that moves alone. Its index may change when Cuts are found.
     private var first: Int
-    /// Where the pictures are, for the fingers.
+    /// Where the pictures are, for the fingers. All of them come here, also one that wants to go on with a search that has
+    /// stopped, by a tap on its tile.
     @ObservationIgnored var places = PicturePlaces()
-    /// Where the tile of the search is. All fingers in the list come here, also one that wants to go on with a search that
-    /// has stopped.
-    @ObservationIgnored var placeOfSearch = CGRect.null
 
     /// What the fingers began with: the frame that says which Shot, and the Crop that follows them. There is none if all
     /// are to move and every Shot was changed by hand.
@@ -90,7 +88,7 @@ final class Moving {
     }
 
     /// - Parameter point: in the list.
-    func tapped(at point: CGPoint) { if project.searchProblem != nil, placeOfSearch.contains(point) { project.tryAgain() } }
+    func tapped(at point: CGPoint) { if project.searchProblem != nil, places.isSearch(at: point) { project.tryAgain() } }
 
     /// All fingers are lifted.
     func endDragging() {
@@ -130,6 +128,15 @@ final class Moving {
         guard abs(zoom - 1) > 0.001 else { return }
         zoom(to: 1)
         project.notice.say("Zoom zurückgesetzt")
+    }
+
+    /// There is something to put back.
+    var canReset: Bool { (kind == .all ? shots.allCentred() : shots.centred(picked)) != shots }
+
+    /// What is picked goes back to the centre: all Shots but those that were changed alone, or the one.
+    func reset() {
+        change({ $0.allCentred() }, { $0.centred($1) })
+        project.notice.say(kind == .all ? "Ausschnitte zurückgesetzt" : "Ausschnitt zurückgesetzt")
     }
 
     private func zoom(to value: Double) { change({ $0.allZoomed(to: value) }, { $0.zoomed($1, to: value) }) }

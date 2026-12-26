@@ -7,6 +7,12 @@ class EditorCase: AppCase {
     var picture: XCUIElement { app.descendants(matching: .any)["picture"].firstMatch }
     var position: XCUIElement { app.descendants(matching: .any)["position"].firstMatch }
 
+    /// As soon as the first piece of the search is there.
+    func editorOpensByItself(line: UInt = #line) {
+        guard !hasFailed else { return }
+        XCTAssert(picture.waitForExistence(timeout: Self.firstVideo), "the editor did not open by itself", line: line)
+    }
+
     func drag(_ x: CGFloat, _ y: CGFloat = 0) {
         guard !hasFailed else { return }
         let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))

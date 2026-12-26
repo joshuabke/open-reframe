@@ -23,6 +23,22 @@ struct PicturePlacesTests {
         #expect((0 ..< 5).map { places.shot(at: middle($0), in: list) } == [0, 20, 40, 60, nil])
     }
 
+    /// More Shots are found, and the tile of the search goes out of sight without a word. There is a Shot now.
+    @Test func theTileOfTheSearchGoesOutOfSight() {
+        let list = ShotList(range: 0 ..< 100, cuts: [20, 40, 60])
+        var places = PicturePlaces()
+        for (index, shot) in list.enumerated().prefix(2) { places.set(place(index), of: shot.start) }
+        places.setSearch(place(2))
+        #expect(places.isSearch(at: middle(2)) && !places.isSearch(at: middle(1)))
+        places.set(place(2), of: 40)
+        #expect(!places.isSearch(at: middle(2)) && places.shot(at: middle(2), in: list) == 40)
+        // Back in sight, further down.
+        places.setSearch(place(4))
+        #expect(places.isSearch(at: middle(4)))
+        places.setSearch(nil)
+        #expect(!places.isSearch(at: middle(4)))
+    }
+
     /// A picture that is out of sight says nothing when it moves.
     @Test func aPictureOutOfSightDoesNotCount() {
         let list = ShotList(range: 0 ..< 100, cuts: [20, 40, 60]), split = list.split(at: 10)

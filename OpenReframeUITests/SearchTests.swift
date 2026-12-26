@@ -12,7 +12,7 @@ final class SearchTests: EditorCase {
     private func open(_ video: TestVideo = short, hold: Int? = 400, breakSearch: Int? = nil, brake: Bool = false) throws {
         launch(file: try self.video(video, named: "Grachtenfilm_final.mov"), hold: hold, breakSearch: breakSearch, brake: brake)
         importVideo()
-        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
+        editorOpensByItself()
         XCTAssert(app.buttons["Shot 1"].isSelected)
     }
 
@@ -238,7 +238,7 @@ final class SearchTests: EditorCase {
     func testTheDecoderStaysAway() throws {
         launch(file: try video(Self.short), stall: "searching", breakSearch: 301)
         importVideo()
-        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
+        editorOpensByItself()
         let button = app.buttons["Weitersuchen"].firstMatch
         XCTAssert(button.waitForExistence(timeout: 45), "it never gives up")
         tap("Weitersuchen")

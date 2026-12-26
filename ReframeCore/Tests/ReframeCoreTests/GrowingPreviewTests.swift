@@ -206,7 +206,9 @@ extension FrameSourceTests {
         @Test func thePieceComesRightAfterPlay() async throws {
             try await TestVideo.withSound(640).growing(20 ..< 625) { _, _, first in
                 let second = try await first.grown(to: 600)
-                for round in 0 ..< 5 {
+                // On a busy machine the clock may run by the time anybody looks. Then the round says nothing about this.
+                var stood = 0
+                for round in 0 ..< 15 where stood < 5 {
                     let decks = [first, second].map { PreviewDeck($0) { _, _ in } }
                     for deck in decks {
                         // So that the second one needs no time to get ready.
@@ -216,7 +218,8 @@ extension FrameSourceTests {
                     }
                     decks[0].player.play()
                     let clock = try #require(decks[0].item.timebase)
-                    #expect(decks[0].player.rate == 1 && clock.rate == 0, "it was too late for this test")
+                    #expect(decks[0].player.rate == 1)
+                    if clock.rate == 0 { stood += 1 }
                     let start = try #require(await decks[1].follow(decks[0]))
                     // The clock goes on as it began, so that is still the right moment later.
                     try await Task.sleep(for: .milliseconds(500))
@@ -225,6 +228,7 @@ extension FrameSourceTests {
                     #expect(abs(end - start) < 0.01)
                     decks.forEach { $0.close() }
                 }
+                #expect(stood > 0, "it was always too late for this test")
             }
         }
 

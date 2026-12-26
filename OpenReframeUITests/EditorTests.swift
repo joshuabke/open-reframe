@@ -97,6 +97,60 @@ final class EditorTests: EditorCase {
         XCTAssert(app.buttons["Shot 3"].waitForExistence(timeout: 10))
     }
 
+    /// Position and zoom in one step. The button is above the bar, where the thumb is, with the others.
+    func testBackToTheCentre() throws {
+        try open(TestVideo(scenes: [90, 70]), count: 2)
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        let reset = app.buttons["Ausschnitt zurücksetzen"], look = app.buttons["Ganzes Bild zeigen"], centre = Placed(cx: 0.5, zoom: 1, isChangedByHand: false)
+        XCTAssert(reset.exists && !reset.isEnabled)
+        for button in [reset, look, app.buttons["overlay"]] {
+            XCTAssertGreaterThan(button.frame.minX, app.frame.width * 0.8)
+            XCTAssertGreaterThan(button.frame.minY, picture.frame.midY)
+            XCTAssertLessThanOrEqual(button.frame.maxY, position.frame.minY)
+        }
+        drag(-120)
+        saved("the drag") { $0[1].cx > 0.55 }
+        picture.pinch(withScale: 2, velocity: 2)
+        saved("the zoom") { $0[1].zoom > 1.3 }
+        let before = try placed
+        reset.tap()
+        saved("the centre") { $0 == [centre, centre] }
+        text("Ausschnitt zurückgesetzt")
+        XCTAssertFalse(reset.isEnabled)
+        tap("Rückgängig")
+        saved("undo") { $0 == before }
+        XCTAssert(reset.isEnabled)
+
+        // From another Mode and in the Whole View as well.
+        tap("Bewegung")
+        XCTAssert(app.buttons["Fertiges Bild zeigen"].waitForExistence(timeout: 5))
+        reset.tap()
+        saved("the centre again") { $0 == [centre, centre] }
+        XCTAssert(app.buttons["Manuell"].isSelected && !reset.isEnabled)
+        tap("Rückgängig")
+
+        // The narrowest screen, with a message, in large text too.
+        for look in [Look.dark, .large] {
+            launch(look: look, width: 320)
+            openFirstProject()
+            tap("Shot 1")
+            XCTAssert(picture.waitForExistence(timeout: 20))
+            // There is no room for "von 2", but it is still read.
+            words("Shot 1 von 2")
+            picture.pinch(withScale: 2.2, velocity: 2)
+            let message = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Wird weicher'")).firstMatch
+            XCTAssert(message.waitForExistence(timeout: 5))
+            XCTAssert(reset.isHittable)
+            XCTAssertLessThanOrEqual(message.frame.maxX, reset.frame.minX)
+            XCTAssertLessThanOrEqual(reset.frame.maxX, picture.frame.maxX)
+            XCTAssertLessThanOrEqual(app.buttons["Ganzes Bild zeigen"].frame.maxY, position.frame.minY)
+            sleep(1)
+            picture("editor-knoepfe-320-\(look)")
+            tap("Rückgängig")
+        }
+    }
+
     /// The bar runs over the Shot or over the whole video, and stays so when another Shot is picked.
     func testTheBar() throws {
         try open(TestVideo(scenes: [90, 70, 110]), count: 3)

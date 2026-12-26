@@ -1,6 +1,6 @@
 # Mockups: the iPhone app
 
-State of 2026-12-25, fourth round, copied from the design canvas. Open the HTML files in a browser at 390x844, `kleines-iphone` at 375x667; `prototyp.html` can be used. The texts are the ones for the app. Where a mockup and a decision in an issue differ, the decision counts.
+State of 2026-12-25, fourth round, and #55 of 2026-12-26, copied from the design canvas. Open the HTML files in a browser at 390x844, `kleines-iphone` at 375x667; `prototyp.html` can be used. The texts are the ones for the app. Where a mockup and a decision in an issue differ, the decision counts.
 
 ![Start, overview, editor, moving all Shots, Movement and the finished export](screenshots/overview.jpg)
 
@@ -15,6 +15,9 @@ State of 2026-12-25, fourth round, copied from the design canvas. Open the HTML 
 | [#32](https://github.com/joshuabke/open-reframe/issues/32) Preview with the buttons of other apps | `vergleich-auswahl`, `vergleich-tiktok`, `vergleich-instagram`, `vergleich-facebook`, `vergleich-youtube` |
 | [#33](https://github.com/joshuabke/open-reframe/issues/33) A part of every video | `teil-kurz` |
 | [#34](https://github.com/joshuabke/open-reframe/issues/34) HDR in the export | `export-hdr` |
+| [#55](https://github.com/joshuabke/open-reframe/issues/55) Crop back to the centre, buttons at the lower right | `editor-daumen`, `editor-daumen-ganz` (nothing to put back), `editor-daumen-zieht` (no buttons during a drag), `editor-daumen-app`, `editor-daumen-auswahl`, `editor-daumen-320`, `verschieben-alle-zurueck`, `verschieben-einzeln-zurueck` |
+
+From #55 on the buttons over the picture are at the lower right. The other screens of the editor still show them at the upper right, and `alle-verschieben*` without the button; there `editor-daumen*` and `verschieben-*-zurueck` count. From the bottom: the view, the reset, the interface of an app. So the lower two stay where they are when the view changes. The choice of an app opens up and to the left, messages are beside the buttons. On a screen 320 points wide the title leaves out "von 18".
 
 Not drawn: a search that has stopped. The tile then says "Weiter", and a message with "Weitersuchen" is over the picture and at the top of the overview.
 

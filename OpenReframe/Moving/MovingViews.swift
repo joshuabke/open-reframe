@@ -51,13 +51,18 @@ struct MovingPanel: View {
         VStack(spacing: 0) {
             switch moving.kind {
             case .all:
-                words(Text("Zieh irgendwo in den Bildern, alle gehen mit. Mit zwei Fingern zoomst du. Einzeln geänderte bleiben."))
-                    .padding(.bottom, 4)
-                    .modifier(CropByVoice(name: "Ausschnitt aller Shots", zoom: moving.zoom, move: moving.move, zoomBy: moving.zoom(by:), reset: moving.resetZoom))
-                    .accessibilityIdentifier("moving-all")
+                row {
+                    words(Text("Zieh irgendwo, alle gehen mit. Zwei Finger zoomen. Einzeln geänderte bleiben."))
+                        .modifier(CropByVoice(name: "Ausschnitt aller Shots", zoom: moving.zoom, move: moving.move, zoomBy: moving.zoom(by:), reset: moving.resetZoom))
+                        .accessibilityIdentifier("moving-all")
+                    reset("Ausschnitte zurücksetzen")
+                }
             case .one:
                 let shot = Text("Shot \(moving.picked + 1)").font(Lettering.strongHelp.font(for: min(typeSize, .accessibility1))).foregroundStyle(.text)
-                words(Text("Zieh den Rahmen, nur \(shot) ändert sich. Tippe oben auf den nächsten."))
+                row {
+                    words(Text("Zieh den Rahmen von \(shot). Tippe oben auf den nächsten."))
+                    reset("Ausschnitt zurücksetzen")
+                }
                 WholePicture(project: project, moving: moving, shot: project.project.shots[moving.picked], width: width)
             }
         }
@@ -65,11 +70,37 @@ struct MovingPanel: View {
         .overlay(alignment: .top) { Color.line.frame(height: 1) }
     }
 
-    private func words(_ text: Text) -> some View {
-        text.lettering(.help).foregroundStyle(.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(EdgeInsets(top: 9, leading: 16, bottom: 8, trailing: 16))
+    /// The words and the button beside them. Below them in large text, where the words need the whole width.
+    private func row(@ViewBuilder content: () -> some View) -> some View {
+        let layout = typeSize > .xLarge ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout(content)
+            .frame(minHeight: 50)
+            .padding(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 12))
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    private func words(_ text: Text) -> some View {
+        text.lettering(.help).foregroundStyle(.muted).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Puts back what is moved here.
+    private func reset(_ name: LocalizedStringKey) -> some View {
+        Button(action: moving.reset) {
+            HStack(spacing: 6) {
+                Icon(.iconReset, size: 18)
+                Text("Zurücksetzen").lettering(.smallButton).lineLimit(1)
+            }
+            .fixedSize()
+            .padding(EdgeInsets(top: 0, leading: 9, bottom: 0, trailing: 12))
+            .frame(minHeight: 36)
+            .foregroundStyle(.text)
+            .background(.raised, in: .rect(cornerRadius: 12))
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(.tap)
+        .disabled(!moving.canReset)
+        .opacity(moving.canReset ? 1 : 0.4)
+        .accessibilityLabel(name)
     }
 }
 

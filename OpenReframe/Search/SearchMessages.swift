@@ -2,13 +2,24 @@
 
 import SwiftUI
 
-/// "von 11", or "von 11+" as long as more may be found.
-struct ShotCount: View {
+/// "Shot 4 von 11", or "von 11+" as long as more may be found. Where that is too wide, only the Shot is seen, but VoiceOver
+/// reads all of it.
+struct ShotTitle: View {
     let project: OpenProject
+    let number: Int
 
     var body: some View {
-        let count = project.project.shots.count
-        if project.isUnfinished { Text("von \(count)+").accessibilityLabel("von bisher \(count)") } else { Text("von \(count)") }
+        let (count, isUnfinished) = (project.project.shots.count, project.isUnfinished)
+        let name = Text("Shot \(number)").lettering(.header)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                name
+                (isUnfinished ? Text("von \(count)+") : Text("von \(count)")).lettering(.headerDetail).foregroundStyle(.muted)
+            }
+            name
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isUnfinished ? "Shot \(number) von bisher \(count)" : "Shot \(number) von \(count)")
     }
 }
 

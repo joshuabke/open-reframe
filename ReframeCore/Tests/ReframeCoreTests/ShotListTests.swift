@@ -186,6 +186,16 @@ struct ShotListTests {
 
     // MARK: All Shots
 
+    /// In every Mode, but not those that were changed alone, as when all are moved.
+    @Test func allShotsBackToTheCentre() {
+        let edited = list.allDragged(x: 0.1, y: 0, with: formula).allZoomed(to: 2).suggested(still(0.8), at: 2).dragged(1, x: 0.1, y: 0, with: formula)
+        let centred = edited.allCentred()
+        #expect(centred[1] == edited[1])
+        for index in [0, 2, 3] { #expect(centred[index].framing == .centred && centred[index].mode == .manual && !centred[index].isChangedByHand) }
+        #expect(centred[2].framing(in: .autoframe) == still(0.8))
+        #expect(list.allCentred() == list && centred.allCentred() == centred)
+    }
+
     @Test func allShotsMoveTogether() {
         let edited = list.dragged(1, x: 0.2, y: 0, with: formula).suggested(still(0.8), at: 2)
         let moved = edited.allDragged(x: 0.1, y: 0, with: formula)

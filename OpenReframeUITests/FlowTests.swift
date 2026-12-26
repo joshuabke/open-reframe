@@ -200,7 +200,7 @@ final class FlowTests: EditorCase {
         tap("Ende eine Sekunde früher")
         text("Ausgewählt: das ganze Video")
         tap("Weiter")
-        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open")
+        editorOpensByItself()
         wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
         XCTAssertEqual(try shots.map { $0["end"] as? Int }, [1])
     }

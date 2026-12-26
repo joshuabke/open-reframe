@@ -49,12 +49,13 @@ struct MoreSheet: View {
                 Button { finish(editing.centre) } label: {
                     SheetRow(name: "Zurücksetzen", detail: "Ausschnitt wieder in die Mitte") { Icon(.iconReset) }
                 }
+                .disabled(!editing.canCentre)
                 .padding(.horizontal, 20)
             }
             .buttonStyle(.tap)
         }
-        // Counted again when Cuts are found meanwhile. If it does not work, the next step says so.
-        .task(id: editing.shots.map(\.frames)) {
+        // Counted again when there are others to compare with. If it does not work, the next step says so.
+        .task(id: editing.project.project.comparable(to: editing.shot.start)) {
             if let found = try? await editing.project.looks.similar(to: editing.shot.start), !Task.isCancelled { similar = found.count }
         }
     }
