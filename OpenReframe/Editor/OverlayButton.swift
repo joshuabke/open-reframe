@@ -35,33 +35,33 @@ struct OverlayButton: View {
             .accessibilityLabel("Oberfläche einer App über dem Bild")
             .accessibilityValue(editing.overlay?.name ?? "Aus")
             .accessibilityIdentifier("overlay")
-            .anchorPreference(key: Place.self, value: .bounds) { $0 }
-    }
-
-    fileprivate struct Place: PreferenceKey {
-        static var defaultValue: Anchor<CGRect>? { nil }
-        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
     }
 }
 
-/// The choice to the left of the button, up from there. Until it is closed, a tap anywhere else on the screen does nothing
-/// but that.
+/// The choice to the left of the buttons, up from the lowest. Until it is closed, a tap anywhere else on the screen does
+/// nothing but that.
 struct OverlayChoosing: ViewModifier {
+    /// Where the buttons over the picture are.
+    struct Place: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>? { nil }
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+    }
+
     let editing: Editing
     @Binding var isChoosing: Bool
 
     func body(content: Content) -> some View {
-        content.overlayPreferenceValue(OverlayButton.Place.self) { place in
+        content.overlayPreferenceValue(Place.self) { place in
             if isChoosing, let place {
                 GeometryReader { space in
-                    let button = space[place]
+                    let buttons = space[place]
                     Color.clear.contentShape(.rect).onTapGesture { isChoosing = false }.accessibilityHidden(true)
                     OverlayChoice(chosen: editing.overlay) { overlay in
                         editing.overlay = overlay
                         isChoosing = false
                     }
                     .accessibilityAction(.escape) { isChoosing = false }
-                    .padding(EdgeInsets(top: 8, leading: 8, bottom: space.size.height - button.maxY, trailing: space.size.width - button.minX + 4))
+                    .padding(EdgeInsets(top: 8, leading: 8, bottom: space.size.height - buttons.maxY + 4, trailing: space.size.width - buttons.minX + 4))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
             }
@@ -81,7 +81,7 @@ private struct OverlayChoice: View {
             rows
             ScrollView { rows }
         }
-        // Less if there is no room for that beside the button.
+        // Less if there is no room for that beside the buttons.
         .frame(maxWidth: min(width, 300))
         .foregroundStyle(.text)
         .background(.panel, in: .rect(cornerRadius: Look.radius))

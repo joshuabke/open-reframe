@@ -115,11 +115,12 @@ struct EditorScreen: View {
 
     /// For the thumb, right above the bar. The one that is not always there is at the top, so the others stay where they are.
     private var buttons: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             if editing.canShowOverlay { OverlayButton(editing: editing, isChoosing: $isChoosingOverlay) }
             PictureButton(icon: .iconReset, action: editing.centre).disabled(!editing.canCentre).accessibilityLabel("Ausschnitt zurücksetzen")
             lookButton
         }
+        .anchorPreference(key: OverlayChoosing.Place.self, value: .bounds) { $0 }
     }
 
     private var lookButton: some View {
