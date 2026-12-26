@@ -65,9 +65,9 @@ final class VImageScaler: PictureScaler {
         try withPlanes(picture, result) { stored, new, plane in
             var source = stored
             if planes.count == plane {
-                let rowBytes = (new.width * 2 * (plane + 1) + 63) / 64 * 64
-                planes.append(vImage_Buffer(
-                    data: .allocate(byteCount: rowBytes * Int(new.height), alignment: 64), height: new.height, width: new.width, rowBytes: rowBytes))
+                let rowBytes = (Int(new.width) * 2 * (plane + 1) + 63) / 64 * 64
+                let data = UnsafeMutableRawPointer.allocate(byteCount: rowBytes * Int(new.height), alignment: 64)
+                planes.append(vImage_Buffer(data: data, height: new.height, width: new.width, rowBytes: rowBytes))
             }
             let scale = plane == 0 ? vImageScale_Planar16U : vImageScale_CbCr16U
             if room == nil {
@@ -164,7 +164,7 @@ final class ProcessorScaler: PictureScaler {
                             }
                             UnsafeMutableRawPointer(line + x).storeBytes(of: sum, as: simd_float8.self)
                         }
-                        if channels == 1 { sumUp(line, starts, across, groups, into: result) } else { sumUpPairs(line, starts, across, groups, into: result) }
+                        if channels == 1 { Self.sumUp(line, starts, across, groups, into: result) } else { Self.sumUpPairs(line, starts, across, groups, into: result) }
                         store(result, count * channels, to: new.data + row * new.rowBytes)
                     }
                 }
@@ -172,7 +172,7 @@ final class ProcessorScaler: PictureScaler {
         }
     }
 
-    private func sumUp(_ line: UnsafePointer<Float>, _ starts: [Int], _ weights: [Float], _ groups: Int, into result: UnsafeMutablePointer<Float>) {
+    private static func sumUp(_ line: UnsafePointer<Float>, _ starts: [Int], _ weights: [Float], _ groups: Int, into result: UnsafeMutablePointer<Float>) {
         weights.withUnsafeBytes { weights in
             for index in starts.indices {
                 var sum = simd_float4()
@@ -186,7 +186,7 @@ final class ProcessorScaler: PictureScaler {
     }
 
     /// Cb and Cr stand side by side.
-    private func sumUpPairs(_ line: UnsafePointer<Float>, _ starts: [Int], _ weights: [Float], _ groups: Int, into result: UnsafeMutablePointer<Float>) {
+    private static func sumUpPairs(_ line: UnsafePointer<Float>, _ starts: [Int], _ weights: [Float], _ groups: Int, into result: UnsafeMutablePointer<Float>) {
         weights.withUnsafeBytes { weights in
             for index in starts.indices {
                 var blue = simd_float4(), red = simd_float4()

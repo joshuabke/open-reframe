@@ -17,6 +17,11 @@ Open Reframe, and has its own bundle ID.
 Only the search for Cuts, which is quicker and needs nobody at the phone: `run.sh --search <device id>`, or "Nur die Suche nach
 Schnitten, 3 Minuten" in the app. Stay in the app until it says "Fertig".
 
+The search and then everything the app would have to do in the background without the GPU: `run.sh --everything <device id>`, or
+"Alles für den Hintergrund, 8 Minuten". The app asks for the home screen in large letters when the search is done. Stay there until
+the Dynamic Island says "Fertig". Whoever comes back earlier is asked to leave again; if iOS ends the task, the app asks up to two
+more times. What ran in the foreground after all is called "Vorn" in the report, what ran in the background "Hinten".
+
 The report is in the app, with a button to share it, and in the app's Documents as `bericht.txt`. It is written after every
 step. If the system ends the app, the step is marked, and "Weiter messen" goes on with the next one. `run.sh` keeps its copies
 in `.tmp/` next to it, one per run, and puts what was on the iPhone before into `…-vorher.txt`.
@@ -33,6 +38,7 @@ camera. Its name does not appear in the report. Delete the app when you are done
 | Dekodieren | The same video with `AVAssetReader`: once as the decoder likes it, once in the planar format the app wants. Each has its own peak of memory |
 | Weitere Pixelformate | Five pictures in every other format. A step of its own, because some take several times the memory |
 | Suche nach Schnitten | A run of its own, on 340 pictures of 5760x4320 HEVC in 10 bit that have four Cuts, and on every video in the app's folder. The pass of the app as it was until December 2026 and as it is now, four times each in the order before, now, now, before, with the time of every step. Twice each, in the first and in the second half: the decoder alone, two decoders on a half each, a decoder that shrinks the pictures itself, the pass without halving, the pass without writing the Proxy, and writing the Proxy alone. The first run does not count. The report has every value and says when they are too far apart to prove anything. Every pass has to find the same Cuts |
+| Ohne GPU | 4K and 5760x4320, HEVC in 10 bit, about ten seconds for each way, in a continued processing task. For the Proxy (H.264): scaled by the decoder itself, by `VTPixelTransferSession`, by vImage, and on the CPU with the weights of the Metal routine. For a film of 1080x1920 (H.264, and HEVC in 10 bit) with a Crop that moves slowly and lies between the pixels: `VTPixelTransferSession` with a clean aperture, and the CPU. Decoding alone for comparison. For each: pictures per second, where the time goes, how much CPU, heat, errors with their code, and how far the first three pictures are from those of Metal, in steps of 8 bit. In the foreground before that: how long each way draws by itself, and whether VideoToolbox can cut between two pixels |
 | Langer Lauf | 60,000 pictures in 4K, 10 bit: decode, shrink on the GPU, write the Proxy in pieces of 300. Without the search for Cuts. Ends early when the iPhone gets critically hot, and says at which picture |
 
 Hardware or software is what VideoToolbox answers for a session of the same kind. Memory is what iOS counts against the app,
@@ -49,4 +55,5 @@ swift test --package-path tools/iphone-measure/MeasureKit
 tools/iphone-measure/run-test.sh
 swift run --package-path tools/iphone-measure/MeasureKit -c release measure-tool run <folder> --frames 60 --long-frames 3000
 swift run --package-path tools/iphone-measure/MeasureKit -c release measure-tool search <folder>
+swift run --package-path tools/iphone-measure/MeasureKit -c release measure-tool away <folder>
 ```

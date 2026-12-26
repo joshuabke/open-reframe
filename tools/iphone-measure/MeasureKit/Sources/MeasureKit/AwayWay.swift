@@ -94,16 +94,16 @@ final class AwayMeter: Sendable {
     /// - Parameter parts: seconds for the decoder, scaling and the encoder.
     func count(_ parts: [Double]) {
         let place = phase.isInBackground ? 1 : 0, now = ContinuousClock.now, processor = processorSeconds()
-        state.withLock {
-            defer { $0.last = now }
-            $0.processor = ($0.processor?.start ?? processor, processor)
-            guard let last = $0.last else { return }
+        state.withLock { state in
+            defer { state.last = now }
+            state.processor = (state.processor?.start ?? processor, processor)
+            guard let last = state.last else { return }
             let gap = (now - last) / .seconds(1)
-            $0.longestGap = max($0.longestGap, gap)
-            $0.frames[place] += 1
+            state.longestGap = max(state.longestGap, gap)
+            state.frames[place] += 1
             // Longer than that, the app was suspended.
-            $0.seconds[place] += min(gap, 2)
-            for index in parts.indices { $0.parts[index] += parts[index] }
+            state.seconds[place] += min(gap, 2)
+            for index in parts.indices { state.parts[index] += parts[index] }
         }
     }
 
@@ -125,7 +125,8 @@ final class AwayMeter: Sendable {
             }
             let frames = Double(state.frames[0] + state.frames[1]), seconds = state.seconds[0] + state.seconds[1]
             if frames > 0, let processor = state.processor {
-                let each = { (part: Part) in number(state.parts[part.rawValue] / frames * 1000) }
+                let parts = state.parts
+                let each = { (part: Part) in number(parts[part.rawValue] / frames * 1000) }
                 let used = processor.end - processor.start
                 lines.append("Je Bild (ms): warten auf Decoder \(each(.decoder)), Zeichnen \(each(.scaling)), Encoder \(each(.encoder)); "
                     + "CPU \(number(used / frames * 1000)), im Mittel \(number(used / seconds)) Kerne")
