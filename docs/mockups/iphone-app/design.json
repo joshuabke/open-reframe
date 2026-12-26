@@ -5,6 +5,54 @@
   "description": "iPhone-App (SwiftUI, App Store), bis 24.12. unter dem Namen Shotwise. Nach der Schnittsuche sitzt der Ausschnitt überall in der Mitte; Autoframe läuft nur auf Wunsch. Editor mit dem fertigen Bild als Standard, drei Modi, Dialoge und Export, alles auf dem Handy. Dazu ein klickbarer Editor mit echten Schnitten. Bildmaterial: Tears of Steel, (CC) Blender Foundation, mango.blender.org, CC BY 3.0.",
   "artboards": [
     {
+      "id": "bewegung-start",
+      "title": "Bewegung: Start gewählt",
+      "file": "bewegung-start.html",
+      "width": 390,
+      "height": 844,
+      "group": "#52 Bewegung"
+    },
+    {
+      "id": "bewegung-ende",
+      "title": "Bewegung: Ende gerade gesetzt und gewählt",
+      "file": "bewegung-ende.html",
+      "width": 390,
+      "height": 844,
+      "group": "#52 Bewegung"
+    },
+    {
+      "id": "bewegung-spielt",
+      "title": "Bewegung: beim Abspielen, nichts gewählt",
+      "file": "bewegung-spielt.html",
+      "width": 390,
+      "height": 844,
+      "group": "#52 Bewegung"
+    },
+    {
+      "id": "bewegung-fertig",
+      "title": "Bewegung im fertigen Bild, Tempo „Linear“",
+      "file": "bewegung-fertig.html",
+      "width": 390,
+      "height": 844,
+      "group": "#52 Bewegung"
+    },
+    {
+      "id": "bewegung-mehr",
+      "title": "Bewegung: „Start und Ende tauschen“ liegt jetzt unter Mehr",
+      "file": "bewegung-mehr.html",
+      "width": 390,
+      "height": 844,
+      "group": "#52 Bewegung"
+    },
+    {
+      "id": "bewegung-320",
+      "title": "Bewegung: kleinster Bildschirm (320 breit)",
+      "file": "bewegung-320.html",
+      "width": 320,
+      "height": 568,
+      "group": "#52 Bewegung"
+    },
+    {
       "id": "editor-daumen",
       "title": "Editor: Knöpfe unten rechts, Ausschnitt verschoben",
       "file": "editor-daumen.html",
@@ -478,6 +526,31 @@
       "on": "flex",
       "off": "none",
       "default": false
+    },
+    {
+      "id": "blass",
+      "label": "Bewegung: wie blass der gewählte Rahmen ist",
+      "type": "range",
+      "var": "--blass",
+      "min": 0.1,
+      "max": 0.8,
+      "step": 0.05,
+      "unit": "",
+      "default": 0.3
+    },
+    {
+      "id": "start",
+      "label": "Bewegung: Farbe für Start",
+      "type": "color",
+      "var": "--start",
+      "default": "#3ddc84"
+    },
+    {
+      "id": "ende",
+      "label": "Bewegung: Farbe für Ende",
+      "type": "color",
+      "var": "--ende",
+      "default": "#ff6b60"
     }
   ]
 }
