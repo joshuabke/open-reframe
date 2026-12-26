@@ -46,7 +46,7 @@ extension Library {
             #expect(files.contentsEqual(atPath: file.video.path, andPath: video.path))
             #expect(video.isThere)
             #expect(file.project.timeline.length == 30 && file.project.timeline.rate == FrameRate(25))
-            #expect(file.project.state == .searchingForCuts && file.project.range == 0 ..< 30)
+            #expect(file.project.state == .waitingForRange && file.project.range == 0 ..< 30)
             // The copy is a Source of its own.
             #expect(try await Source(url: file.video, rate: file.project.timeline.rate).facts == file.project.source)
 

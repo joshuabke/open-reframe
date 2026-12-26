@@ -29,7 +29,7 @@ final class OverlayTests: EditorCase {
 
     func testStaysWhereItIsWanted() throws {
         launch(file: try video(TestVideo(scenes: [90, 200])))
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(2)
         app.terminate()
         app.launchEnvironment["REFRAME_COUNTS"] = counts.path(percentEncoded: false)
@@ -102,7 +102,7 @@ final class OverlayTests: EditorCase {
     func testOnlyInPortrait() throws {
         launch(file: try video(TestVideo(scenes: [60, 60])))
         tap("1:1")
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(2)
         openShot(2)
         XCTAssert(app.buttons["Ganzes Bild zeigen"].exists)
@@ -113,7 +113,7 @@ final class OverlayTests: EditorCase {
     func testScreens() throws {
         let film = TestVideo(scenes: [60, 60], size: CGSize(width: 1920, height: 1080), pictures: [0: .film("w04"), 1: .film("w01")])
         launch(file: try video(film))
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(2)
         for look in Look.allCases {
             launch(look: look)

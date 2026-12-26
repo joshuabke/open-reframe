@@ -7,7 +7,7 @@ public struct Project: Equatable, Sendable {
     public static let formatVersion = 2
 
     public enum State: String, Codable, Sendable {
-        /// A long Source: the user picks the Range first.
+        /// The user picks the Range first. Every new Project begins like this.
         case waitingForRange
         case searchingForCuts
         case ready
@@ -44,17 +44,13 @@ public struct Project: Equatable, Sendable {
     /// What another version stored.
     var unknown: [String: JSONValue] = [:]
 
-    /// A longer Source waits until the user picks the Range.
-    static let longestWithoutRange = 5 * 60
-
     init(name: String, fileExtension: String, source: SourceFacts, timeline: Timeline, targetRatio: TargetRatio) {
         self.name = name
         self.fileExtension = fileExtension
         self.source = source
         self.timeline = timeline
         self.targetRatio = targetRatio
-        let isLong = timeline.length * Int(timeline.rate.denominator) > Self.longestWithoutRange * Int(timeline.rate.numerator)
-        state = isLong ? .waitingForRange : .searchingForCuts
+        state = .waitingForRange
         shots = ShotList(unsearched: 0 ..< timeline.length)
     }
 

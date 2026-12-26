@@ -41,8 +41,10 @@ public struct Export: Sendable {
     public enum Codec: String, Codable, Sendable {
         /// 8 bit.
         case h264
-        /// 10 bit. HDR stays HDR.
+        /// 10 bit.
         case hevc
+
+        var depth: Int { self == .h264 ? 8 : 10 }
     }
 
     public struct Result: Equatable, Sendable {
@@ -104,7 +106,7 @@ public struct Export: Sendable {
     var pixelFormat: OSType {
         let isFull = source.facts.isFullRange
         return switch codec {
-        case .h264 where isFull && !source.facts.colorTags.isHDR: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        case .h264 where isFull && !source.facts.becomesRec709(in: codec.depth): kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
         case .h264: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         case .hevc: isFull ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
         }

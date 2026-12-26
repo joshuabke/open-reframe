@@ -18,7 +18,7 @@ final class FlowTests: EditorCase {
         let name = "Hochzeit \"A:B\" 🎬.mov"
         let file = try video(TestVideo(scenes: [90, 70, 110, 60, 80]), named: name)
         launch(file: file)
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(5)
         XCTAssertEqual(try starts, [0, 90, 160, 270, 330])
 
@@ -37,7 +37,7 @@ final class FlowTests: EditorCase {
             // Two videos, as in the mockup.
             if look == .dark {
                 tap("4:5")
-                tap("Aus Dateien wählen")
+                importVideo()
                 overview(5)
                 tap("Zurück")
                 text("Deine Videos")
@@ -66,7 +66,7 @@ final class FlowTests: EditorCase {
     func testClosedDuringTheSearch() throws {
         let file = try video(TestVideo(scenes: Self.scenes), named: "Grachtenfilm_final.mov")
         launch(file: file, hold: 1600)
-        tap("Aus Dateien wählen")
+        importVideo()
         pieces(5)
         // The eighth goes on in the next piece.
         words("von bisher 8")
@@ -99,7 +99,7 @@ final class FlowTests: EditorCase {
         let file = try video(TestVideo(scenes: Self.scenes))
         // Not even with a search that waits for the player.
         launch(file: file, hold: 700, brake: true)
-        tap("Aus Dateien wählen")
+        importVideo()
         pieces(2)
         tap("Abspielen")
         XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 10))
@@ -114,9 +114,11 @@ final class FlowTests: EditorCase {
     func testCancelledSearchGoesOnLater() throws {
         let file = try video(TestVideo(scenes: Self.scenes))
         launch(file: file, hold: 100)
-        tap("Aus Dateien wählen")
+        importVideo()
         preparing()
         tap("Abbrechen")
+        text("Alles oder nur ein Teil?")
+        tap("Anderes Video")
         text("Deine Videos")
 
         // The second tap must not start a search behind the one that is seen: nobody could cancel it.
@@ -126,8 +128,9 @@ final class FlowTests: EditorCase {
         card.tap()
         card.tap()
         preparing()
-        sleep(5)
+        sleep(8)
         tap("Abbrechen")
+        tap("Anderes Video")
         text("Deine Videos")
         app.cells.buttons.firstMatch.tap()
         overview(18)
@@ -136,21 +139,77 @@ final class FlowTests: EditorCase {
     /// There iOS takes the decoder away, so nothing may start.
     func testImportEndsInTheBackground() throws {
         let file = try video(TestVideo(scenes: [90, 70]))
-        launch(file: file, stall: "imported")
+        launch(file: file, stall: "imported", hold: 100)
         tap("Aus Dateien wählen")
         wait("the copy") { projectFolder != nil }
         XCUIDevice.shared.press(.home)
         sleep(9)
-        XCTAssertFalse(exists(try XCTUnwrap(projectFolder).appending(path: "proxy")))
+        app.activate()
+        XCTAssert(app.buttons["Teil abspielen"].waitForExistence(timeout: 30), "the video was not opened again")
+        tap("Weiter")
+        preparing()
+        app.terminate()
+
+        // A search that is not over, opened there.
+        launch(stall: "opening")
+        openFirstProject()
+        XCUIDevice.shared.press(.home)
+        sleep(9)
+        XCTAssertFalse(exists(try XCTUnwrap(projectFolder).appending(path: "proxy/0000.json")))
         app.activate()
         overview(2)
+    }
+
+    /// The whole of a short video is picked, and any part of it can be, also after the search was broken off.
+    func testPartOfAShortVideo() throws {
+        launch(file: try video(TestVideo(scenes: [90, 70, 110, 60, 80])), hold: 100)
+        tap("Aus Dateien wählen")
+        text("Alles oder nur ein Teil?")
+        text("Dein Video dauert 0:16 Minuten. Zieh an den Enden, wenn du nicht alles brauchst.")
+        text("Ausgewählt: das ganze Video")
+        XCTAssertFalse(app.buttons["Ganzes Video"].exists)
+        XCTAssertEqual(try project()["state"] as? String, "waitingForRange")
+        tap("Anfang eine Sekunde später")
+        text("Ausgewählt: 0:15 Minuten")
+        tap("Weiter")
+        preparing()
+        tap("Abbrechen")
+        text("Ausgewählt: 0:15 Minuten")
+        tap("Ende eine Sekunde früher")
+        tap("Weiter")
+        overview(5)
+        XCTAssertEqual(try starts, [25, 90, 160, 270, 330])
+        XCTAssertEqual(try shots.last?["end"] as? Int, 385)
+
+        // Never asked again.
+        app.terminate()
+        launch()
+        openFirstProject()
+        text("5 Shots")
+    }
+
+    /// There is no part of it, but it goes the same way.
+    func testVideoOfOnePicture() throws {
+        launch(file: try video(TestVideo(scenes: [1])))
+        tap("Aus Dateien wählen")
+        text("Dein Video dauert höchstens eine Sekunde. Kürzer geht es nicht.")
+        XCTAssert(app.buttons["Teil abspielen"].waitForExistence(timeout: 30))
+        sleep(1)
+        picture("teil-ein-bild")
+        tap("Teil abspielen")
+        tap("Ende eine Sekunde früher")
+        text("Ausgewählt: das ganze Video")
+        tap("Weiter")
+        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open")
+        wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
+        XCTAssertEqual(try shots.map { $0["end"] as? Int }, [1])
     }
 
     /// Pictures that could not be made in the background.
     func testMissingPicturesAreMadeAfterwards() throws {
         let file = try video(TestVideo(scenes: [90, 70, 80]))
         launch(file: file)
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(3)
         let thumbs = try XCTUnwrap(projectFolder).appending(path: "thumbs")
         let names = { Set((try? FileManager.default.contentsOfDirectory(atPath: thumbs.path(percentEncoded: false))) ?? []) }
@@ -206,6 +265,7 @@ final class FlowTests: EditorCase {
         XCTAssertEqual(try project()["state"] as? String, "searchingForCuts")
         tap("Abbrechen")
         text("Welchen Teil brauchst du?")
+        text("Ausgewählt: 1:00 Minuten")
         tap("Verarbeitung starten")
         overview(3)
         XCTAssertEqual(try project()["state"] as? String, "ready")
@@ -259,6 +319,7 @@ final class FlowTests: EditorCase {
         text("Das Video ließ sich nicht prüfen", timeout: 120)
         picture("nicht-geprueft")
         tap("Noch einmal versuchen")
+        tap("Weiter", timeout: 120)
         tap("Alle Shots", timeout: 180)
         text("Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll.", timeout: 180)
         XCTAssertEqual(try project()["state"] as? String, "ready")

@@ -53,7 +53,7 @@ final class AppModel {
                 let file = try await importing.run(into: library, targetRatio: targetRatio)
                 importing.discard()
                 #if DEBUG
-                await TestHooks.stayInBackground()
+                await TestHooks.stayInBackground(during: "imported")
                 #endif
                 // Cancelled in the last moment, when it was already in the Library.
                 if Task.isCancelled {
@@ -87,7 +87,7 @@ final class AppModel {
         do {
             let file = try await library.open(entry.id)
             #if DEBUG
-            await TestHooks.openSlowly()
+            await TestHooks.stayInBackground(during: "opening")
             #endif
             guard case .library = screen, entries?.contains(where: { $0.id == entry.id }) == true else { return }
             screen = .project(OpenProject(file))

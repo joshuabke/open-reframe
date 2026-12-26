@@ -32,7 +32,7 @@ extension SourceFacts {
         (facts.width, facts.height, facts.pixelWidth, facts.pixelHeight) = (shape.width, shape.height, 1, 1)
         (facts.codec, facts.bitDepth, facts.chroma, facts.isFullRange) = ("avc1", 8, .half, false)
         facts.chromaLocation = kCVImageBufferChromaLocation_Left as String
-        if colorTags.isHDR {
+        if becomesRec709(in: facts.bitDepth) {
             let tags = ColorTags.rec709
             (facts.colorPrimaries, facts.transferFunction, facts.yCbCrMatrix) = (tags.primaries, tags.transfer, tags.matrix)
         }

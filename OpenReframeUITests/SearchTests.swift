@@ -11,7 +11,7 @@ final class SearchTests: EditorCase {
 
     private func open(_ video: TestVideo = short, hold: Int? = 400, breakSearch: Int? = nil, brake: Bool = false) throws {
         launch(file: try self.video(video, named: "Grachtenfilm_final.mov"), hold: hold, breakSearch: breakSearch, brake: brake)
-        tap("Aus Dateien wählen")
+        importVideo()
         XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
         XCTAssert(app.buttons["Shot 1"].isSelected)
     }
@@ -227,7 +227,7 @@ final class SearchTests: EditorCase {
     /// The finished pieces come first in every new try. That is no progress, so at some point it says that it has stopped.
     func testTheDecoderStaysAway() throws {
         launch(file: try video(Self.short), stall: "searching", breakSearch: 301)
-        tap("Aus Dateien wählen")
+        importVideo()
         XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
         XCTAssert(app.buttons["Weitersuchen"].firstMatch.waitForExistence(timeout: 45), "it never gives up")
         guard !hasFailed else { return }
@@ -239,7 +239,7 @@ final class SearchTests: EditorCase {
     /// Then there is nothing to edit yet.
     func testFailedBeforeTheFirstPiece() throws {
         launch(file: try video(Self.short), breakSearch: 100)
-        tap("Aus Dateien wählen")
+        importVideo()
         tap("Noch einmal versuchen", timeout: 60)
         overview(6)
     }
@@ -257,7 +257,7 @@ final class SearchTests: EditorCase {
         let file = try video(TestVideo(scenes: scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
         for look in Look.allCases {
             launch(file: file, hold: 180, look: look)
-            if folders.isEmpty { tap("Aus Dateien wählen") } else { openFirstProject() }
+            if folders.isEmpty { importVideo() } else { openFirstProject() }
             text("Gleich kannst du loslegen")
             wait("the first seconds") { (app.descendants(matching: .any)["progress"].firstMatch.value as? String)?.hasPrefix("60") ?? false }
             picture("upload-\(look)")
@@ -295,7 +295,7 @@ final class SearchTests: EditorCase {
         // A wide tile.
         launch(file: file, hold: 1000)
         tap("16:9")
-        tap("Aus Dateien wählen")
+        importVideo()
         words("von bisher 8", timeout: 120)
         sleep(1)
         picture("editor-suche-16-9")
