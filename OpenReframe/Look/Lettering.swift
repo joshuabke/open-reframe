@@ -36,6 +36,7 @@ struct Lettering {
     static var header: Lettering { Lettering(size: 17, weight: 600) }
     static var headerDetail: Lettering { Lettering(size: 14, width: 85, growsLike: .footnote) }
     static var pill: Lettering { Lettering(size: 15, weight: 600, lineHeight: 1.2, growsLike: .subheadline) }
+    static var smallButton: Lettering { Lettering(size: 14.5, weight: 600, width: 94, growsLike: .subheadline) }
     static var sheetTitle: Lettering { Lettering(size: 20, weight: 600, growsLike: .title3) }
     static var sheetText: Lettering { Lettering(size: 15, growsLike: .subheadline) }
     static var sheetRow: Lettering { Lettering(size: 16.5, weight: 500) }

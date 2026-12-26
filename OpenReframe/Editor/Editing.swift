@@ -299,6 +299,8 @@ final class Editing {
     var message: Message? {
         if isHeldBack { return .edge }
         if player.isWaiting { return .waiting }
+        // Whoever plays the video with the interface of another app wants to see its lines of text, which are there.
+        if player.isPlaying, shownOverlay != nil { return nil }
         if shot.isUnsure { return isDragging ? nil : .unsure(shot.doubtInWords) }
         if let limit = shot.movementLimit(with: project.project.formula) { return .limited(limit) }
         if isMovementSearched, mode == .movement { return .searching }
@@ -332,7 +334,14 @@ final class Editing {
     }
 
     func copyPrevious() { change { [index, formula = project.project.formula] in $0.likePrevious(index, with: formula) } }
-    func centre() { change { [index] in $0.centred(index) } }
+
+    /// There is something to put back.
+    var canCentre: Bool { shots.centred(index) != shots }
+
+    func centre() {
+        change { [index] in $0.centred(index) }
+        say("Ausschnitt zurückgesetzt")
+    }
 
     func split(at frame: Int) {
         change { $0.split(at: frame) }

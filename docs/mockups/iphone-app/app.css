@@ -286,3 +286,125 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .appmenue button.an{font-weight:600}.appmenue button.an::after{content:"";margin-left:auto;width:12px;height:7px;border:solid var(--akz);border-width:0 0 2.4px 2.4px;transform:rotate(-45deg) translate(2px,-2px)}
 [hidden]{display:none!important}
 .appui .oben[style*="flex-end"] svg.i:last-child{margin-left:0}
+
+
+/* ---- #51 Ähnliche Shots, #52 Bewegung, #55 Zurücksetzen ---- */
+:root{--start:#3ddc84;--ende:#ff6b60;--blass:.3;--ruhig:.42;--marke:grid}
+/* Ausschnitt aus dem ganzen Bild, die Lage steht im style */
+.thumb .bild>img.lage{position:absolute;top:0;height:100%;max-width:none}
+/* Gewählt, aus der Gruppe genommen, geht nicht mit */
+.thumb.gew .bild{outline:2.5px solid var(--akz);outline-offset:2px}
+.thumb.raus .bild{outline:2px dashed var(--muted);outline-offset:2px}
+.thumb.nicht{opacity:var(--ruhig)}
+.thumb .grp,.grp.frei{display:var(--marke);min-width:20px;height:20px;border-radius:5px;background:rgba(0,0,0,.64);color:#fff;font-size:12.5px;line-height:1;font-weight:600;place-items:center}
+.thumb .grp{position:absolute;left:3px;top:3px}
+.thumb .bild.quer{aspect-ratio:16/9}
+.thumb .nr em{font-style:normal;color:var(--text);font-weight:600}
+/* Alle, Ähnliche, Einzeln: über die ganze Breite, wo der Daumen hinkommt */
+.auswahl{display:grid;grid-template-columns:repeat(3,1fr);height:44px;border-radius:var(--radius);background:var(--panel);margin:8px 16px 0}
+.auswahl button{border-radius:var(--radius);text-align:center;font-size:15px;font-weight:500;color:var(--muted)}
+.auswahl .an{background:var(--panel2);color:var(--text);font-weight:600}
+.auswahl.zwei{grid-template-columns:repeat(2,1fr)}
+/* Was mit den gewählten geschieht */
+.tat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 16px 0}
+.tat button{min-height:60px;border-radius:var(--radius);background:var(--panel);display:grid;justify-items:center;align-content:center;gap:4px;font-size:14.5px;font-weight:600;font-stretch:92%}
+.tat button[disabled]{opacity:.4}
+.fussknopf{margin:8px 16px 10px;display:flex;gap:8px}
+.fussknopf .btn{flex:1;min-height:50px;font-size:16.5px;padding:0 12px;white-space:nowrap}
+.fussknopf .btn.schmal{flex:none;background:var(--panel);padding:0 16px}
+.boden{flex:none;background:var(--bg);box-shadow:0 -1px 0 var(--line)}
+/* Verschieben: Text links, Zurücksetzen rechts, immer an derselben Stelle */
+.stand{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:2px 16px 0;font-size:15.5px}
+.stand b{font-weight:600}
+.stand button{min-height:44px;font-weight:600;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:4px;white-space:nowrap}
+.textreihe{display:flex;align-items:center;gap:12px;min-height:60px;padding:4px 12px 6px 16px}
+.pult .textreihe p{flex:1;padding:0}
+.knopf{flex:none;height:44px;display:flex;align-items:center;font-size:14.5px;font-weight:600;font-stretch:94%}
+.knopf span{height:36px;display:flex;align-items:center;gap:6px;padding:0 12px 0 9px;border-radius:12px;background:var(--panel2)}
+.knopf svg.i{width:18px;height:18px}
+.knopf[disabled]{opacity:.4}
+/* Seite mit den Gruppen: ganze Bilder, weil es um die Kamera geht und nicht um den Ausschnitt */
+.gruppen{flex:1;min-height:0;overflow:hidden;padding:6px 16px 0}
+.gruppen h2{font-size:15.5px;font-weight:600;margin:15px 0 7px;display:flex;align-items:center;gap:8px}
+.gruppen h2 small{font-size:14px;font-weight:400;color:var(--muted)}
+.reihe{display:grid;grid-template-columns:repeat(3,1fr);gap:9px 10px}
+.wohin{flex:none;background:var(--panel);border-radius:20px 20px 0 0;padding:6px 0 8px;box-shadow:0 -1px 0 var(--line)}
+.wohin .kopf2{display:flex;align-items:center;padding:0 6px 0 16px;font-size:16.5px;font-weight:600}
+.wohin .kopf2 span{flex:1}
+.wohin p{padding:0 16px 10px;font-size:14px;line-height:1.3;color:var(--muted)}
+.ziele{display:flex;align-items:start;gap:8px;padding:4px 16px 8px;overflow:hidden}
+.ziele button{flex:none;width:65px;font-size:13px;font-stretch:88%;font-weight:600;line-height:1.2;display:grid;gap:6px;justify-items:center;text-align:center}
+.ziele .bild{display:grid;place-items:center;width:65px;height:37px;border-radius:5px;overflow:hidden;background:var(--panel2);position:relative}
+.ziele img{width:100%;height:100%;object-fit:cover;display:block}
+.ziele .an .bild{outline:2.5px solid var(--akz);outline-offset:2px}
+.sucht{display:grid;gap:9px;background:var(--panel);border-radius:var(--radius);padding:12px 14px 14px;margin-top:12px;font-size:15px}
+.sucht .balken{height:4px}
+/* Knöpfe über dem Bild: unten rechts, über der Abspielleiste */
+.daumen{position:absolute;right:4px;bottom:56px;z-index:3;display:grid;gap:2px;transition:opacity .15s}
+.daumen .wechsel{position:relative;right:auto;top:auto}
+.daumen .wechsel[disabled] svg{opacity:.35}
+.zieht .daumen{opacity:0}
+.buehne:has(.daumen) .meldung{left:12px;right:56px;width:fit-content;max-width:none;transform:none;bottom:62px}
+.appmenue.unten3{top:auto;right:54px;bottom:60px}
+/* Bewegung: Start grün und durchgezogen, Ende rot und gestrichelt, der gewählte Rahmen nur blass */
+.rahmen.fs{--f:var(--start)}.rahmen.fe{--f:var(--ende)}
+.rahmen.fs,.rahmen.fe{border-color:var(--f)}
+.rahmen.blass{border-color:color-mix(in srgb,var(--f) calc(var(--blass)*100%),transparent);box-shadow:none}
+.rahmen.fs .tag,.rahmen.fe .tag{color:var(--f)}
+.rahmen.fs .tag.an,.rahmen.fe .tag.an{background:var(--f);color:var(--tinte)}
+.fs .griffpunkt,.fe .griffpunkt{box-shadow:0 0 0 1.5px var(--f)}
+.blass .griffpunkt{opacity:.45}
+.buehne.bew{padding-bottom:102px}
+.buehne.bew .daumen{bottom:104px}
+.buehne.bew:has(.daumen) .meldung{bottom:110px}
+.lauf.zwei{height:102px;display:block;background:#000;padding:2px 12px 0 4px}
+.lauf.zwei>div{display:flex;align-items:center;height:46px;gap:8px}
+.lauf.zwei>div+div{padding-left:8px}
+.lauf .bahn.bew{margin:0 8px}
+.bahn.bew .weg{position:absolute;top:20px;height:4px;background:#fff;opacity:.8}
+.bahn.bew .kopf3{position:absolute;top:16px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #000}
+.bahn.bew .kl{position:absolute;top:0;width:44px;height:44px}
+.kl::before,.klammer{content:"";display:block;width:8px;height:28px;border:3px solid var(--f);box-sizing:border-box}
+.kl.s,.klammer.s{--f:var(--start)}.kl.e,.klammer.e{--f:var(--ende)}
+.kl.s::before,.klammer.s{border-right:0;border-radius:3px 0 0 3px}
+.kl.e::before,.klammer.e{border-left:0;border-radius:0 3px 3px 0}
+.kl::before{position:absolute;top:8px}.kl.s{margin-left:-32px}.kl.s::before{right:12px}.kl.e{margin-left:-12px}.kl.e::before{left:12px}
+.klammer{width:6px;height:15px;border-width:2.5px}
+.setzen{flex:none;height:44px;display:flex;align-items:center;font-size:14px;font-weight:600}
+.setzen>span{height:34px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:10px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.34)}
+.setzen time{font-weight:400;min-width:0!important;font-size:14px!important}
+.setzen.an>span{background:var(--f);color:var(--tinte);box-shadow:none}
+.setzen.an .klammer{border-color:var(--tinte)}
+.setzen.s{--f:var(--start)}.setzen.e{--f:var(--ende)}
+.kurve{flex:1;min-width:0;height:34px;display:grid;grid-template-columns:.66fr 1fr;border-radius:10px;background:rgba(255,255,255,.08)}
+.kurve button{display:grid;place-items:center;border-radius:10px;font-size:13px;font-stretch:80%;font-weight:500;color:rgba(255,255,255,.72)}
+.kurve button svg.i{display:none;width:20px;height:20px}
+.kurve .an{background:rgba(255,255,255,.24);color:#fff;font-weight:600}
+.ziel>.rahmen.fs,.ziel>.rahmen.fe{border-color:rgba(255,255,255,.26)}
+/* #56 Worauf Autoframe achtet: in der Übersicht eine Zeile mit Menü, im Editor unter der Abspielleiste */
+.achtet{position:relative;margin:2px 16px -6px}
+.achtet>button{width:100%;min-height:44px;display:flex;align-items:center;gap:5px;font-size:14.5px;color:var(--muted);white-space:nowrap}
+.achtet>button b{font-weight:600;color:var(--text)}
+.achtet>button svg.i{width:18px;height:18px;margin-left:auto;color:var(--text)}
+.achtmenue{position:absolute;left:0;right:0;bottom:46px;z-index:4;border-radius:14px;background:var(--panel);box-shadow:0 6px 24px rgba(0,0,0,.5),0 0 0 1px var(--line);padding:4px 0}
+.achtmenue button{display:block;width:100%;padding:11px 48px 11px 16px;font-size:16px;font-weight:600;position:relative}
+.achtmenue button+button{border-top:1px solid var(--line)}
+.achtmenue small{display:block;font-size:14px;font-weight:400;line-height:1.3;color:var(--muted)}
+.achtmenue .an::after{content:"";position:absolute;right:18px;top:24px;width:14px;height:8px;border:solid var(--akz);border-width:0 0 2.4px 2.4px;transform:rotate(-45deg)}
+.lauf .achtauf{font-size:14px;font-weight:500;color:rgba(255,255,255,.8);white-space:nowrap}
+.kurve.gleich{grid-template-columns:1fr 1fr}
+.kurve.gleich button{font-size:14px;font-stretch:88%}
+.lauf.zwei .bahn{margin-right:2px}
+.buehne:has(.daumen) .meldung button{min-height:36px;font-weight:600;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.fussknopf .kurz{display:none}
+@media (max-width:380px){.fussknopf .lang{display:none}.fussknopf .kurz{display:inline}}
+@media (max-width:350px){
+  .top h1 small{display:none}.top .icon{width:40px}
+  .kurve button svg.i{display:block}.kurve:not(.gleich) button span{display:none}.kurve{grid-template-columns:1fr 1fr}
+  .kurve.gleich button{font-size:13px;font-stretch:80%}.lauf .achtauf{font-size:13px;font-stretch:85%}.achtet>button{font-size:13.5px;font-stretch:88%}
+  .setzen>span{padding:0 8px;gap:5px}
+  .modi button svg.i{display:none}
+  .tat button{font-size:13.5px;font-stretch:80%}
+  .umsch button{padding:0 11px}
+}
+.phone:has(.wohin) .ios-bar{background:var(--panel)}

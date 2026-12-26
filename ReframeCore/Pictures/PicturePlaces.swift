@@ -2,21 +2,30 @@
 
 import CoreGraphics
 
-/// Where the pictures of the Shots are in the list that shows them. It hears only of those that are laid out, so it also
-/// has places from before: of Shots that are gone, and of those that have moved out of sight.
+/// Where the pictures of the Shots are in the list that shows them, and the tile of the search behind them. It hears only of
+/// those that are laid out, so it also has places from before: of Shots that are gone, and of those that have moved out of
+/// sight.
 public struct PicturePlaces {
     /// By the first frame of the Shot.
     private var places: [Int: CGRect] = [:]
     /// All pictures have the same.
     public private(set) var size = CGSize.zero
+    private var search: CGRect?
 
     public init() {}
 
     public mutating func set(_ place: CGRect, of shot: Int) {
         // Two pictures never cover each other. What was there before is gone.
         places = places.filter { !$0.value.intersects(place) }
+        if search?.intersects(place) == true { search = nil }
         (places[shot], size) = (place, place.size)
     }
+
+    /// Nil when there is no such tile any more.
+    public mutating func setSearch(_ place: CGRect?) { search = place }
+
+    /// Whether the tile of the search is there.
+    public func isSearch(at point: CGPoint) -> Bool { search?.contains(point) == true }
 
     /// The first frame of the Shot whose picture is there. Nil between the pictures.
     public func shot(at point: CGPoint, in shots: ShotList) -> Int? {

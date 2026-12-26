@@ -221,6 +221,13 @@ final class MovementTests: EditorCase {
             XCTAssertEqual(try moving(2), first)
         }
 
+        // Whoever chooses the Mode again gets the search that was broken off. It is still the same step.
+        mode.tap()
+        words("Sucht eine Bewegung, die passt")
+        try Data().write(to: autoframeGoOn)
+        kept("the suggestion after all", 2, timeout: 60) { $0.start.cx < 0.3 && $0.end.cx > 0.7 }
+        try FileManager.default.removeItem(at: autoframeGoOn)
+
         // The video runs on into a Shot without a Movement. The bar stays as it was until it stops.
         tap("Rückgängig")
         wait("undo once more", timeout: 10) { (try? moving(2)) == .some(nil) }
@@ -238,7 +245,7 @@ final class MovementTests: EditorCase {
 
     /// Too fast, at the edge and too short. The boxes show what will be, the file keeps what was wanted.
     func testLimits() throws {
-        try open(TestVideo(scenes: [60, 100], pictures: [0: .shapes, 1: .shapes]), count: 2)
+        try open(TestVideo(scenes: [60, 200], pictures: [0: .shapes, 1: .shapes]), count: 2)
         tap("Shot 1")
         XCTAssert(picture.waitForExistence(timeout: 20))
         mode.tap()
@@ -269,6 +276,17 @@ final class MovementTests: EditorCase {
         sleep(1)
         picture("modus-schwenk-rand-dark")
         tap("Pause")
+
+        // While the video plays, no message covers the text of another app.
+        choose("TikTok")
+        tap("Shot 2")
+        words("Am Bildrand gekürzt")
+        tap("Abspielen")
+        XCTAssert(message("Am Bildrand gekürzt").waitForNonExistence(timeout: 4) && app.buttons["Pause"].exists)
+        picture("bewegung-spielt-mit-oberflaeche")
+        tap("Pause")
+        words("Am Bildrand gekürzt")
+        choose("Aus")
 
         // A Shot of a few frames.
         tap("Shot 1")

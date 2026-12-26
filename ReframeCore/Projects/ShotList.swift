@@ -275,8 +275,7 @@ extension ShotList {
     public func centred(_ index: Int) -> ShotList {
         guard shots.indices.contains(index), !shots[index].isUnsearched else { return self }
         var result = self
-        result.shots[index].set(.centred, in: .manual, unknown: nil)
-        result.shots[index].isChangedByHand = false
+        result.shots[index].centre()
         return result
     }
 }
@@ -357,6 +356,9 @@ extension ShotList {
         allChanged { $0.touch(nil) { $0.zoomed(to: value, of: $1) } }
     }
 
+    /// Back to the centre, see `centred`.
+    public func allCentred() -> ShotList { allChanged { $0.centre() } }
+
     /// Two fingers for all Shots. As long as they do not zoom, every Shot keeps the Zoom Factor it has.
     /// - Parameter frame: of the Shot under the finger when the gesture began.
     public func allPinched(by scale: Double, seenAt frame: Int) -> ShotList {
@@ -409,6 +411,11 @@ extension ShotList {
 }
 
 extension Shot {
+    fileprivate mutating func centre() {
+        set(.centred, in: .manual, unknown: nil)
+        isChangedByHand = false
+    }
+
     /// What fingers do. A still Shot has no ends to select.
     fileprivate mutating func touch(_ end: Framing.End?, _ change: (Framing, Framing.End?) -> Framing) {
         let result = change(framing, mode == .movement ? end : nil)

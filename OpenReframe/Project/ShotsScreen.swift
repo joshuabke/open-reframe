@@ -93,7 +93,7 @@ struct ShotsScreen: View {
             }
             if project.isUnfinished {
                 searchTile
-                    .onGeometryChange(for: CGRect?.self) { moving == nil ? nil : $0.frame(in: .named(Self.list)) } action: { moving?.placeOfSearch = $0 ?? .null }
+                    .onGeometryChange(for: CGRect?.self) { moving == nil ? nil : $0.frame(in: .named(Self.list)) } action: { moving?.places.setSearch($0) }
             }
         }
     }
