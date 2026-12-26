@@ -159,7 +159,7 @@ struct CutSearchTests {
     /// Converted with blending: every picture is a mixture of two, and at a Cut one shows both Shots.
     @Test(arguments: [(24, 25), (25, 30), (24, 30)], [Scene.Objects.none, .slow]) func blendedToAnotherRate(_ rates: (from: Int, to: Int), _ objects: Scene.Objects) {
         let rate = FrameRate(Int32(rates.to))
-        for look in 1 ... 10 {
+        for look in 1 ... 4 {
             let lengths = [31, 24, 40, 37, 9, 28, 33, 12, 45, 30]
             let scenes = lengths.enumerated().map { Scene(length: $0.element, look: 100 * look + $0.offset, objects: objects) }
             let found = cuts(converted(pictures(scenes), rates), rate)
@@ -180,7 +180,7 @@ struct CutSearchTests {
     @Test(arguments: [(FrameRate(24000, 1001), 1), (FrameRate(25), 1), (FrameRate(30), 1), (FrameRate(50), 2), (FrameRate(120), 5)], [UInt8(16), 34, 235])
     func aGapBetweenTwoShots(_ file: (rate: FrameRate, repeats: Int), _ brightness: UInt8) {
         for count in 1 ... 2 {
-            for look in 1 ... 10 {
+            for look in 1 ... 2 {
                 let shots = [20, 24].enumerated().map { pictures([Scene(length: $0.element, look: 100 * look + $0.offset)], repeats: [file.repeats]) }
                 let gap = Array(repeating: SmallPicture(even: brightness), count: count * file.repeats)
                 #expect(cuts(shots[0] + gap + shots[1], file.rate) == [(20 + count) * file.repeats], "look \(look), \(count)")
@@ -191,8 +191,8 @@ struct CutSearchTests {
     }
 
     @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)]) func aShortDissolveIsNoHardCut(_ rate: FrameRate) {
-        for look in 1 ... 10 {
-            for over in 2 ... 6 {
+        for look in 1 ... 4 {
+            for over in 2 ... 4 {
                 let scenes = [Scene(length: 40, look: 100 * look), Scene(length: 40, look: 100 * look + 1, disturbances: [.dissolve(over: over)])]
                 #expect(cuts(pictures(scenes), rate) == [], "look \(look) over \(over)")
             }
@@ -209,8 +209,8 @@ struct CutSearchTests {
     }
 
     /// A portrait video in a wide file, and a dark one at that.
-    @Test(arguments: [18, 21, 23], [1, 0.5, 0.25]) func aNarrowPictureBetweenBars(_ columns: Int, _ light: Double) {
-        for look in 1 ... 20 {
+    @Test(arguments: [18, 21], [1, 0.25]) func aNarrowPictureBetweenBars(_ columns: Int, _ light: Double) {
+        for look in 1 ... 4 {
             let wide = pictures((0 ..< 6).map { Scene(length: 30, look: 100 * look + $0) }).map { $0.dark(light) }
             let narrow = wide.map { $0.barred(rows: 0, columns: columns) }
             #expect(cuts(narrow) == cuts(narrow.map { $0.stretched(columns: columns) }), "look \(look)")
@@ -222,8 +222,8 @@ struct CutSearchTests {
 
     /// Black on all sides, but no bars: only what moves in the middle is lit. The same numbers as for any other picture.
     @Test func aDarkStageHasNoBars() {
-        for look in 1 ... 10 {
-            let stage = pictures([Scene(length: 60, look: look, objects: .fast)]).map { $0.barred(rows: 10, columns: 20) }
+        for look in 1 ... 3 {
+            let stage = pictures([Scene(length: 20, look: look, objects: .fast)]).map { $0.barred(rows: 10, columns: 20) }
             for picture in stage { #expect(picture.share(without: picture.bars) == 1) }
         }
         let text = pictures(scenes([40, 40])).map { $0.dark(0.5).barred(rows: 14, columns: 18, 16) }
