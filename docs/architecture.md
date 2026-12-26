@@ -69,24 +69,36 @@ effective(K, zoom):
     cx = clamp(K.cx, w / 2, 1 - w / 2)
     cy = clamp(K.cy, h / 2, 1 - h / 2)
 
+time(first, last):                                  only in Movement, else the whole Shot
+    first = clamp(first or shot.first, shot.first, shot.last)
+    last = clamp(last or shot.last, shot.first, shot.last)
+    shortest = ceil(0.15 * 1.875 * rate / vmax) + 1
+    if last - first + 1 < min(shortest, frames of the Shot): shot.first, shot.last
+
 limit(a, b, n):                                     highest speed, only in Movement
     d = max(|b.cx - a.cx| / min(a.w, b.w),
             |b.cy - a.cy| / min(a.h, b.h),
             |b.w - a.w| / min(a.w, b.w))
-    q = min(1, vmax * (n - 1) / rate / (1.875 * d)) (1 when d = 0)
+    q = min(1, vmax * (n - 1) / rate / (c * d))     (1 when d = 0; c = 1.875, or 1 when linear)
     m = lerp(a, b, 1/2)
     return lerp(m, a, q), lerp(m, b, q)
 
-crop(k, n):                                         frame k of n in the Shot
+crop(f):                                            frame f of the Timeline, in its Shot
+    first, last = time(...)
+    n = last - first + 1
     a, b = limit(effective(start), effective(end), n)
-    t = k / (n - 1)      (0 when n = 1)
-    e = t^3 * (t * (6 * t - 15) + 10)
+    t = clamp((f - first) / (n - 1), 0, 1)          (0 when n = 1)
+    e = t^3 * (t * (6 * t - 15) + 10)               (t when linear)
     lerp(a, b, e)                                   on cx, cy, w, h
 ```
 
 - The stored Path is never changed by the Zoom Factor, by the edge of the picture or by the highest speed. Zooming there and back gives exactly the old state.
 - Only the two ends are limited. The set of allowed Crops is convex, so every Crop in between is inside the picture too, and the movement gets no kink at the edge.
-- `vmax` is in widths of the Crop per second, 0.5 to begin with, and stored with the Project. 1.875 is the steepest point of the curve. A movement that is too fast for its Shot becomes shorter from both ends; the editor shows the two ends as they will be, and says why in a few words: too fast, cut off at the edge, or a Shot that has no time for a movement at all (less than 0.15 widths of the Crop, about half a second).
+- `vmax` is in widths of the Crop per second, 0.5 to begin with, and stored with the Project. `c` is the steepest point of the curve. A movement that is too fast for its time becomes shorter from both ends; the editor shows the two ends as they will be, and says why in a few words: too fast, cut off at the edge, or a Shot that is shorter than `shortest`.
+- **A Movement has a time:** frame `first` still shows the start and frame `last` is the first that shows the end. Before and after that the Crop stands still. Both are numbers on the Timeline like a Cut, and a missing one is the edge of the Shot, wherever that is. The curve is soft, with a gentle start and stop, or linear.
+- `shortest` is the time in which a soft Movement can go 0.15 widths of the Crop, a good half second (16 frames at 25 per second). Less is hardly seen. It is the same for both curves, so another curve never changes a time.
+- An end can be set to any frame of the Shot. If the other end then lies on the wrong side or closer than `shortest`, it goes to its edge of the Shot. If even that is too close, the end that is set stops as far before the edge as it has to.
+- Like the Path, the time is stored as it was set, also where it lies outside of the Shot. What a Cut leaves of it counts, and the whole Shot if that is less than `shortest`. So joining two parts, or undoing a Cut, brings it back.
 - Autoframe and Manual are the same case with equal ends.
 - After the search for Cuts every Shot is in Manual, with the largest Crop in the centre.
 - What the fingers change in Autoframe, position or zoom, goes on in Manual: the Framing is taken over, and the suggestion stays as it was. Changing the Mode only shows the Framing that Mode has kept.
@@ -94,7 +106,7 @@ crop(k, n):                                         frame k of n in the Shot
 - A stored `s` can be above 1 in a Movement, at one end or at both. Sizing one end stores the Zoom Factor divided by the zoom this end is shown with, so with a Zoom Factor of 2 the largest Crop is `s` = 2. The formula caps the result, not the stored value.
 - In Movement each end has its own position and size. Two fingers on one end change the size of that end; with no end selected they scale both.
 - A Movement the user switches on for the first time begins at the present Crop and ends at a smaller one beside it, where there is more room, so that both can be seen. It goes no further than the highest speed allows. From then on it is his: Autoframe never replaces it, and it waits in its Mode while another one is on.
-- What else is done to a Shot treats a Movement like every Framing. Split, both parts go the whole way, each in its own time; joined again they are as before, because of two joined Shots the first one decides. Other Shots that get the Crop of this one get both ends. "All Shots" leaves it alone, because whoever has chosen the Mode has changed the Shot. Back to the centre means Manual, and the Movement stays in its Mode.
+- What else is done to a Shot treats a Movement like every Framing. Split, both parts go the whole way, each in what is left of the time in it; joined again they are as before, because of two joined Shots the first one decides. Other Shots that get the Crop of this one get both ends, the curve and the time, counted from their own first frame. Turned round, the ends change places and the time stays. What Autoframe suggests is for the whole Shot. "All Shots" leaves it alone, because whoever has chosen the Mode has changed the Shot. Back to the centre means Manual, and the Movement stays in its Mode.
 
 ## Project files
 
@@ -108,10 +120,10 @@ One folder per Project with a random id, in Application Support:
 | `thumbs/` | one picture per Shot, named after its middle frame, and `cover.jpg` for the Library |
 | `export.mp4` | the last finished export |
 
-A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, Confidence with its Doubts, "movement possible", whether the Movement is only a suggestion, and changed by hand. The Shots always cover the whole Range without a gap, so the Range is not stored a second time. What the search for Cuts has not reached yet is stored there too, marked as unsearched.
+A Shot has `start`, `end`, the active Mode, a Path and a Zoom Factor per Mode, for a Movement also its time and curve unless they are the default (`timing`), Confidence with its Doubts, "movement possible", whether the Movement is only a suggestion, and changed by hand. The Shots always cover the whole Range without a gap, so the Range is not stored a second time. What the search for Cuts has not reached yet is stored there too, marked as unsearched.
 
 - Every change is saved at once, a gesture at its end, in the background, in order and atomically: first a draft, completely on the disk, then it takes the name `project.json`. If the disk is full, the old file stays and the change is kept in memory for the next attempt.
-- Fields a version does not know survive reading and writing, at any depth. Those of a Shot move with it through split, join and undo. This works because a field never changes its meaning: a new meaning gets a new name. The higher format version stays in the file.
+- Fields a version does not know survive reading and writing, at any depth. Those of a Shot move with it through split, join and undo. This works because a field never changes its meaning: a new meaning gets a new name. The higher format version stays in the file. So a version from before format 3 shows a Movement over its whole Shot, with a soft start and stop, and keeps the time and the curve in the file. It may give them to another Shot where they do not fit; that is why a time outside of its Shot is no error.
 - A file that cannot be read, or whose values do not fit together, is never overwritten. The Project stays in the Library and can only be deleted.
 - A new Project is put together under a name that starts with `.new-`, and a deleted one first gets a name that starts with `.deleted-`. The next start of the app deletes what a crash leaves of them.
 - Splitting a Shot gives both parts its Framing. Of two joined Shots the first one decides.
