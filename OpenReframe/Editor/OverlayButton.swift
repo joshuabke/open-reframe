@@ -76,9 +76,11 @@ private struct OverlayChoice: View {
     @AccessibilityFocusState private var isRead: Bool
 
     var body: some View {
-        // Scrolls only if there is not enough room, with very large text.
+        // With very large text on a small screen the letters are first no larger than in the messages. It scrolls only if that
+        // is not enough, because nothing says that there is more below.
         ViewThatFits(in: .vertical) {
             rows
+            rows.dynamicTypeSize(...DynamicTypeSize.accessibility1)
             ScrollView { rows }
         }
         // Less if there is no room for that beside the buttons.

@@ -40,18 +40,7 @@ struct SearchProblemMessage: View {
     let problem: Problem
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(verbatim: problem.title)
-            Button(action: project.tryAgain) {
-                Text("Weitersuchen").underline(true, color: .overPicture.opacity(0.5)).padding(.horizontal, 8).frame(minHeight: 44)
-            }
-            .buttonStyle(.tap)
-        }
-        .lettering(.message)
-        .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 3)
-        .foregroundStyle(.overPicture)
-        .background(.message, in: .rect(cornerRadius: 10))
-        .padding(.horizontal, 14)
+        ActionMessage(name: "Weitersuchen", action: project.tryAgain) { Text(verbatim: problem.title) }
     }
 }
 
