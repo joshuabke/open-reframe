@@ -147,12 +147,13 @@ final class OverlayTests: EditorCase {
         launch(look: .large, width: 320)
         openFirstProject()
         openShot(1)
-        let (left, right) = (picture.frame.minX, button.frame.minX)
+        let (left, right, bottom) = (picture.frame.minX, button.frame.minX, app.buttons["Ganzes Bild zeigen"].frame.maxY)
         button.tap()
         XCTAssert(app.buttons["TikTok"].waitForExistence(timeout: 10))
         for name in ["Aus"] + apps {
             let row = app.buttons[name].frame
-            XCTAssert(row.minX >= left && row.maxX <= right && row.width > 150, "\(name) at \(row)")
+            // All of them are there without scrolling.
+            XCTAssert(row.minX >= left && row.maxX <= right && row.maxY <= bottom && row.width > 150, "\(name) at \(row)")
         }
         picture("vergleich-auswahl-320")
     }

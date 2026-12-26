@@ -12,7 +12,7 @@ final class SearchTests: EditorCase {
     private func open(_ video: TestVideo = short, hold: Int? = 400, breakSearch: Int? = nil, brake: Bool = false) throws {
         launch(file: try self.video(video, named: "Grachtenfilm_final.mov"), hold: hold, breakSearch: breakSearch, brake: brake)
         importVideo()
-        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
+        editorOpensByItself()
         XCTAssert(app.buttons["Shot 1"].isSelected)
     }
 
@@ -206,15 +206,19 @@ final class SearchTests: EditorCase {
         XCTAssertFalse(has(waiting))
         app.terminate()
 
-        for look in Look.allCases {
-            launch(breakSearch: 400, look: look)
+        for (look, width) in Look.allCases.map({ ($0, nil) }) + [(.large, 320 as Int?)] {
+            launch(breakSearch: 400, look: look, width: width)
             openFirstProject()
             XCTAssert(app.buttons["Weitersuchen"].firstMatch.waitForExistence(timeout: 30))
             sleep(1)
-            picture("editor-suche-steht-\(look)")
+            let name = width.map(String.init) ?? look.rawValue
+            picture("editor-suche-steht-\(name)")
+            // On the picture, not the tile in the strip. The word is in one line.
+            let button = app.buttons.matching(identifier: "Weitersuchen").allElementsBoundByIndex.map(\.frame).first { $0.maxY < position.frame.maxY }
+            XCTAssertLessThan(button?.height ?? .infinity, 50, name)
             tap("Alle Shots")
             sleep(1)
-            picture("uebersicht-suche-steht-\(look)")
+            picture("uebersicht-suche-steht-\(name)")
         }
         try audit()
 
@@ -238,7 +242,7 @@ final class SearchTests: EditorCase {
     func testTheDecoderStaysAway() throws {
         launch(file: try video(Self.short), stall: "searching", breakSearch: 301)
         importVideo()
-        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
+        editorOpensByItself()
         let button = app.buttons["Weitersuchen"].firstMatch
         XCTAssert(button.waitForExistence(timeout: 45), "it never gives up")
         tap("Weitersuchen")

@@ -8,11 +8,13 @@ struct PictureButton: View {
     let icon: ImageResource
     var isOn = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         let fill: Color = isOn ? .frame : .onFrame.opacity(0.6)
         Button(action: action) {
             Icon(icon, size: 24)
+                .opacity(isEnabled ? 1 : 0.35)
                 .frame(minWidth: 36, minHeight: 36)
                 .foregroundStyle(isOn ? .onFrame : .overPicture)
                 .background(fill, in: .rect(cornerRadius: 10))
@@ -33,33 +35,34 @@ struct OverlayButton: View {
             .accessibilityLabel("Oberfläche einer App über dem Bild")
             .accessibilityValue(editing.overlay?.name ?? "Aus")
             .accessibilityIdentifier("overlay")
-            .anchorPreference(key: Place.self, value: .bounds) { $0 }
-    }
-
-    fileprivate struct Place: PreferenceKey {
-        static var defaultValue: Anchor<CGRect>? { nil }
-        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
     }
 }
 
-/// The choice to the left of the button. Until it is closed, a tap anywhere else on the screen does nothing but that.
+/// The choice to the left of the buttons, up from the lowest. Until it is closed, a tap anywhere else on the screen does
+/// nothing but that.
 struct OverlayChoosing: ViewModifier {
+    /// Where the buttons over the picture are.
+    struct Place: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>? { nil }
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+    }
+
     let editing: Editing
     @Binding var isChoosing: Bool
 
     func body(content: Content) -> some View {
-        content.overlayPreferenceValue(OverlayButton.Place.self) { place in
+        content.overlayPreferenceValue(Place.self) { place in
             if isChoosing, let place {
                 GeometryReader { space in
-                    let button = space[place]
+                    let buttons = space[place]
                     Color.clear.contentShape(.rect).onTapGesture { isChoosing = false }.accessibilityHidden(true)
                     OverlayChoice(chosen: editing.overlay) { overlay in
                         editing.overlay = overlay
                         isChoosing = false
                     }
                     .accessibilityAction(.escape) { isChoosing = false }
-                    .padding(EdgeInsets(top: button.minY, leading: 8, bottom: 8, trailing: space.size.width - button.minX + 4))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(EdgeInsets(top: 8, leading: 8, bottom: space.size.height - buttons.maxY + 4, trailing: space.size.width - buttons.minX + 4))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
             }
         }
@@ -73,12 +76,14 @@ private struct OverlayChoice: View {
     @AccessibilityFocusState private var isRead: Bool
 
     var body: some View {
-        // Scrolls only if there is not enough room, with very large text.
+        // With very large text on a small screen the letters are first no larger than in the messages. It scrolls only if that
+        // is not enough, because nothing says that there is more below.
         ViewThatFits(in: .vertical) {
             rows
+            rows.dynamicTypeSize(...DynamicTypeSize.accessibility1)
             ScrollView { rows }
         }
-        // Less if there is no room for that beside the button.
+        // Less if there is no room for that beside the buttons.
         .frame(maxWidth: min(width, 300))
         .foregroundStyle(.text)
         .background(.panel, in: .rect(cornerRadius: Look.radius))

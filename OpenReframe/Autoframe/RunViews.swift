@@ -64,19 +64,9 @@ struct RunMessage: View {
     let run: Autoframing.Run
 
     var body: some View {
-        HStack(spacing: 4) {
+        ActionMessage(name: "Abbrechen", spokenName: "Autoframe abbrechen", action: project.autoframing.cancel) {
             RunProgress(project: project, run: run)
-            Button(action: project.autoframing.cancel) {
-                Text("Abbrechen").underline(true, color: .overPicture.opacity(0.5)).padding(.horizontal, 8).frame(minHeight: 44)
-            }
-            .buttonStyle(.tap)
-            .accessibilityLabel("Autoframe abbrechen")
         }
-        .lettering(.message)
-        .padding(.leading, 12).padding(.trailing, 4)
-        .foregroundStyle(.overPicture)
-        .background(.message, in: .rect(cornerRadius: 10))
-        .padding(.horizontal, 14)
     }
 }
 

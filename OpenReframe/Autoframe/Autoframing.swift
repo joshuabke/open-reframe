@@ -29,6 +29,8 @@ final class Autoframing {
     private(set) var note: Note?
     /// The Shot for which a Movement is looked for. That is no run: it gives way to everything else.
     private(set) var movementSearch: Range<Int>?
+    /// The Movement such a search began with, as long as none has come to its end in that Shot.
+    @ObservationIgnored private var unsearched: [Range<Int>: Framing] = [:]
     /// The overview shows only the Shots with a "?".
     var showsOnlyUnsure = false
 
@@ -44,7 +46,7 @@ final class Autoframing {
     func waits(for wish: Wish) -> Bool {
         switch wish {
         case .all: project.isUnfinished
-        case .shot(let frames): project.isOpen(frames)
+        case .shot(let frames): project.project.isOpen(frames)
         }
     }
 
@@ -92,6 +94,7 @@ final class Autoframing {
         cancel()
         movementSearch = shot
         let (last, autoframe, start) = (work, project.autoframe, project.project.shots)
+        unsearched[shot] = start.index(of: shot).flatMap { start[$0].framing(in: .movement) }
         work = Task { [project] in
             await last?.value
             do {
@@ -102,7 +105,7 @@ final class Autoframing {
                 // The finger comes first.
                 while project.isInGesture { try await Task.sleep(for: .milliseconds(50)) }
                 try Task.checkCancellation()
-                movementSearch = nil
+                (movementSearch, unsearched[shot]) = (nil, nil)
                 guard let found else { return }
                 let before = project.project.shots
                 project.complete { $0.withMovement(found, for: shot, since: start) }
@@ -114,6 +117,11 @@ final class Autoframing {
                 movementSearch = nil
             }
         }
+    }
+
+    /// Whether a search was broken off in this Shot, and its Movement is still the one it began with.
+    func isMovementUnsearched(in shot: Shot) -> Bool {
+        movementSearch != shot.frames && unsearched[shot.frames].map { $0 == shot.framing(in: .movement) } ?? false
     }
 
     /// The user looks at something else. A Shot must not change behind his back.
