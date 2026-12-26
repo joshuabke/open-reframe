@@ -35,24 +35,24 @@ final class AutoframeTests: EditorCase {
         wait(what, timeout: timeout, line: line) { (try? framed).map(isRight) ?? false }
     }
 
-    private func open(holdAutoframe: Int? = nil, look: Look = .dark) async throws {
-        let file = try await video(Self.video, named: "Grachtenfilm_final.mov")
+    private func open(holdAutoframe: Int? = nil, look: Look = .dark) throws {
+        let file = try video(Self.video, named: "Grachtenfilm_final.mov")
         launch(file: file, holdAutoframe: holdAutoframe, look: look)
         importVideo()
         overview(6)
     }
 
     /// Stays in the editor, where the import leads to, with the search at a stop in the second piece.
-    private func openDuringTheSearch(_ video: TestVideo) async throws {
-        launch(file: try await self.video(video, named: "Grachtenfilm_final.mov"), hold: 400, holdAutoframe: 1)
+    private func openDuringTheSearch(_ video: TestVideo) throws {
+        launch(file: try self.video(video, named: "Grachtenfilm_final.mov"), hold: 400, holdAutoframe: 1)
         importVideo()
         XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
     }
 
     private func letAutoframeGoOn() throws { try Data().write(to: autoframeGoOn) }
 
-    func testAllShots() async throws {
-        try await open(holdAutoframe: 2)
+    func testAllShots() throws {
+        try open(holdAutoframe: 2)
         tap("Shot 4")
         XCTAssert(picture.waitForExistence(timeout: 20))
         drag(-60)
@@ -142,8 +142,8 @@ final class AutoframeTests: EditorCase {
         kept("all by hand again") { $0 == mine }
     }
 
-    func testOneShot() async throws {
-        try await open()
+    func testOneShot() throws {
+        try open()
         tap("Shot 1")
         XCTAssert(picture.waitForExistence(timeout: 20))
         XCTAssert(app.buttons["Manuell"].isSelected)
@@ -179,8 +179,8 @@ final class AutoframeTests: EditorCase {
         text("Autoframe schlägt wieder denselben Ausschnitt vor.", timeout: 60)
     }
 
-    func testSimilarShots() async throws {
-        try await open()
+    func testSimilarShots() throws {
+        try open()
         tap("Shot 1")
         XCTAssert(picture.waitForExistence(timeout: 20))
         drag(-60)
@@ -228,8 +228,8 @@ final class AutoframeTests: EditorCase {
     }
 
     /// All Shots wait for the last Cut, and one Shot for its end.
-    func testWhileCutsAreSearched() async throws {
-        try await openDuringTheSearch(TestVideo(scenes: [120, 100, 140, 90, 110, 60], pictures: [
+    func testWhileCutsAreSearched() throws {
+        try openDuringTheSearch(TestVideo(scenes: [120, 100, 140, 90, 110, 60], pictures: [
             0: .film("schnitt-a"), 1: .shapes, 2: .film("k01"), 3: .shapes, 4: .film("schnitt-b"), 5: .film("schnitt-a"),
         ]))
         words("von bisher 3")
@@ -275,8 +275,8 @@ final class AutoframeTests: EditorCase {
 
     /// A Cut just before the end of a piece is found with the next one. By then the user has split there and Autoframe has
     /// looked at pictures of both sides.
-    func testACutIsFoundInTheShotMeanwhile() async throws {
-        try await openDuringTheSearch(TestVideo(scenes: [297, 200, 123], pictures: [0: .film("schnitt-a"), 1: .film("k01"), 2: .shapes]))
+    func testACutIsFoundInTheShotMeanwhile() throws {
+        try openDuringTheSearch(TestVideo(scenes: [297, 200, 123], pictures: [0: .film("schnitt-a"), 1: .film("k01"), 2: .shapes]))
         words("von bisher 1")
         position.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         tap("Shot teilen oder verbinden")
@@ -294,8 +294,8 @@ final class AutoframeTests: EditorCase {
     }
 
     /// The app, the export and the Library end a run. Nothing has changed then, and it can be started again.
-    func testLeaving() async throws {
-        try await open(holdAutoframe: 1)
+    func testLeaving() throws {
+        try open(holdAutoframe: 1)
         let before = try framed
         card.tap()
         wait("the second Shot", timeout: 60) { progress.label == "Autoframe: Shot 2 von 6" }
@@ -367,8 +367,8 @@ final class AutoframeTests: EditorCase {
 
     // MARK: Every screen, for a look next to the mockups
 
-    func testScreens() async throws {
-        let file = try await video(Self.video, named: "Grachtenfilm_final.mov")
+    func testScreens() throws {
+        let file = try video(Self.video, named: "Grachtenfilm_final.mov")
         launch(file: file)
         importVideo()
         overview(6)
@@ -423,8 +423,8 @@ final class AutoframeTests: EditorCase {
         }
     }
 
-    func testAccessibility() async throws {
-        try await open(holdAutoframe: 2)
+    func testAccessibility() throws {
+        try open(holdAutoframe: 2)
         card.tap()
         wait("the third Shot", timeout: 60) { progress.label == "Autoframe: Shot 3 von 6" }
         try audit()
