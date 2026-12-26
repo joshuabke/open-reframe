@@ -157,7 +157,7 @@ final class SearchTests: EditorCase {
         let again = app.switches.firstMatch
         XCTAssert(again.waitForExistence(timeout: 10))
         again.tap()
-        app.swipeDown(velocity: .fast)
+        closeSheet(with: again)
         tap("Abspielen")
         // More than three times.
         for _ in 0 ..< 12 {
@@ -217,8 +217,18 @@ final class SearchTests: EditorCase {
             picture("uebersicht-suche-steht-\(look)")
         }
         try audit()
-        tap("Weitersuchen")
+
+        // While all Shots are moved, every finger in the list is for them, but a tap on the tile behind them goes on.
+        launch(breakSearch: 400)
+        openFirstProject()
+        tap("Alle Shots")
+        startMoving()
+        let tile = app.buttons["Weitersuchen"].firstMatch
+        XCTAssert(tile.waitForExistence(timeout: 30))
+        guard !hasFailed else { return }
+        tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
+        tap("Fertig")
         text("6 Shots")
         XCTAssertEqual(try starts, [0, 120, 220, 360, 450, 560])
         XCTAssertEqual(try placed[1], second)
@@ -229,11 +239,19 @@ final class SearchTests: EditorCase {
         launch(file: try video(Self.short), stall: "searching", breakSearch: 301)
         importVideo()
         XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
-        XCTAssert(app.buttons["Weitersuchen"].firstMatch.waitForExistence(timeout: 45), "it never gives up")
+        let button = app.buttons["Weitersuchen"].firstMatch
+        XCTAssert(button.waitForExistence(timeout: 45), "it never gives up")
+        tap("Weitersuchen")
+        XCTAssert(button.waitForNonExistence(timeout: 5))
+        XCTAssert(button.waitForExistence(timeout: 45), "it never gives up again")
+        tap("Alle Shots")
+        // Nobody says that the video is damaged.
+        words("ging es nicht weiter. Versuch es noch einmal. Die Shots bis hierher kannst du schon bearbeiten.")
         guard !hasFailed else { return }
         try goOnSearching()
         tap("Weitersuchen")
-        overview(6)
+        wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
+        text("6 Shots")
     }
 
     /// Then there is nothing to edit yet.

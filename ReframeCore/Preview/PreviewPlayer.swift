@@ -36,8 +36,7 @@ public struct PreviewPicture: @unchecked Sendable {
             guard repeated != oldValue else { return }
             guard isPlaying, let loop, isWaiting || !loop.contains(frame) else { return prepare() }
             isWaiting = false
-            frame = loop.lowerBound
-            ask()
+            goBack(to: loop)
         }
     }
     /// Called when `nextPicture` has something to do again.
@@ -178,8 +177,6 @@ public struct PreviewPicture: @unchecked Sendable {
     private var isBehind: Bool { goal > end && Double(end - frame) < 3 * film.clock.rate.framesPerSecond }
 
     private func goBack(to loop: Range<Int>) {
-        // Or what follows is heard until the first frame is found.
-        deck?.player.pause()
         frame = loop.lowerBound
         ask()
     }
@@ -218,6 +215,8 @@ public struct PreviewPicture: @unchecked Sendable {
                 (deck, next, nextStart) = (next ?? open(), nil, nil)
             } else {
                 dropNext()
+                // Or it is heard until the frame is found.
+                deck?.player.pause()
             }
             let deck = deck
             deck?.seek(to: frame) { [weak self] in

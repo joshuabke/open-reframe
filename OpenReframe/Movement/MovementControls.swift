@@ -7,6 +7,7 @@ import SwiftUI
 struct EndButton: View {
     let editing: Editing
     let end: Framing.End
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         let isPicked = editing.end == end
@@ -21,6 +22,7 @@ struct EndButton: View {
                 .frame(minHeight: 44)
         }
         .buttonStyle(.tap)
+        .opacity(isEnabled ? 1 : 0.35)
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityHint("Verschieben und Zoomen gilt dann nur dafür")
         .accessibilityAddTraits(isPicked ? .isSelected : [])

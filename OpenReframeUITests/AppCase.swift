@@ -60,9 +60,10 @@ class AppCase: XCTestCase {
     /// - Parameter holdExport: the same for the export.
     /// - Parameter holdSaving: Photos gets the film only when there is a file here.
     /// - Parameter holdAutoframe: Shots after which Autoframe stands still until it is cancelled or `autoframeGoOn` exists.
+    /// - Parameter width: of the screen, in points. Otherwise the look decides.
     func launch(
         file: URL? = nil, stall: String? = nil, hold: Int? = nil, breakSearch: Int? = nil, brake: Bool = false, holdExport: Int? = nil,
-        holdSaving: URL? = nil, holdAutoframe: Int? = nil, look: Look = .dark
+        holdSaving: URL? = nil, holdAutoframe: Int? = nil, look: Look = .dark, width: Int? = nil
     ) {
         guard !hasFailed else { return }
         app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
@@ -77,7 +78,7 @@ class AppCase: XCTestCase {
         app.launchEnvironment["REFRAME_HOLD_SAVING"] = holdSaving?.path(percentEncoded: false)
         app.launchEnvironment["REFRAME_HOLD_AUTOFRAME"] = holdAutoframe.map(String.init)
         app.launchEnvironment["REFRAME_AUTOFRAME_GO_ON"] = autoframeGoOn.path(percentEncoded: false)
-        app.launchEnvironment["REFRAME_SMALL"] = look == .small ? "1" : nil
+        app.launchEnvironment["REFRAME_SMALL"] = (width ?? (look == .small ? 375 : nil)).map(String.init)
         if look == .large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] }
         app.launchEnvironment["REFRAME_LOOK"] = look == .light ? "light" : "dark"
         app.launch()

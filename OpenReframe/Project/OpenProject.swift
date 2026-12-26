@@ -128,6 +128,14 @@ final class OpenProject {
     /// What belongs to an edit but took longer, see `ProjectEditor`. Not while a finger is down.
     func complete(_ change: (ShotList) -> ShotList) { saving { $0.complete(change) } }
 
+    /// See `ProjectEditor`.
+    /// - Returns: whether something is seen.
+    func suggest(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> Bool {
+        var isSeen = false
+        saving { isSeen = $0.suggest(found, since: start, asked: asked) }
+        return isSeen
+    }
+
     /// For every movement of the fingers, see `ProjectEditor`. Saved once, at its end.
     func gesture(_ change: (ShotList) -> ShotList) { editor.gesture(change) }
     func endGesture() { saving { $0.endGesture() } }
@@ -202,6 +210,7 @@ final class OpenProject {
         editing?.dropDragging()
         endGesture()
         editing?.pause()
+        autoframing.stopMovementSearch()
         stopMoving()
         (place, exporting) = (.overview, nil)
     }

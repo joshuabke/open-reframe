@@ -26,6 +26,18 @@ class EditorCase: AppCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: 0)), withVelocity: .fast, thenHoldForDuration: 4)
     }
 
+    /// By a swipe.
+    /// - Parameter element: something in the sheet.
+    func closeSheet(with element: XCUIElement, line: UInt = #line) {
+        guard !hasFailed else { return }
+        app.swipeDown(velocity: .fast)
+        guard !element.waitForNonExistence(timeout: 5) else { return }
+        // The simulator once put a whole swipe into 7 ms. That moves nothing. The picture tells when it happens.
+        picture("wischen-verloren")
+        app.swipeDown(velocity: .fast)
+        XCTAssert(element.waitForNonExistence(timeout: 5), "the sheet did not close", line: line)
+    }
+
     // MARK: Moving in the overview
 
     var allMoving: XCUIElement { app.descendants(matching: .any)["moving-all"].firstMatch }

@@ -116,6 +116,10 @@ final class Autoframing {
         }
     }
 
+    /// The user looks at something else. A Shot must not change behind his back.
+    /// - Parameter shot: the one he looks at.
+    func stopMovementSearch(unlessIn shot: Range<Int>? = nil) { if let movementSearch, movementSearch != shot { cancel() } }
+
     /// Nothing has changed until then, so nothing has to be taken back.
     func cancel() {
         work?.cancel()
@@ -163,7 +167,7 @@ final class Autoframing {
         run = nil
         switch wish {
         case .all:
-            project.edit { $0.withSuggestions(found, since: start) }
+            _ = project.suggest(found, since: start)
             note = .found(withoutSubject: found.withoutSubject, before: before)
             let shots = project.project.shots
             let set = found.suggestions.compactMap { shots.index(of: $0.shot) }.filter { shots[$0].mode == .autoframe }
@@ -173,10 +177,10 @@ final class Autoframing {
             guard let index = before.index(of: frames) else { return project.notice.say("Der Shot hat jetzt andere Schnitte. Autoframe hat dort nichts geändert.") }
             // What the user did meanwhile counts more, and he knows it.
             guard start.index(of: frames).map({ start[$0] }) == before[index] else { return }
-            project.edit { $0.withSuggestions(found, since: start, asked: frames) }
+            let isSeen = project.suggest(found, since: start, asked: frames)
             if found.suggestions.isEmpty {
                 project.notice.say("In Shot \(index + 1) hat Autoframe kein Motiv gefunden. Er bleibt, wie er ist.")
-            } else if project.project.shots == before {
+            } else if !isSeen {
                 project.notice.say("Autoframe schlägt wieder denselben Ausschnitt vor.")
             } else {
                 AccessibilityNotification.Announcement("Autoframe hat den Ausschnitt gesetzt.").post()

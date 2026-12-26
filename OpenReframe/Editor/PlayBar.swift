@@ -13,12 +13,16 @@ struct PlayBar: View {
     var body: some View {
         HStack(spacing: 6) {
             HeaderButton(icon: editing.player.isPlaying ? .iconPause : .iconPlay, name: editing.player.isPlaying ? "Pause" : "Abspielen", action: editing.togglePlaying)
-            // Both ends belong to the Shot, so the bar runs over it as well.
-            if editing.isMovementOpen { EndButton(editing: editing, end: .start) }
+            // Both ends belong to the Shot, so the bar runs over it as well. When the video runs on into a Shot without them,
+            // the buttons stay but can do nothing.
+            if editing.isOnMovement { EndButton(editing: editing, end: .start).disabled(!editing.isMovementOpen) }
             Track(editing: editing).frame(height: 44)
-            if editing.isMovementOpen {
-                EndButton(editing: editing, end: .end)
-                HeaderButton(icon: .iconReverse, name: "Start und Ende tauschen", action: editing.reverse).padding(.trailing, -8)
+            if editing.isOnMovement {
+                Group {
+                    EndButton(editing: editing, end: .end)
+                    HeaderButton(icon: .iconReverse, name: "Start und Ende tauschen", action: editing.reverse).padding(.trailing, -8)
+                }
+                .disabled(!editing.isMovementOpen)
             } else {
                 switchButton
             }
@@ -63,7 +67,7 @@ struct PlayBar: View {
         var body: some View {
             let (stretch, rate) = (editing.stretch, editing.project.project.timeline.rate), frames = stretch.frames
             let done = editing.player.frame - frames.lowerBound
-            let isWhole = editing.showsWholeVideo && !editing.isMovementOpen
+            let isWhole = editing.showsWholeVideo && !editing.isOnMovement
             let share = stretch.share * (frames.count > 1 ? min(max(Double(done) / Double(frames.count - 1), 0), 1) : 0)
             GeometryReader { space in
                 ZStack(alignment: .leading) {

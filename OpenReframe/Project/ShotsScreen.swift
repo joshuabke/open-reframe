@@ -40,6 +40,9 @@ struct ShotsScreen: View {
             }
             .overlay(alignment: .bottom) { if let notice = project.notice.text { NoticeLabel(text: notice).padding(.bottom, 10) } }
             if let moving {
+                if let run = project.autoframing.run {
+                    RunPanel(project: project, run: run).padding(.horizontal, 16).padding(.vertical, 8).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                }
                 MovingPanel(project: project, moving: moving, width: space.width)
             } else if !typeSize.isAccessibilitySize {
                 actions
@@ -85,10 +88,13 @@ struct ShotsScreen: View {
                 .accessibilityAddTraits(index == picked ? .isSelected : [])
                 .onGeometryChange(for: CGRect?.self) { moving == nil ? nil : $0.frame(in: .named(Self.list)) } action: { tile in
                     // The picture is at the top of its tile and as wide.
-                    moving?.places.set(tile.map { CGRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.width / ratio) }, of: shot.start)
+                    if let tile { moving?.places.set(CGRect(x: tile.minX, y: tile.minY, width: tile.width, height: tile.width / ratio), of: shot.start) }
                 }
             }
-            if project.isUnfinished { searchTile }
+            if project.isUnfinished {
+                searchTile
+                    .onGeometryChange(for: CGRect?.self) { moving == nil ? nil : $0.frame(in: .named(Self.list)) } action: { moving?.placeOfSearch = $0 ?? .null }
+            }
         }
     }
 

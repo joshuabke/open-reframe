@@ -6,7 +6,7 @@ import Foundation
 ///
 ///     let start = project.shots
 ///     let found = try await Autoframe(project, proxy: folder.proxy).run(start.forAutoframe) { … }
-///     editor.edit { $0.withSuggestions(found, since: start) }
+///     editor.suggest(found, since: start)
 ///
 /// Shots without a Subject are listed in `withoutSubject`. They keep their Mode and their Crop.
 ///

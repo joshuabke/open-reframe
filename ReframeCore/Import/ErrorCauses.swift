@@ -57,6 +57,12 @@ extension Error {
         }
     }
 
+    /// A decoder did not come back, and neither did a new one at the same place. That says nothing about the video.
+    public var isHang: Bool {
+        if case .readFailed(_, let inner?)? = self as? SourceError { return inner.isHang }
+        return self is ReaderHangs
+    }
+
     private func hasCause(_ passes: (NSError) -> Bool) -> Bool {
         let error = self as NSError
         return passes(error) || error.underlyingErrors.contains { $0.hasCause(passes) }

@@ -1,7 +1,7 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
 import AVFoundation
-import ReframeCore
+@testable import ReframeCore
 import Testing
 
 struct ErrorCausesTests {
@@ -39,6 +39,15 @@ struct ErrorCausesTests {
         #expect(SourceError.readFailed(frame: 7, underlying: interrupted).isInterruption)
         #expect(!SourceError.readFailed(frame: 7, underlying: error(AVFoundationErrorDomain, AVError.decodeFailed.rawValue)).isInterruption)
         #expect(!SourceError.readFailed(frame: 7, underlying: nil).isInterruption)
+    }
+
+    /// As the pass reports it, see `ReaderHangsTests`.
+    @Test func aDecoderThatHangsIsNoDamage() {
+        let hang = SourceError.readFailed(frame: 7, underlying: ReaderHangs())
+        #expect(hang.isHang && !hang.isInterruption && !hang.isUnreadableFile)
+        for other in [nil, error(AVFoundationErrorDomain, AVError.decodeFailed.rawValue), error(AVFoundationErrorDomain, -11847)] {
+            #expect(!SourceError.readFailed(frame: 7, underlying: other).isHang)
+        }
     }
 
     /// The description of the system names the file.

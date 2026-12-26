@@ -134,6 +134,8 @@ final class AutoframeTests: EditorCase {
         card.tap()
         wait("the third Shot once more", timeout: 60) { progress.label == "Autoframe: Shot 3 von 4" }
         startMoving()
+        XCTAssert(progress.exists && app.buttons["Autoframe abbrechen"].isHittable)
+        picture("verschieben-autoframe-laeuft")
         try letAutoframeGoOn()
         kept("the same result", timeout: 60) { $0 == result }
         text("Autoframe hat 3 Shots gesetzt, bei 1 war es unsicher. In 1 Shot war kein Motiv zu finden, er bleibt, wie er ist.")
@@ -227,6 +229,47 @@ final class AutoframeTests: EditorCase {
         wait("no similar Shot", timeout: 60) { similar.label == "Auf ähnliche Shots anwenden, Kein anderer Shot sieht so aus" && !similar.isEnabled }
     }
 
+    /// The Shot at the end is found while "Mehr" is open.
+    func testMoreSimilarShotsAreFoundMeanwhile() throws {
+        try openDuringTheSearch(TestVideo(scenes: [120, 100, 140, 90, 110, 60], pictures: [
+            0: .film("schnitt-a"), 1: .shapes, 2: .film("k01"), 3: .shapes, 4: .film("schnitt-b"), 5: .film("schnitt-a"),
+        ]))
+        words("von bisher 3")
+        // Where the editor begins.
+        XCTAssert(app.buttons["Shot 1"].isSelected)
+        tap("Mehr")
+        let similar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Auf ähnliche Shots anwenden'")).firstMatch
+        wait("no similar Shot yet", timeout: 60) { similar.label == "Auf ähnliche Shots anwenden, Kein anderer Shot sieht so aus" }
+        try Data().write(to: goOn)
+        wait("a similar Shot", timeout: 90) { similar.label.contains("1 gefunden") && similar.isEnabled }
+    }
+
+    /// A Cut just before the end of a piece is found with the next one. It lies in front of the picture, so the editor goes
+    /// on to the Shot behind it. The open sheet stays with its own.
+    func testACutIsFoundWhileSimilarShotsArePicked() throws {
+        try openDuringTheSearch(TestVideo(scenes: [100, 20, 177, 200, 123], pictures: [
+            0: .film("schnitt-a"), 1: .shapes, 2: .film("schnitt-a"), 3: .film("k01"), 4: .shapes,
+        ]))
+        words("von bisher 3")
+        tap("Shot 3")
+        drag(-60)
+        kept("the drag") { $0[2].isChangedByHand }
+        let cx = try framed[2].cx
+        position.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        tap("Mehr")
+        let similar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Auf ähnliche Shots anwenden'")).firstMatch
+        wait("the similar Shot", timeout: 60) { similar.label.contains("1 gefunden") }
+        similar.tap()
+        let title = "Diese Shots sehen aus wie Shot 3. Tippe an, welche denselben Ausschnitt bekommen."
+        text(title)
+        try Data().write(to: goOn)
+        wait("the Cut") { (try? starts) == [0, 100, 120, 297, 497] }
+        sleep(1)
+        XCTAssert(app.staticTexts[title].exists)
+        tap("Auf 1 Shot anwenden")
+        kept("the same Crop") { $0[0] == Framed(mode: "manual", cx: cx, isChangedByHand: true) && $0[3].cx == 0.5 }
+    }
+
     /// All Shots wait for the last Cut, and one Shot for its end.
     func testWhileCutsAreSearched() throws {
         try openDuringTheSearch(TestVideo(scenes: [120, 100, 140, 90, 110, 60], pictures: [
@@ -241,7 +284,7 @@ final class AutoframeTests: EditorCase {
         XCTAssert(app.buttons["Neuer Vorschlag, Wenn das Ende dieses Shots gefunden ist"].waitForExistence(timeout: 10))
         sleep(1)
         picture("blatt-mehr-wartet")
-        app.swipeDown(velocity: .fast)
+        closeSheet(with: app.buttons["Neuer Vorschlag, Wenn das Ende dieses Shots gefunden ist"])
         XCTAssertFalse(progress.exists)
 
         // This one has its end. What came of it is also seen in the overview.
@@ -391,7 +434,7 @@ final class AutoframeTests: EditorCase {
             XCTAssert(similar.waitForExistence(timeout: 10))
             wait("no similar Shot", timeout: 60) { !similar.isEnabled }
             picture("blatt-mehr-autoframe-\(look)")
-            app.swipeDown(velocity: .fast)
+            closeSheet(with: similar)
             tap("Shot 1")
             tap("Mehr")
             wait("a similar Shot", timeout: 60) { similar.label.contains("1 gefunden") }

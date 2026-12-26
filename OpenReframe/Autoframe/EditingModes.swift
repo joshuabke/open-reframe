@@ -32,8 +32,9 @@ extension Editing {
     /// Looks again, also if there is a suggestion or the user has changed the Shot.
     func suggestAgain() { project.autoframing.start(wish) }
 
-    func apply(to others: [Range<Int>]) {
-        change { [index] in $0.like(index, for: others) }
+    /// - Parameter start: the first frame of the Shot whose Crop the others get.
+    func apply(from start: Int, to others: [Range<Int>]) {
+        change { shots in shots.index(at: start).map { shots.like($0, for: others) } ?? shots }
         say("Auf \(Texts.shots(others.count)) angewendet.")
     }
 }

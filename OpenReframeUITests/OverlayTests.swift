@@ -142,5 +142,18 @@ final class OverlayTests: EditorCase {
             }
             choose("Aus")
         }
+
+        // The narrowest screen iOS knows, a small iPhone with larger content, and large text.
+        launch(look: .large, width: 320)
+        openFirstProject()
+        openShot(1)
+        let (left, right) = (picture.frame.minX, button.frame.minX)
+        button.tap()
+        XCTAssert(app.buttons["TikTok"].waitForExistence(timeout: 10))
+        for name in ["Aus"] + apps {
+            let row = app.buttons[name].frame
+            XCTAssert(row.minX >= left && row.maxX <= right && row.width > 150, "\(name) at \(row)")
+        }
+        picture("vergleich-auswahl-320")
     }
 }
