@@ -96,7 +96,6 @@ jobs:
           ${{ matrix.tests }}
       # Which test failed and why, and the pictures under their own names.
       - name: Results
-        id: results
         if: always()
         run: |
           xcrun xcresulttool get test-results summary --path .build/ui.xcresult
@@ -108,19 +107,20 @@ jobs:
             done
           # Touches that a test had to repeat.
           for lost in .build/screens/verloren-*; do
-            [[ -e "$lost" ]] || continue
-            echo "::warning title=Lost touch::$(basename "$lost" .png)"
-            echo "lost=true" >> "$GITHUB_OUTPUT"
+            if [[ -e "$lost" ]]; then echo "::warning title=Lost touch::$(basename "$lost" .png)"; fi
           done
+          # Those that the simulator broke off, by the time in the pictures. A lost touch that is not here is the app's fault.
+          xcrun simctl spawn "$SIMULATOR" log show --last 2h --style compact --predicate 'process == "backboardd"' |
+            grep -E 'unknown digitizer|canceling paths contacts: \[pathIndex' | tee .build/screens/touches.log || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: screens-${{ matrix.part }}
           path: .build/screens
-      # Everything Xcode knows about a failure or a lost touch, with what was on screen before it. `gh run download` makes a
-      # folder with this name, which Xcode opens.
+      # Everything Xcode knows about a failure, with what was on screen before it. `gh run download` makes a folder with this
+      # name, which Xcode opens.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure() || steps.results.outputs.lost == 'true'
+        if: failure()
         with:
           name: ui-${{ matrix.part }}.xcresult
           path: .build/ui.xcresult

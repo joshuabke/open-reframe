@@ -185,8 +185,8 @@ class AppCase: XCTestCase {
 
     func picture(_ name: String) { if !hasFailed { attach(name) } }
 
-    /// The simulator sometimes loses a touch (#41), and the test repeats it. The picture says which one, and CI warns and keeps
-    /// everything Xcode knows: if it is always the same touch, the app is at fault.
+    /// The simulator sometimes loses a touch (#41), and the test repeats it. The picture says which one, and CI warns. If the
+    /// simulator did not break it off (`touches.log`), or it is always the same touch, the app is at fault.
     func lost(_ touch: String) {
         guard !hasFailed else { return }
         lostTouches += 1
