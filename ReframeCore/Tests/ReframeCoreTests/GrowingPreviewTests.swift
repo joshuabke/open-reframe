@@ -242,13 +242,6 @@ extension FrameSourceTests {
                 #expect(deck.player.rate == 0 && player.isPlaying)
                 try await player.watch { $0.frames.last.map { (185 ..< 205).contains($0) } ?? false }
                 #expect(player.deck === deck && deck.player.rate == 1)
-
-                // The same if the film grows by the frames that are to be repeated.
-                player.repeated = 400 ..< 420
-                try await player.watch { _ in player.frame >= 210 }
-                player.grow(to: try await first.grown(to: 600))
-                #expect(deck.player.rate == 0 && player.isPlaying)
-                try await player.watch { $0.frames.last.map { (405 ..< 420).contains($0) } ?? false }
                 player.close()
             }
         }

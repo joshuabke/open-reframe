@@ -143,6 +143,8 @@ final class MovementTests: EditorCase {
         XCTAssertEqual(overlay.value as? String, "TikTok")
         tap("Pause")
         choose("Aus")
+        // Right after the choice is closed a tap was lost once.
+        pick(start)
         tap("Shot 1")
 
         // Each Mode keeps what it has, and its view.
@@ -202,6 +204,36 @@ final class MovementTests: EditorCase {
         XCTAssert(message("Sucht eine Bewegung, die passt").waitForNonExistence(timeout: 10))
         sleep(3)
         XCTAssertEqual(try moving(2), mine)
+
+        // The search ends when nobody looks at the Shot any more, so nothing changes unseen.
+        try FileManager.default.removeItem(at: autoframeGoOn)
+        tap("Rückgängig")
+        for way in ["Shot 1", "Alle Shots"] {
+            tap("Rückgängig")
+            wait("undo of the Mode", timeout: 10) { (try? moving(2)) == .some(nil) }
+            mode.tap()
+            words("Sucht eine Bewegung, die passt")
+            tap(way)
+            if way == "Alle Shots" { text("2 Shots") }
+            tap("Shot 2")
+            XCTAssert(picture.waitForExistence(timeout: 20))
+            XCTAssertFalse(message("Sucht eine Bewegung, die passt").waitForExistence(timeout: 2))
+            XCTAssertEqual(try moving(2), first)
+        }
+
+        // The video runs on into a Shot without a Movement. The bar stays as it was until it stops.
+        tap("Rückgängig")
+        wait("undo once more", timeout: 10) { (try? moving(2)) == .some(nil) }
+        tap("Shot 1")
+        mode.tap()
+        kept("the Movement of the first", 1) { $0.mode == "movement" }
+        tap("Abspielen")
+        wait("the next Shot", timeout: 20) { app.buttons["Shot 2"].isSelected }
+        XCTAssert(start.exists && !start.isEnabled && end.exists && !app.buttons["bar-switch"].exists)
+        picture("bewegung-naechster-shot")
+        tap("Pause")
+        XCTAssert(app.buttons["bar-switch"].waitForExistence(timeout: 5))
+        XCTAssertFalse(start.exists)
     }
 
     /// Too fast, at the edge and too short. The boxes show what will be, the file keeps what was wanted.
