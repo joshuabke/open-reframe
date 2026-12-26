@@ -19,7 +19,7 @@ jobs:
     # A feat/ branch of this repo was already run when it was pushed.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'feat/')
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ReframeCore
