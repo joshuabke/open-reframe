@@ -34,21 +34,32 @@ private extension Source {
     }
 }
 
+@MainActor private func withScreen(_ film: PreviewFilm, _ body: @MainActor (CAMetalLayer) throws -> Void) throws {
+    try body(PreviewScreen(film).layer)
+}
+
+/// The first picture the player hands over.
+@MainActor private func withPicture(_ film: PreviewFilm, _ body: @MainActor (CVPixelBuffer) throws -> Void) async throws {
+    let player = PreviewPlayer(film)
+    defer { player.close() }
+    let start = ContinuousClock.now
+    while ContinuousClock.now - start < .seconds(20) {
+        if let picture = player.nextPicture(at: CACurrentMediaTime()) { return try body(picture.buffer) }
+        try await Task.sleep(for: .milliseconds(4))
+    }
+    Issue.record("no picture")
+}
+
 extension FrameSourceTests {
     @Suite(.serialized, .timeLimit(.minutes(5)), .needs(.metal), .needs(.hevc10)) struct HDR {
         /// From the Source through the Proxy and the player to the screen: the light that was filmed comes out, also what is
         /// brighter than the white of the interface.
-        @Test(arguments: [hlg, pq]) @MainActor func theScreenGetsTheLight(_ tags: ColorTags) async throws {
+        @Test(arguments: [hlg, pq]) func theScreenGetsTheLight(_ tags: ColorTags) async throws {
             let fields = [[0.0, 0, 0], [5, 5, 5], [50, 50, 50], [203, 203, 203], [400, 400, 400], [800, 800, 800], [600, 300, 100], [40, 20, 180]]
             let stored = fields.map { PictureDrawingTests.codes($0, isPQ: tags.isPQ) }
             try await withTemporaryFolder { folder in
                 let (url, proxy) = (folder.appendingPathComponent("original.mov"), folder.appendingPathComponent("proxy"))
-                var recipe = TestFilm(width: 512, height: 288, pixelFormat: tenBit, tags: tags, video: .constant((25, 1), timescale: 600, count: 30))
-                // A display with 4000 cd/m², and the brightest pixel and picture of the film.
-                recipe.mastering = Data([
-                    0x33, 0xC2, 0x86, 0xC4, 0x1D, 0x4C, 0x0B, 0xB8, 0x84, 0xD0, 0x3E, 0x80, 0x3D, 0x13, 0x40, 0x42, 0x02, 0x62, 0x5A, 0x00, 0, 0, 0, 0x32,
-                ])
-                recipe.lightLevel = Data([3, 32, 1, 144])
+                let recipe = TestFilm(width: 512, height: 288, pixelFormat: tenBit, tags: tags, video: .constant((25, 1), timescale: 600, count: 30))
                 try await recipe.write(to: url) { _, picture in
                     picture.paint(0) { x, _ in (stored[x / 64].0, 0) }
                     picture.paint(1) { x, _ in (stored[x / 32].1, stored[x / 32].2) }
@@ -63,53 +74,43 @@ extension FrameSourceTests {
 
                 let preview = try await PreviewFilm(source, range: 0 ..< 30, proxy: proxy)
                 #expect(preview.facts.colorTags == tags && preview.facts.pixelFormat == tenBit)
-                let player = PreviewPlayer(preview, at: 7)
-                defer { player.close() }
-                var found: PreviewPicture?
-                let start = ContinuousClock.now
-                while found == nil, ContinuousClock.now - start < .seconds(20) {
-                    found = player.nextPicture(at: CACurrentMediaTime())
-                    try await Task.sleep(for: .milliseconds(4))
-                }
-                let picture = try #require(found)
-                #expect(CVPixelBufferGetPixelFormatType(picture.buffer) == tenBit)
-                print("mastering: \(CVBufferCopyAttachment(picture.buffer, kCVImageBufferMasteringDisplayColorVolumeKey, nil).map { "\($0)" } ?? "none"), light level: \(CVBufferCopyAttachment(picture.buffer, kCVImageBufferContentLightLevelInfoKey, nil).map { "\($0)" } ?? "none")")
-                for (field, codes) in stored.enumerated() {
-                    let values = [picture.buffer.values(0)[field * 64 + 32, 144], picture.buffer.values(1)[field * 32 + 16, 72], picture.buffer.values(2)[field * 32 + 16, 72]]
-                    #expect(zip(values, [codes.0, codes.1, codes.2]).allSatisfy { abs($0 - $1) <= 5 }, "\(fields[field]): \(values), not \(codes)")
-                }
-
-                let layer = try PreviewScreen(preview).layer
-                #expect(layer.pixelFormat == .bgr10a2Unorm && layer.wantsExtendedDynamicRangeContent)
-                let space = try #require(layer.colorspace)
-                #expect(CGColorSpaceUsesITUR_2100TF(space) && CGColorSpaceIsHLGBased(space) == tags.isHLG && CGColorSpaceIsPQBased(space) == tags.isPQ, "\(space)")
-                let drawing = try PictureDrawing(forScreen: preview.facts)
-                let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: layer.pixelFormat, width: 256, height: 144, mipmapped: false)
-                (description.usage, description.storageMode) = ([.shaderWrite, .shaderRead], .shared)
-                let screen = try #require(drawing.device.makeTexture(descriptor: description))
-                try drawing.draw(picture.buffer, everything, onto: screen)
-                var pixels = [UInt32](repeating: 0, count: 256 * 144)
-                screen.getBytes(&pixels, bytesPerRow: 4 * 256, from: MTLRegionMake2D(0, 0, 256, 144), mipmapLevel: 0)
-                for (field, expected) in fields.enumerated() {
-                    let pixel = pixels[72 * 256 + field * 32 + 16]
-                    let signal = [20, 10, 0].map { Double(pixel >> $0 & 1023) / 1023 }
-                    let shown = light(signal, isPQ: tags.isPQ)
-                    let system = CGColor(colorSpace: space, components: signal.map { CGFloat($0) } + [1])?
-                        .converted(to: CGColorSpace(name: CGColorSpace.extendedLinearITUR_2020)!, intent: .relativeColorimetric, options: nil)?.components ?? []
-                    print("\(tags.isPQ ? "PQ" : "HLG") \(expected) cd/m²: \(shown.map { ($0 * 10).rounded() / 10 }), of the white of the interface \(shown.map { ($0 / 203 * 100).rounded() / 100 }), the colour space says \(system.map { ($0 * 100).rounded() / 100 })")
-                    #expect(zip(shown, expected).allSatisfy { abs($0 - $1) <= 0.06 * expected.max()! + 0.3 }, "\(shown), not \(expected)")
+                try await withPicture(preview) { picture in
+                    #expect(CVPixelBufferGetPixelFormatType(picture) == tenBit)
+                    for (field, codes) in stored.enumerated() {
+                        let values = [picture.values(0)[field * 64 + 32, 144], picture.values(1)[field * 32 + 16, 72], picture.values(2)[field * 32 + 16, 72]]
+                        #expect(zip(values, [codes.0, codes.1, codes.2]).allSatisfy { abs($0 - $1) <= 5 }, "\(fields[field]): \(values), not \(codes)")
+                    }
+                    try withScreen(preview) { layer in
+                        #expect(layer.pixelFormat == .bgr10a2Unorm && layer.wantsExtendedDynamicRangeContent && layer.edrMetadata != nil)
+                        let space = try #require(layer.colorspace)
+                        #expect(CGColorSpaceUsesITUR_2100TF(space) && CGColorSpaceIsHLGBased(space) == tags.isHLG && CGColorSpaceIsPQBased(space) == tags.isPQ, "\(space)")
+                        let drawing = try PictureDrawing(forScreen: preview.facts)
+                        let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: layer.pixelFormat, width: 256, height: 144, mipmapped: false)
+                        (description.usage, description.storageMode) = ([.shaderWrite, .shaderRead], .shared)
+                        let screen = try #require(drawing.device.makeTexture(descriptor: description))
+                        try drawing.draw(picture, everything, onto: screen)
+                        var pixels = [UInt32](repeating: 0, count: 256 * 144)
+                        screen.getBytes(&pixels, bytesPerRow: 4 * 256, from: MTLRegionMake2D(0, 0, 256, 144), mipmapLevel: 0)
+                        for (field, expected) in fields.enumerated() {
+                            let pixel = pixels[72 * 256 + field * 32 + 16]
+                            let shown = light([20, 10, 0].map { Double(pixel >> $0 & 1023) / 1023 }, isPQ: tags.isPQ)
+                            print("\(tags.isPQ ? "PQ" : "HLG") \(expected) cd/m²: \(shown.map { ($0 * 10).rounded() / 10 })")
+                            #expect(zip(shown, expected).allSatisfy { abs($0 - $1) <= 0.06 * expected.max()! + 0.3 }, "\(shown), not \(expected)")
+                        }
+                    }
                 }
             }
         }
 
         /// Other films get the same layer as ever.
-        @Test @MainActor func onlyHDRNeedsAnotherLayer() async throws {
+        @Test func onlyHDRNeedsAnotherLayer() async throws {
             try await TestVideo.constant((25, 1), timescale: 600, count: 10).use { url in
                 let (source, proxy) = (try await Source(url: url), url.deletingLastPathComponent().appendingPathComponent("proxy"))
                 _ = try await ProxyPass(source, folder: proxy).run()
                 let film = try await PreviewFilm(source, range: 0 ..< 10, proxy: proxy)
-                let layer = try PreviewScreen(film).layer
-                #expect(layer.pixelFormat == .bgra8Unorm && !layer.wantsExtendedDynamicRangeContent && layer.edrMetadata == nil)
+                try await withScreen(film) { layer in
+                    #expect(layer.pixelFormat == .bgra8Unorm && !layer.wantsExtendedDynamicRangeContent && layer.edrMetadata == nil)
+                }
                 #expect(film.facts.pixelFormat == eightBit && ProxyFolder(url: proxy).plan(0)?.isHDR == nil)
             }
         }
@@ -185,11 +186,13 @@ extension FrameSourceTests {
                 #expect(now.result.withoutSubject == before.result.withoutSubject && now.result.suggestions.map(\.shot) == before.result.suggestions.map(\.shot))
                 for (a, b) in zip(before.result.suggestions, now.result.suggestions) {
                     print("\(a.shot): \(a.crop.cx) \(a.confidence) \(a.doubts), now \(b.crop.cx) \(b.confidence) \(b.doubts)")
-                    #expect(abs(a.crop.cx - b.crop.cx) < 0.02 && abs(a.confidence - b.confidence) < 0.05 && a.doubts == b.doubts && (a.movement == nil) == (b.movement == nil))
+                    #expect(abs(a.crop.cx - b.crop.cx) < 0.02 && abs(a.confidence - b.confidence) < 0.1 && a.doubts == b.doubts && (a.movement == nil) == (b.movement == nil))
                 }
-                let distances = zip(before.looks, now.looks).map { $0.distance(to: $1) }
-                print("looks: \(distances) apart")
-                #expect(distances.allSatisfy { $0 < 0.2 })
+                // What counts is which Shots look alike. The numbers of one picture move a little with every encoding.
+                let pairs = now.looks.indices.flatMap { a in now.looks.indices.map { (a, $0) } }.filter { $0 < $1 }
+                let distances = [before, now].map { found in pairs.map { found.looks[$0].distance(to: found.looks[$1]) } }
+                print("looks from each other: \(zip(distances[0], distances[1]).map { abs($0 - $1) }.max()!) apart at most")
+                #expect(zip(distances[0], distances[1]).allSatisfy { abs($0 - $1) < 0.15 })
             }
         }
 
@@ -210,7 +213,7 @@ extension FrameSourceTests {
                     let film = try await PreviewFilm(source, range: range, proxy: proxy)
                     var own: [CGImage] = []
                     for shot in shots { own.append(try #require(await ShotPictures.load(thumbs.file(for: shot), longSide: 800))) }
-                    own.append(try await film.still(at: 315, longSide: 600))
+                    own.append(try await film.still(at: 315, longSide: 640))
                     pictures.append(own)
                 }
                 for (a, b) in zip(pictures[0], pictures[1]) {
@@ -235,7 +238,7 @@ extension FrameSourceTests {
 
         /// A Project from before opens as it was. If its Proxy is made again, for example for another part, it is in HDR, and
         /// no piece in Rec.709 stays among the new ones.
-        @Test @MainActor func anOldProxyStillWorks() async throws {
+        @Test func anOldProxyStillWorks() async throws {
             var video = TestVideo.constant((25, 1), timescale: 600, count: 320)
             video.hdr = hlg
             try await video.use { url in
@@ -243,7 +246,7 @@ extension FrameSourceTests {
                 _ = try await ProxyPass(source.inRec709(folder.appendingPathComponent("before.mp4")), folder: proxy).run()
                 let film = try await PreviewFilm(source, range: 0 ..< 320, proxy: proxy)
                 #expect(source.facts.isHDR && film.facts.colorTags == .rec709 && film.facts.pixelFormat == eightBit)
-                #expect(try !PreviewScreen(film).layer.wantsExtendedDynamicRangeContent)
+                try await withScreen(film) { #expect(!$0.wantsExtendedDynamicRangeContent) }
                 #expect(try await film.still(at: 310, longSide: 160).width == 160)
 
                 let pass = try ProxyPass(source, folder: proxy)

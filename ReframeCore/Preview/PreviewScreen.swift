@@ -9,7 +9,6 @@ import QuartzCore
 @MainActor public final class PreviewScreen {
     public let layer = CAMetalLayer()
     private let painter: Painter
-    private let isPQ: Bool
     private var next: Job?
     private var isBusy = false
 
@@ -30,13 +29,13 @@ import QuartzCore
         // The picture appears together with everything else that changes on the screen.
         layer.presentsWithTransaction = true
         layer.colorspace = drawing.tags.colorSpace
-        isPQ = drawing.tags.isPQ
         if drawing.tags.isHDR {
             // The numbers stay those of the film. The system knows the curve from the colour space and fits the light to the
             // screen, as in its own player. White on paper is as bright as the white of the interface, and light shines above.
             layer.pixelFormat = .bgr10a2Unorm
             layer.wantsExtendedDynamicRangeContent = true
-            layer.edrMetadata = isPQ ? nil : .hlg
+            // 10,000 cd/m² is the end of PQ. On which display a film was made its Proxy does not say, and neither does the export.
+            layer.edrMetadata = drawing.tags.isPQ ? .hdr10(displayInfo: nil, contentInfo: nil, opticalOutputScale: 10000) : .hlg
         }
         layer.isOpaque = true
         painter = Painter(drawing)
@@ -58,7 +57,6 @@ import QuartzCore
         (next, isBusy) = (nil, true)
         let size = CGSize(width: (job.frame.width * job.scale).rounded(), height: (job.frame.height * job.scale).rounded())
         if layer.drawableSize != size { layer.drawableSize = size }
-        if isPQ { layer.edrMetadata = job.picture.edrMetadata }
         painter.paint(job.picture, job.crop, on: layer) { [weak self] drawable in
             guard let self else { return }
             isBusy = false
@@ -72,18 +70,6 @@ import QuartzCore
             }
             begin()
         }
-    }
-}
-
-extension PreviewPicture {
-    /// How bright the display was on which a film in PQ was made. What the film does not say the system decides.
-    fileprivate var edrMetadata: CAEDRMetadata {
-        let data = { CVBufferCopyAttachment(buffer, $0, nil) as? Data }
-        // 10,000 cd/m² is the end of PQ.
-        return .hdr10(
-            displayInfo: data(kCVImageBufferMasteringDisplayColorVolumeKey), contentInfo: data(kCVImageBufferContentLightLevelInfoKey),
-            opticalOutputScale: 10000
-        )
     }
 }
 

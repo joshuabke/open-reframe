@@ -15,9 +15,6 @@ struct TestFilm {
     var tags = ColorTags.rec709
     var chromaLocation: String?
     var transform = CGAffineTransform.identity
-    /// What a film in PQ may say about the display it was made on, and about its brightest places.
-    var mastering: Data?
-    var lightLevel: Data?
     var video: TestVideo
     var sounds: [Sound] = []
 
@@ -43,11 +40,6 @@ struct TestFilm {
                 AVVideoProfileLevelKey: codec == .hevc ? kVTProfileLevel_HEVC_Main10_AutoLevel as String : AVVideoProfileLevelH264HighAutoLevel,
                 AVVideoAverageBitRateKey: max(2_000_000, width * height * 40), AVVideoMaxKeyFrameIntervalKey: 24,
             ]
-        }
-        if var compression = settings[AVVideoCompressionPropertiesKey] as? [String: Any], tags.isPQ {
-            compression[kVTCompressionPropertyKey_MasteringDisplayColorVolume as String] = mastering
-            compression[kVTCompressionPropertyKey_ContentLightLevelInfo as String] = lightLevel
-            settings[AVVideoCompressionPropertiesKey] = compression
         }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.mediaTimeScale = video.timescale

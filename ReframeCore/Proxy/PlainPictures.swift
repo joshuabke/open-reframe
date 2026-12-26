@@ -14,7 +14,10 @@ final class PlainPictures {
 
     /// - Parameter facts: of the Proxy.
     init(_ facts: SourceFacts) throws {
-        guard facts.isHDR else { return converting = nil }
+        guard facts.isHDR else {
+            converting = nil
+            return
+        }
         var stored = facts
         (stored.rotation, stored.isMirrored) = (0, false)
         var pool: CVPixelBufferPool?
