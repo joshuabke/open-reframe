@@ -151,10 +151,15 @@ The Range is decoded once at full rate, with the screen kept on. Each frame goes
 
 A Cut is found like this:
 
-1. **Hit:** brightness and colour change by at least 6 of 255 levels per cell, and less than three quarters of the edges of the two pictures lie in the same place. They are compared at every offset of a few cells, so neither light nor movement makes a hit by itself. Rows and columns at the rim that are dark in both pictures are left out: the edges of black bars lie in the same place in every Shot.
+1. **Hit:** brightness and colour change by at least 6 of 255 levels per cell, and less than three quarters of the edges of the two pictures lie in the same place. They are compared at every offset of a few cells, so neither light nor movement makes a hit by itself. Rows and columns at the rim that are dark in both pictures are left out: the edges of black bars lie in the same place in every Shot. The change is the mean over what lies between the bars, otherwise a dark Shot in a narrow picture would stay below the limit. Here a bar has to be certain, because a dark scene would become more sensitive: rows or columns of one even black, equally wide on both sides, for the last half second at least. Black on all four sides is no bar but something small on black, such as writing. Without bars the numbers are those of the whole picture.
 2. **Second check:** the change has to stand out from those just before and after, by a factor of 1.6 or more: up to 5 if many edges still lie in the same place. It counts for more if the pictures nearby are alike and only these two are not. Without this, fast hands in front of a still camera or a whip pan look like Cuts. "Just before and after" is one frame at 24 frames per second and five at 120, because a Source may store every picture several times. So a Shot has to be longer than that.
 3. **Flash:** if a hit makes the picture nearly white, or a black one follows, and the picture from before is back within a quarter of a second, neither end of it is a Cut. Nearly white means that a quarter of it is as bright as it gets and hardly anything became darker. Back means that more than half of the edges lie in the same place again and less than half of the change is left. A short Shot between two pictures of the same camera is no flash.
-4. **Black end:** a hit after which everything is black up to the end of the Range is not a Cut.
+4. **Something in between:** the pictures on both sides are compared, if
+   - the one between them is a mixture of both, as a change of the frame rate with blending leaves it. A mixture is as far from both together as they are from each other (15 % tolerance), and not nearly the later one. The Cut is on the first frame that shows mostly the new Shot. A dissolve over two pictures or more would look the same, only that the change goes on before or after, so the changes nearby count 2.5 times.
+   - one or two pictures between them are all black or white. Each may be stored several times, as above. The Cut is on the first frame after them. The longer the gap, the more anything has moved in it, so the changes nearby count half as much again for every frame in the gap. The step out of the gap has to be at least half as large as the change across it. If it is not, the new Shot itself began dark or white, and its Cut stays where it was.
+
+   The rest is as in 1 and 2. If the picture from before a flash is back, 3 comes first.
+5. **Black end:** a hit after which everything is black up to the end of the Range is not a Cut.
 
 Dissolves and fades are not hard Cuts and are not found. The sensitivity is one number that scales the limits of 1 and 2.
 
@@ -162,11 +167,11 @@ iOS takes decoder and writer away when the app goes to the background, and the p
 
 - what the pass was asked for: version of the method, Range, rate, sensitivity, size of the Source file (if one differs, it starts again from the first piece),
 - the number of the next frame, the Cuts and the number of replaced frames so far,
-- the last small picture, to compare the next one with,
-- the changes of the last frames, as many as the second check looks back,
+- the last two small pictures, to compare the next one with, and the one from before a gap,
+- the changes of the last frames, as many as the second check looks back, and the bars,
 - hits whose second check still needs frames that come later, each with the small picture from before it, in case it is a flash.
 
-A piece counts only when its film and its state are both completely written, the state last. The film is written first under a name of its own in every pass, and passes in the same folder run one after the other: one that was cancelled needs a moment to stop. If the disk is full, the finished pieces stay and the pass can go on later.
+A piece counts only when its film and its state are both completely written, the state last. Who only needs the film, such as Autoframe, reads nothing of the state but what the pass was asked for, so the films of an older version stay good. The film is written first under a name of its own in every pass, and passes in the same folder run one after the other: one that was cancelled needs a moment to stop. If the disk is full, the finished pieces stay and the pass can go on later.
 
 After every frame the pass reports how many are finished, and after every piece the Cuts that are certain by then. They are also in the state of the last finished piece. The pictures of the Shots come from the films. The last Shot has no end yet, and its middle would be another frame with every piece. So until then its picture comes from its first 300 frames.
 

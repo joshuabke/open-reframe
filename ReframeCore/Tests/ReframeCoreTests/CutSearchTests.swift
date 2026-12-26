@@ -28,6 +28,14 @@ struct CutSearchTests {
         return search.result
     }
 
+    /// As a change of the frame rate with blending makes them: each one is a mixture of the two around its time.
+    func converted(_ pictures: [SmallPicture], _ rates: (from: Int, to: Int)) -> [SmallPicture] {
+        (0 ... (pictures.count - 1) * rates.to / rates.from).map { number in
+            let (whole, rest) = (number * rates.from).quotientAndRemainder(dividingBy: rates.to)
+            return rest == 0 ? pictures[whole] : pictures[whole].mixed(with: pictures[whole + 1], Double(rest) / Double(rates.to))
+        }
+    }
+
     /// One scene after the other, every one with a look of its own.
     func scenes(_ lengths: [Int], _ objects: Scene.Objects = .slow) -> [Scene] {
         lengths.enumerated().map { Scene(length: $0.element, look: $0.offset + 1, objects: objects) }
@@ -148,6 +156,102 @@ struct CutSearchTests {
         #expect(search == whole)
     }
 
+    /// Converted with blending: every picture is a mixture of two, and at a Cut one shows both Shots.
+    @Test(arguments: [(24, 25), (25, 30), (24, 30)], [Scene.Objects.none, .slow]) func blendedToAnotherRate(_ rates: (from: Int, to: Int), _ objects: Scene.Objects) {
+        let rate = FrameRate(Int32(rates.to))
+        for look in 1 ... 4 {
+            let lengths = [31, 24, 40, 37, 9, 28, 33, 12, 45, 30]
+            let scenes = lengths.enumerated().map { Scene(length: $0.element, look: 100 * look + $0.offset, objects: objects) }
+            let found = cuts(converted(pictures(scenes), rates), rate)
+            // Half and half may count as either.
+            let halves = starts(lengths).map { Double(2 * $0 - 1) * Double(rates.to) / Double(2 * rates.from) }
+            #expect(found.count == halves.count && zip(found, halves).allSatisfy { Double($0) >= $1 - 0.001 && Double($0) <= $1 + 1.001 }, "look \(look): \(found), \(halves)")
+        }
+        // No Cut comes of what is none in the original.
+        for scene in [
+            Scene(length: 80, look: 1, objects: .fast), Scene(length: 80, look: 3, objects: .none, disturbances: [.pan(at: 20, lasting: 12)]),
+            Scene(length: 80, look: 2, objects: objects, disturbances: [.flash(at: 20, lasting: 2), .blackout(at: 50, lasting: 1)]),
+        ] {
+            #expect(cuts(converted(pictures([scene]), rates), rate) == [], "\(scene)")
+        }
+    }
+
+    /// Up to two pictures between two Shots, each of them stored as often as the file repeats its pictures.
+    @Test(arguments: [(FrameRate(24000, 1001), 1), (FrameRate(25), 1), (FrameRate(30), 1), (FrameRate(50), 2), (FrameRate(120), 5)], [UInt8(16), 34, 235])
+    func aGapBetweenTwoShots(_ file: (rate: FrameRate, repeats: Int), _ brightness: UInt8) {
+        for count in 1 ... 2 {
+            for look in 1 ... 2 {
+                let shots = [20, 24].enumerated().map { pictures([Scene(length: $0.element, look: 100 * look + $0.offset)], repeats: [file.repeats]) }
+                let gap = Array(repeating: SmallPicture(even: brightness), count: count * file.repeats)
+                #expect(cuts(shots[0] + gap + shots[1], file.rate) == [(20 + count) * file.repeats], "look \(look), \(count)")
+                let barred = (shots[0] + gap + shots[1]).map { $0.barred(rows: 0, columns: 21) }
+                #expect(cuts(barred, file.rate) == [(20 + count) * file.repeats], "look \(look), \(count), with bars")
+            }
+        }
+    }
+
+    /// The dark or white pictures after a Cut are no gap but the new Shot itself, in which something small happens soon.
+    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)], [1, 2, 4]) func aShotThatBeginsDarkOrWhite(_ rate: FrameRate, _ after: Int) {
+        for look in 1 ... 6 {
+            let before = pictures([Scene(length: 40, look: 100 * look)])
+            let dark = pictures([Scene(length: 30, look: 100 * look + 1)]).map { $0.dark(0.1) }
+            // A small lamp goes on.
+            let lamp = dark.enumerated().map { $0.offset < after ? $0.element : $0.element.filled(rows: 8 ..< 12, columns: 40 ..< 46, 200) }
+            #expect(cuts(before + lamp, rate) == [40], "look \(look), lamp")
+            // A white studio, a little less white as somebody gets up in front of it.
+            let studio = (0 ..< 30).map { SmallPicture(even: 225).filled(rows: ($0 < after ? 27 : 26) ..< 36, columns: 10 ..< 60, 70) }
+            #expect(cuts(before + studio, rate) == [40], "look \(look), studio")
+        }
+    }
+
+    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)]) func aShortDissolveIsNoHardCut(_ rate: FrameRate) {
+        for look in 1 ... 4 {
+            for over in 2 ... 4 {
+                let scenes = [Scene(length: 40, look: 100 * look), Scene(length: 40, look: 100 * look + 1, disturbances: [.dissolve(over: over)])]
+                #expect(cuts(pictures(scenes), rate) == [], "look \(look) over \(over)")
+            }
+        }
+    }
+
+    /// A mixture on the way into black that lasts to the end belongs to the Shot before it, as the black does.
+    @Test func blendedIntoBlackAtTheEnd() {
+        let black = Array(repeating: SmallPicture(even: 16), count: 20)
+        let shots = pictures(scenes([30, 30]))
+        for share in [0.3, 0.7] {
+            #expect(cuts(shots + [shots[59].mixed(with: black[0], share)] + black) == [30])
+        }
+    }
+
+    /// A portrait video in a wide file, and a dark one at that.
+    @Test(arguments: [18, 21], [1, 0.25]) func aNarrowPictureBetweenBars(_ columns: Int, _ light: Double) {
+        for look in 1 ... 4 {
+            let wide = pictures((0 ..< 6).map { Scene(length: 30, look: 100 * look + $0) }).map { $0.dark(light) }
+            let narrow = wide.map { $0.barred(rows: 0, columns: columns) }
+            #expect(cuts(narrow) == cuts(narrow.map { $0.stretched(columns: columns) }), "look \(look)")
+            // Bars that come and go.
+            let both = Array(wide[..<60]) + narrow[60 ..< 150] + wide[150...]
+            #expect(cuts(both) == cuts(wide), "look \(look), only for a while")
+        }
+    }
+
+    /// Black on all sides, but no bars: only what moves in the middle is lit. The same numbers as for any other picture.
+    @Test func aDarkStageHasNoBars() {
+        for look in 1 ... 3 {
+            let stage = pictures([Scene(length: 20, look: look, objects: .fast)]).map { $0.barred(rows: 10, columns: 20) }
+            for picture in stage { #expect(picture.share(without: picture.bars) == 1) }
+        }
+        let text = pictures(scenes([40, 40])).map { $0.dark(0.5).barred(rows: 14, columns: 18, 16) }
+        #expect(text.allSatisfy { $0.share(without: $0.bars) == 1 })
+        // One side only, or not of one black.
+        let lit = pictures([Scene(length: 1, look: 1)])[0]
+        #expect(lit.share(without: lit.barred(rows: 0, columns: 18, onlyFirst: true).bars) == 1)
+        let uneven = lit.barred(rows: 0, columns: 18, 34).mixed(with: lit, 0.1)
+        #expect(uneven.share(without: uneven.bars) == 1)
+        // Dark at both sides, but not equally far.
+        #expect(lit.share(without: lit.barred(rows: 0, columns: 14).barred(rows: 0, columns: 18, onlyFirst: true).bars) == 1)
+        #expect(lit.barred(rows: 0, columns: 16).bars == .init(top: 0, bottom: 0, left: 16, right: 16))
+    }
+
     @Test func sensitivityIsOneNumber() {
         let pictures = pictures(scenes([20, 20], .none)).map { $0.pale(0.06) }
         #expect(cuts(pictures) == [])
@@ -184,6 +288,37 @@ extension SmallPicture {
             color.append(UInt8((128 + 224 * (sum.x - luma) / 1.5748).rounded()))
         }
         self.init(width: Self.long, height: Self.short, brightness: brightness, color: color)
+    }
+
+    /// Every cell the same grey.
+    init(even brightness: UInt8) {
+        let cells = Self.long * Self.short
+        self.init(width: Self.long, height: Self.short, brightness: Array(repeating: brightness, count: cells), color: Array(repeating: 128, count: 2 * cells))
+    }
+
+    /// The same picture with one part in an even grey.
+    func filled(rows: Range<Int>, columns: Range<Int>, _ level: UInt8) -> SmallPicture {
+        var brightness = brightness
+        for row in rows { for column in columns { brightness[row * width + column] = level } }
+        return SmallPicture(width: width, height: height, brightness: brightness, color: color)
+    }
+
+    /// This share of the other picture, the rest of this one.
+    func mixed(with other: SmallPicture, _ share: Double) -> SmallPicture {
+        let mix = { (a: [UInt8], b: [UInt8]) in zip(a, b).map { UInt8((Double($0) * (1 - share) + Double($1) * share).rounded()) } }
+        return SmallPicture(width: width, height: height, brightness: mix(brightness, other.brightness), color: mix(color, other.color))
+    }
+
+    /// The same picture with this share of its light.
+    func dark(_ share: Double) -> SmallPicture {
+        let less = { (cells: [UInt8], none: Double) in cells.map { UInt8((none + (Double($0) - none) * share).rounded()) } }
+        return SmallPicture(width: width, height: height, brightness: less(brightness, 16), color: less(color, 128))
+    }
+
+    /// Only what lies between two bars, over the whole width.
+    func stretched(columns: Int) -> SmallPicture {
+        let cells = (0 ..< width * height).map { $0 / width * width + columns + 1 + $0 % width * (width - 2 * columns - 2) / width }
+        return SmallPicture(width: width, height: height, brightness: cells.map { brightness[$0] }, color: cells.flatMap { [color[2 * $0], color[2 * $0 + 1]] })
     }
 
     /// The same picture with this share of its contrast.
