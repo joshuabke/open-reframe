@@ -144,7 +144,7 @@ final class EditorTests: EditorCase {
             XCTAssert(reset.isHittable)
             XCTAssertLessThanOrEqual(message.frame.maxX, reset.frame.minX)
             XCTAssertLessThanOrEqual(reset.frame.maxX, picture.frame.maxX)
-            XCTAssertLessThanOrEqual(app.buttons["Ganzes Bild zeigen"].frame.maxY, position.frame.minY)
+            XCTAssertLessThanOrEqual(app.buttons["bar-switch"].frame.maxY, position.frame.minY)
             sleep(1)
             picture("editor-knoepfe-320-\(look)")
             tap("Rückgängig")

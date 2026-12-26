@@ -144,7 +144,7 @@ public struct Export: Sendable {
                 for try await frame in source.frames(range) {
                     if frame.number == shots[shot].frames.upperBound { shot += 1 }
                     let (frames, framing) = (shots[shot].frames, shots[shot].framing)
-                    let crop = formula.crop(framing.path, zoom: framing.zoom, at: frame.number - frames.lowerBound, of: frames.count)
+                    let crop = formula.crop(framing, at: frame.number, in: frames)
                     try await writer.append(frame, crop)
                     progress(frame.number - range.lowerBound + 1)
                 }

@@ -147,7 +147,7 @@ final class OverlayTests: EditorCase {
         launch(look: .large, width: 320)
         openFirstProject()
         openShot(1)
-        let (left, right, bottom) = (picture.frame.minX, button.frame.minX, app.buttons["Ganzes Bild zeigen"].frame.maxY)
+        let (left, right, bottom) = (picture.frame.minX, button.frame.minX, app.buttons["bar-switch"].frame.maxY)
         button.tap()
         XCTAssert(app.buttons["TikTok"].waitForExistence(timeout: 10))
         for name in ["Aus"] + apps {

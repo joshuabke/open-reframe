@@ -17,6 +17,13 @@ struct MoreSheet: View {
         BottomSheet {
             Text("Shot \(index + 1)").lettering(.sheetTitle).padding(.horizontal, 20).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
             Group {
+                if editing.isMovementOpen {
+                    Button { finish(editing.reverse) } label: {
+                        SheetRow(name: "Start und Ende tauschen", detail: "Die Bewegung läuft dann andersherum") { Icon(.iconReverse) }
+                    }
+                    .padding(.horizontal, 20)
+                    Divider().overlay(.line)
+                }
                 Button { finish(editing.copyPrevious) } label: {
                     SheetRow(name: "Wie vorheriger Shot", detail: index == 0 ? "Das ist der erste Shot" : "Ausschnitt von Shot \(index) übernehmen") { Icon(.iconCopy) }
                 }

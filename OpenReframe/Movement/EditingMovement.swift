@@ -21,15 +21,45 @@ extension Editing {
         guard mode == .movement else { return }
         picked = end.map { ($0, shot.start) }
         guard let end else { return }
-        let frames = shot.frames.clamped(to: there)
+        let time = shot.time(with: project.project.formula)
         pause()
-        player.show(end == .start ? frames.lowerBound : frames.upperBound - 1)
+        // The search may be a frame ahead of the pictures.
+        player.show(min(end == .start ? time.lowerBound : time.upperBound, there.upperBound - 1))
     }
 
-    /// By its button, which lets go of an end that is picked already.
-    func switchEnd(_ end: Framing.End) {
-        dropDragging()
-        pick(self.end == end ? nil : end)
+    /// The Movement starts or ends where the video stands, and that end is picked.
+    func setTime(of end: Framing.End) {
+        guard isMovementOpen else { return }
+        endScrubbing()
+        pause()
+        let formula = project.project.formula, before = shot.time(with: formula)
+        hasMovedEnds = true
+        changeMovement { [index, frame = player.frame] in $0.timed(index, end, at: frame, with: formula) }
+        pick(end)
+        let time = shot.time(with: formula), place = secondsOfEnd(end)
+        switch end {
+        case .start: say("Start bei \(place)" + (time.upperBound == before.upperBound ? "" : ", Ende am Ende des Shots"))
+        case .end: say("Ende bei \(place)" + (time.lowerBound == before.lowerBound ? "" : ", Start am Anfang des Shots"))
+        }
+    }
+
+    /// Since the first frame of the Shot, as on the bar.
+    func secondsOfEnd(_ end: Framing.End) -> String {
+        let project = project.project, time = shot.time(with: project.formula)
+        return Texts.length(project.timeline.rate.seconds(of: (end == .start ? time.lowerBound : time.upperBound) - shot.start))
+    }
+
+    func switchCurve() {
+        let isSoft = shot.framing.timing.curve == .soft
+        changeMovement { [index] in $0.withCurve(isSoft ? .linear : .soft, at: index) }
+        say(isSoft ? "Tempo jetzt linear" : "Tempo jetzt weich")
+    }
+
+    private func changeMovement(_ edit: (ShotList) -> ShotList) {
+        let before = shots
+        change(edit)
+        // What it finds would come too late.
+        if shots != before, isMovementSearched { project.autoframing.cancel() }
     }
 
     /// A single tap on the picture, on one of the boxes or beside them.
@@ -72,4 +102,5 @@ extension MovementLimit {
 
 extension Framing.End {
     var name: LocalizedStringKey { self == .start ? "Start" : "Ende" }
+    var colour: Color { self == .start ? .movementStart : .movementEnd }
 }
