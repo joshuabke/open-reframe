@@ -210,6 +210,7 @@ extension FrameSourceTests {
                     let decks = [first, second].map { PreviewDeck($0) { _, _ in } }
                     for deck in decks {
                         // So that the second one needs no time to get ready.
+                        while deck.item.status == .unknown || deck.player.status == .unknown { try await Task.sleep(for: .milliseconds(5)) }
                         await withCheckedContinuation { ready in deck.seek(to: deck === decks[0] ? 260 : 320) { ready.resume() } }
                         #expect(await deck.player.preroll(atRate: 1))
                     }
