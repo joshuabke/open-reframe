@@ -9,8 +9,8 @@ final class SearchTests: EditorCase {
     private static let short = TestVideo(scenes: [120, 100, 140, 90, 110, 60])
     private let waiting = "Wird noch gesucht, gleich geht es weiter"
 
-    private func open(_ video: TestVideo = short, hold: Int? = 400, breakSearch: Int? = nil, brake: Bool = false) async throws {
-        launch(file: try await self.video(video, named: "Grachtenfilm_final.mov"), hold: hold, breakSearch: breakSearch, brake: brake)
+    private func open(_ video: TestVideo = short, hold: Int? = 400, breakSearch: Int? = nil, brake: Bool = false) throws {
+        launch(file: try self.video(video, named: "Grachtenfilm_final.mov"), hold: hold, breakSearch: breakSearch, brake: brake)
         importVideo()
         XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
         XCTAssert(app.buttons["Shot 1"].isSelected)
@@ -21,8 +21,8 @@ final class SearchTests: EditorCase {
     private func has(_ words: String) -> Bool { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists }
 
     /// Moves, splits, undoes, waits for the rest and exports.
-    func testChangesDuringTheSearchAreInTheFilm() async throws {
-        try await open()
+    func testChangesDuringTheSearchAreInTheFilm() throws {
+        try open()
         words("von bisher 3")
         XCTAssertEqual(try starts, [0, 120, 220])
         tap("Shot 2")
@@ -75,14 +75,13 @@ final class SearchTests: EditorCase {
         tap("Exportieren")
         XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 180))
         let film = try XCTUnwrap(projectFolder).appending(path: "export.mp4")
-        let track = try await AVURLAsset(url: film).loadTracks(withMediaType: .video).first
-        let length = try await XCTUnwrap(track).load(.timeRange).duration.seconds
-        XCTAssertEqual(length, 620.0 / 25, accuracy: 0.001)
+        let track = try finished { try await AVURLAsset(url: film).loadTracks(withMediaType: .video).first?.load(.timeRange) }
+        XCTAssertEqual(try XCTUnwrap(track).duration.seconds, 620.0 / 25, accuracy: 0.001)
     }
 
     /// What is found later has the Crop of all the others.
-    func testMovingAllDuringTheSearch() async throws {
-        try await open()
+    func testMovingAllDuringTheSearch() throws {
+        try open()
         tap("Shot 2")
         drag(-120)
         saved("the drag of one") { $0[1].cx > 0.55 }
@@ -103,8 +102,8 @@ final class SearchTests: EditorCase {
     }
 
     /// The last picture stays, and it goes on by itself, also if the search gives way to the player.
-    func testPlayingCatchesUpWithTheSearch() async throws {
-        try await open(brake: true)
+    func testPlayingCatchesUpWithTheSearch() throws {
+        try open(brake: true)
         tap("Shot 3")
         tap("Abspielen")
         words(waiting)
@@ -118,8 +117,8 @@ final class SearchTests: EditorCase {
         XCTAssertEqual(try project()["state"] as? String, "ready")
     }
 
-    func testTheBrake() async throws {
-        try await open(TestVideo(scenes: Array(repeating: 200, count: 18)), hold: 700, brake: true)
+    func testTheBrake() throws {
+        try open(TestVideo(scenes: Array(repeating: 200, count: 18)), hold: 700, brake: true)
         words("von bisher 3", timeout: 60)
         tap("Abspielen")
         XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 10))
@@ -136,8 +135,8 @@ final class SearchTests: EditorCase {
     }
 
     /// A Cut just before the end of a piece is found with the next one. It lies in front of the frame that is seen then.
-    func testAFingerKeepsItsShot() async throws {
-        try await open(TestVideo(scenes: [297, 200, 123]))
+    func testAFingerKeepsItsShot() throws {
+        try open(TestVideo(scenes: [297, 200, 123]))
         words("von bisher 1")
         // The bar goes up to about three quarters as long as the end is not known.
         position.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
@@ -151,8 +150,8 @@ final class SearchTests: EditorCase {
         saved("the drag") { $0[0].cx > 0.55 && $0[0].isChangedByHand && $0[1].cx == 0.5 && !$0[1].isChangedByHand }
     }
 
-    func testRepeatingTheLastShot() async throws {
-        try await open()
+    func testRepeatingTheLastShot() throws {
+        try open()
         tap("Shot 3")
         tap("Mehr")
         let again = app.switches.firstMatch
@@ -172,8 +171,8 @@ final class SearchTests: EditorCase {
         XCTAssert(app.buttons["Pause"].exists && app.buttons["Shot 3"].isSelected)
     }
 
-    func testClosedAndDeletedDuringTheSearch() async throws {
-        try await open(TestVideo(scenes: Array(repeating: 200, count: 18)), hold: 700)
+    func testClosedAndDeletedDuringTheSearch() throws {
+        try open(TestVideo(scenes: Array(repeating: 200, count: 18)), hold: 700)
         tap("Alle Shots")
         tap("Zurück")
         openFirstProject()
@@ -191,8 +190,8 @@ final class SearchTests: EditorCase {
     }
 
     /// What was found stays and can be edited, and it can go on.
-    func testFailedSearch() async throws {
-        try await open(hold: nil, breakSearch: 400)
+    func testFailedSearch() throws {
+        try open(hold: nil, breakSearch: 400)
         XCTAssert(app.buttons["Weitersuchen"].firstMatch.waitForExistence(timeout: 30))
         try audit()
         tap("Shot 2")
@@ -236,8 +235,8 @@ final class SearchTests: EditorCase {
     }
 
     /// The finished pieces come first in every new try. That is no progress, so at some point it says that it has stopped.
-    func testTheDecoderStaysAway() async throws {
-        launch(file: try await video(Self.short), stall: "searching", breakSearch: 301)
+    func testTheDecoderStaysAway() throws {
+        launch(file: try video(Self.short), stall: "searching", breakSearch: 301)
         importVideo()
         XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
         let button = app.buttons["Weitersuchen"].firstMatch
@@ -256,8 +255,8 @@ final class SearchTests: EditorCase {
     }
 
     /// Then there is nothing to edit yet.
-    func testFailedBeforeTheFirstPiece() async throws {
-        launch(file: try await video(Self.short), breakSearch: 100)
+    func testFailedBeforeTheFirstPiece() throws {
+        launch(file: try video(Self.short), breakSearch: 100)
         importVideo()
         tap("Noch einmal versuchen", timeout: 60)
         overview(6)
@@ -271,9 +270,9 @@ final class SearchTests: EditorCase {
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { $0.element?.label == "Grachtenfilm_final.mov" }
     }
 
-    func testScreens() async throws {
+    func testScreens() throws {
         let scenes = [150, 200, 150, 115, 60, 110, 75, 145, 135, 140, 80, 160]
-        let file = try await video(TestVideo(scenes: scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
+        let file = try video(TestVideo(scenes: scenes, size: CGSize(width: 1920, height: 1080)), named: "Grachtenfilm_final.mov")
         for look in Look.allCases {
             launch(file: file, hold: 180, look: look)
             if folders.isEmpty { importVideo() } else { openFirstProject() }

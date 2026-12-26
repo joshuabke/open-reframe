@@ -27,8 +27,8 @@ final class OverlayTests: EditorCase {
         XCTAssert(picture.waitForExistence(timeout: 20), line: line)
     }
 
-    func testStaysWhereItIsWanted() async throws {
-        launch(file: try await video(TestVideo(scenes: [90, 200])))
+    func testStaysWhereItIsWanted() throws {
+        launch(file: try video(TestVideo(scenes: [90, 200])))
         importVideo()
         overview(2)
         app.terminate()
@@ -99,8 +99,8 @@ final class OverlayTests: EditorCase {
         XCTAssertEqual(button.value as? String, "Aus")
     }
 
-    func testOnlyInPortrait() async throws {
-        launch(file: try await video(TestVideo(scenes: [60, 60])))
+    func testOnlyInPortrait() throws {
+        launch(file: try video(TestVideo(scenes: [60, 60])))
         tap("1:1")
         importVideo()
         overview(2)
@@ -110,9 +110,9 @@ final class OverlayTests: EditorCase {
     }
 
     /// Every app in dark, light, on the smallest iPhone and with large text, for a look next to the mockups.
-    func testScreens() async throws {
+    func testScreens() throws {
         let film = TestVideo(scenes: [60, 60], size: CGSize(width: 1920, height: 1080), pictures: [0: .film("w04"), 1: .film("w01")])
-        launch(file: try await video(film))
+        launch(file: try video(film))
         importVideo()
         overview(2)
         for look in Look.allCases {
