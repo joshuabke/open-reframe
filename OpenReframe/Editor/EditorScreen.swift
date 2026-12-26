@@ -130,9 +130,9 @@ struct EditorScreen: View {
 
     @ViewBuilder private var words: some View {
         if let notice = project.notice.text {
-            NoticeLabel(text: notice)
+            bubble { Text(verbatim: notice) }
         } else if let message = editing.message {
-            HStack(spacing: 8) {
+            bubble {
                 switch message {
                 case .edge:
                     Icon(.iconEdge, size: 18)
@@ -154,15 +154,19 @@ struct EditorScreen: View {
                     WaitingWords(project: project)
                 }
             }
+        }
+    }
+
+    private func bubble(@ViewBuilder _ words: () -> some View) -> some View {
+        HStack(spacing: 8) { words() }
             .lettering(.message)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, 12).padding(.vertical, 7)
             .foregroundStyle(.overPicture)
             .background(.message, in: .rect(cornerRadius: 10))
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
-        }
     }
 
     private var broken: some View {
