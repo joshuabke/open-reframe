@@ -151,7 +151,9 @@ final class MovingTests: EditorCase {
             picture("verschieben-alle-320-\(look)")
             tap("Einzeln")
             XCTAssert(oneMoving.waitForExistence(timeout: 10))
-            XCTAssert(one.isHittable && !one.frame.intersects(oneMoving.frame))
+            XCTAssert(one.isHittable)
+            // The list above gives way: nothing runs over the edge of its row.
+            XCTAssertLessThanOrEqual(one.frame.maxY, oneMoving.frame.minY - 5)
             sleep(1)
             picture("verschieben-einzeln-320-\(look)")
             tap("Fertig")
