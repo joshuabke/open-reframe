@@ -13,8 +13,15 @@ struct PlayBar: View {
     var body: some View {
         HStack(spacing: 6) {
             HeaderButton(icon: editing.player.isPlaying ? .iconPause : .iconPlay, name: editing.player.isPlaying ? "Pause" : "Abspielen", action: editing.togglePlaying)
+            // Both ends belong to the Shot, so the bar runs over it as well.
+            if editing.isMovementOpen { EndButton(editing: editing, end: .start) }
             Track(editing: editing).frame(height: 44)
-            switchButton
+            if editing.isMovementOpen {
+                EndButton(editing: editing, end: .end)
+                HeaderButton(icon: .iconReverse, name: "Start und Ende tauschen", action: editing.reverse).padding(.trailing, -8)
+            } else {
+                switchButton
+            }
         }
         .padding(EdgeInsets(top: 4, leading: 4, bottom: 6, trailing: 12))
         .frame(minHeight: Self.height)
@@ -56,7 +63,7 @@ struct PlayBar: View {
         var body: some View {
             let (stretch, rate) = (editing.stretch, editing.project.project.timeline.rate), frames = stretch.frames
             let done = editing.player.frame - frames.lowerBound
-            let isWhole = editing.showsWholeVideo
+            let isWhole = editing.showsWholeVideo && !editing.isMovementOpen
             let share = stretch.share * (frames.count > 1 ? min(max(Double(done) / Double(frames.count - 1), 0), 1) : 0)
             GeometryReader { space in
                 ZStack(alignment: .leading) {

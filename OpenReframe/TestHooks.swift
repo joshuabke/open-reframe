@@ -111,6 +111,12 @@ enum TestHooks {
         while !Task.isCancelled, !FileManager.default.fileExists(atPath: sign) { usleep(20000) }
     }
 
+    /// The same for a Movement that was found for a Shot.
+    static func holdMovement() async {
+        guard value("HOLD_AUTOFRAME") != nil, let sign = value("AUTOFRAME_GO_ON") else { return }
+        while !Task.isCancelled, !FileManager.default.fileExists(atPath: sign) { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
     /// Time to go on to the export.
     static func openPreviewSlowly() async {
         if value("STALL") == "preview" { try? await Task.sleep(for: .seconds(5)) }

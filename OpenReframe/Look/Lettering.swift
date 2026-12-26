@@ -62,6 +62,9 @@ struct Lettering {
     /// For a few words in a text of another kind.
     func font(for size: DynamicTypeSize) -> Font { font(size: scaled(for: size), isBold: false) }
 
+    /// For what is not drawn by SwiftUI.
+    @MainActor func uiFont(for size: DynamicTypeSize) -> UIFont { uiFont(size: scaled(for: size), isBold: UIAccessibility.isBoldTextEnabled) }
+
     /// For what is drawn into a picture and does not grow with the text.
     var fixedFont: UIFont { uiFont(size: size, isBold: false) }
 
