@@ -38,7 +38,7 @@ final class MovementTests: EditorCase {
 
     private func open(_ video: TestVideo, count: Int, holdAutoframe: Int? = nil, look: Look = .dark) async throws {
         launch(file: try await self.video(video, named: "Grachtenfilm_final.mov"), holdAutoframe: holdAutoframe, look: look)
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(count)
     }
 
@@ -52,6 +52,18 @@ final class MovementTests: EditorCase {
     private func drag(from: (x: Double, y: Double), to: (x: Double, y: Double), holding: TimeInterval = 0.1) {
         guard !hasFailed else { return }
         place(from.x, from.y).press(forDuration: 0.05, thenDragTo: place(to.x, to.y), withVelocity: .slow, thenHoldForDuration: holding)
+    }
+
+    private func pick(_ end: XCUIElement, line: UInt = #line) {
+        guard !hasFailed else { return }
+        end.tap()
+        wait("picking an end", timeout: 5, line: line) { end.isSelected }
+    }
+
+    private func choose(_ overlay: String, line: UInt = #line) {
+        tap("Oberfläche einer App über dem Bild", line: line)
+        tap(overlay, line: line)
+        wait("the choice of \(overlay)", timeout: 5, line: line) { !app.buttons["Aus"].exists }
     }
 
     func testBothEnds() async throws {
@@ -86,7 +98,7 @@ final class MovementTests: EditorCase {
         tap("Rückgängig")
 
         // Two fingers size the end that is picked, and without one both.
-        if !end.isSelected { end.tap() }
+        if !end.isSelected { pick(end) }
         picture.pinch(withScale: 1.5, velocity: 1)
         kept("the size of the end", 1) { $0.start == first.start && $0.end.s < first.end.s * 0.9 && $0.zoom == 1 }
         picture("bewegung-ende-gewaehlt")
@@ -108,13 +120,21 @@ final class MovementTests: EditorCase {
         tap("Rückgängig")
         kept("undo of that", 1) { $0 == sized }
 
-        // The interface of another app lies over the film only, and stands still over the moving Crop.
+        // The finished view belongs to one end as well.
         let overlay = app.buttons["overlay"].firstMatch
         XCTAssertFalse(overlay.exists)
         tap("Fertiges Bild zeigen")
+        pick(start)
+        picture("bewegung-fertiges-bild")
+        drag(-40)
+        kept("the start alone", 1) { $0.start.cx > sized.start.cx && $0.end == sized.end }
+        tap("Abspielen")
+        wait("playing with no end picked", timeout: 10) { app.buttons["Pause"].exists && !start.isSelected }
+        tap("Pause")
+
+        // The interface of another app lies over the film only, and stands still over the moving Crop.
         XCTAssert(overlay.waitForExistence(timeout: 5))
-        overlay.tap()
-        tap("TikTok")
+        choose("TikTok")
         // From the start of the Shot, so that it is still running then.
         tap("Shot 1")
         tap("Abspielen")
@@ -122,18 +142,7 @@ final class MovementTests: EditorCase {
         picture("bewegung-mit-oberflaeche")
         XCTAssertEqual(overlay.value as? String, "TikTok")
         tap("Pause")
-        overlay.tap()
-        tap("Aus")
-
-        // The finished view belongs to one end as well.
-        start.tap()
-        XCTAssert(start.isSelected)
-        picture("bewegung-fertiges-bild")
-        drag(-40)
-        kept("the start alone", 1) { $0.start.cx > sized.start.cx && $0.end == sized.end }
-        tap("Abspielen")
-        wait("playing with no end picked", timeout: 10) { app.buttons["Pause"].exists && !start.isSelected }
-        tap("Pause")
+        choose("Aus")
         tap("Shot 1")
 
         // Each Mode keeps what it has, and its view.
@@ -168,10 +177,10 @@ final class MovementTests: EditorCase {
         try Data().write(to: autoframeGoOn)
         kept("the suggestion", 2, timeout: 60) { $0.start.cx < 0.3 && $0.end.cx > 0.7 && $0.mode == "movement" }
         let found = try XCTUnwrap(moving(2))
-        start.tap()
+        pick(start)
         sleep(1)
         picture("bewegung-vorschlag-start")
-        end.tap()
+        pick(end)
         sleep(1)
         picture("bewegung-vorschlag-ende")
         // Together with the Mode it is one step.
@@ -252,7 +261,7 @@ final class MovementTests: EditorCase {
         let video = TestVideo(scenes: [150, 200, 150], size: CGSize(width: 1920, height: 1080), pictures: [0: .film("k09"), 1: .film("schnitt-a"), 2: .film("k01")])
         let file = try await self.video(video, named: "Grachtenfilm_final.mov")
         launch(file: file)
-        tap("Aus Dateien wählen")
+        importVideo()
         overview(3)
         for look in Look.allCases {
             launch(file: file, look: look)
@@ -265,13 +274,17 @@ final class MovementTests: EditorCase {
             position.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             sleep(1)
             picture("modus-schwenk-\(look)")
-            end.tap()
+            pick(end)
             sleep(1)
             picture("modus-schwenk-ende-\(look)")
             tap("Fertiges Bild zeigen")
             picture.pinch(withScale: 1.1, velocity: 1)
             sleep(1)
             picture("modus-zoom-\(look)")
+            if look == .dark {
+                pictureMeanwhile("modus-zoom-beim-ziehen") { hold(movedBy: 40) }
+                tap("Rückgängig")
+            }
             tap("Rückgängig")
             tap("Rückgängig")
         }
@@ -282,7 +295,7 @@ final class MovementTests: EditorCase {
         for (name, size, target) in [("bewegung-hochkant", CGSize(width: 360, height: 640), "1:1"), ("bewegung-opengate", CGSize(width: 1080, height: 720), "9:16")] {
             launch(file: try await video(TestVideo(scenes: [100, 60], size: size), named: name + ".mov"))
             tap(target)
-            tap("Aus Dateien wählen")
+            importVideo()
             overview(2)
             tap("Shot 1")
             XCTAssert(picture.waitForExistence(timeout: 20))
@@ -290,8 +303,7 @@ final class MovementTests: EditorCase {
             XCTAssert(end.waitForExistence(timeout: 10))
             sleep(3)
             picture(name)
-            end.tap()
-            XCTAssert(end.isSelected)
+            pick(end)
         }
     }
 
