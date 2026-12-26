@@ -136,6 +136,8 @@ final class EditorTests: EditorCase {
             openFirstProject()
             tap("Shot 1")
             XCTAssert(picture.waitForExistence(timeout: 20))
+            // There is no room for "von 2", but it is still read.
+            words("Shot 1 von 2")
             picture.pinch(withScale: 2.2, velocity: 2)
             let message = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Wird weicher'")).firstMatch
             XCTAssert(message.waitForExistence(timeout: 5))

@@ -19,10 +19,7 @@ struct EditorScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             Header(icon: .iconGrid, name: "Alle Shots", back: project.showOverview) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text("Shot \(editing.index + 1)").lettering(.header)
-                    ShotCount(project: project).lettering(.headerDetail).foregroundStyle(.muted)
-                }
+                ShotTitle(project: project, number: editing.index + 1)
             } buttons: {
                 HeaderButton(icon: .iconUndo, name: "Rückgängig", action: editing.undo).disabled(!project.canUndo)
                 HeaderButton(icon: .iconRedo, name: "Wiederholen", action: editing.redo).disabled(!project.canRedo)
