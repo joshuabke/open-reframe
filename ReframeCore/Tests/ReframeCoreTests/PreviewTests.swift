@@ -185,7 +185,9 @@ extension FrameSourceTests {
                 project.shots = project.shots.zoomed(0, to: 1.5).dragged(0, x: -0.3, y: 0, with: formula).dragged(1, x: 0.3, y: 0, with: formula)
                     .zoomed(2, to: 1.3).dragged(2, x: 0.3, y: 0.1, with: formula).dragged(4, x: -0.2, y: 0, with: formula)
                 let path = CropPath(start: KeyCrop(cx: 0.2, cy: 0.5, s: 1), end: KeyCrop(cx: 0.8, cy: 0.5, s: 0.8))
-                project.shots = project.shots.withFraming(Framing(path: path), in: .movement, at: 3)
+                // It stands still up to frame 215 and from 300 on.
+                let timing = MovementTiming(first: 215, last: 300, curve: rotation == 0 ? .soft : .linear)
+                project.shots = project.shots.withFraming(Framing(path: path, timing: timing), in: .movement, at: 3)
                 project.shots = project.shots.suggested(Framing(path: CropPath(still: KeyCrop(cx: 0.3, cy: 0.5, s: 1))), at: 4)
                 #expect(Set(project.shots.map(\.mode)) == Set(Mode.allCases))
 
@@ -193,7 +195,7 @@ extension FrameSourceTests {
                 let export = try Export(source, project, size: .maximum, codec: .h264)
                 #expect(project.film(.maximum) == .init(width: export.width, height: export.height, fitsH264: true))
                 _ = try await export.run(to: url)
-                let around = [20, 21, 78, 79, 80, 81, 82, 138, 198, 199, 200, 201, 230, 260, 318, 319, 320, 321, 339]
+                let around = [20, 21, 78, 79, 80, 81, 82, 138, 198, 199, 200, 201, 214, 216, 230, 260, 299, 301, 318, 319, 320, 321, 339]
                 var exported: [Int: Values] = [:]
                 for try await frame in try await Source(url: url).frames() where around.contains(frame.number + 20) {
                     exported[frame.number + 20] = frame.pixelBuffer.values(0)

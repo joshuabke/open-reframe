@@ -53,7 +53,7 @@ public struct Shot: Equatable, Sendable, Identifiable {
 
     /// The Crop in one frame of the Timeline.
     public func crop(at frame: Int, with formula: CropFormula) -> Crop {
-        formula.crop(framing.path, zoom: framing.zoom, at: frame - start, of: count)
+        formula.crop(framing, at: frame, in: frames)
     }
 
     /// The Crop of its picture in the overview, which is the middle frame.
@@ -69,8 +69,8 @@ public struct Shot: Equatable, Sendable, Identifiable {
     /// - Parameter unknown: what another version stored with this Framing.
     mutating func set(_ framing: Framing, in mode: Mode, unknown rest: JSONValue?) {
         var framing = framing
-        // Only a Movement has two ends.
-        if mode != .movement { framing.path.end = framing.path.start }
+        // Only a Movement has two ends, and a time to get from one to the other.
+        if mode != .movement { framing = Framing(path: CropPath(still: framing.path.start), zoom: framing.zoom) }
         switch mode {
         case .manual: framings.manual = framing
         case .autoframe: framings.autoframe = framing

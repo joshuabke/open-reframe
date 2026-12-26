@@ -20,9 +20,10 @@ extension Editing {
         guard mode == .movement else { return }
         picked = end.map { ($0, shot.start) }
         guard let end else { return }
-        let frames = shot.frames.clamped(to: there)
+        let time = shot.time(with: project.project.formula)
         pause()
-        player.show(end == .start ? frames.lowerBound : frames.upperBound - 1)
+        // The search may be a frame ahead of the pictures.
+        player.show(min(end == .start ? time.lowerBound : time.upperBound, there.upperBound - 1))
     }
 
     /// By its button, which lets go of an end that is picked already.
@@ -71,4 +72,5 @@ extension MovementLimit {
 
 extension Framing.End {
     var name: LocalizedStringKey { self == .start ? "Start" : "Ende" }
+    var colour: Color { self == .start ? .movementStart : .movementEnd }
 }

@@ -331,7 +331,7 @@ final class Editing {
         seeMode()
     }
 
-    func copyPrevious() { change { [index] in $0.likePrevious(index) } }
+    func copyPrevious() { change { [index, formula = project.project.formula] in $0.likePrevious(index, with: formula) } }
     func centre() { change { [index] in $0.centred(index) } }
 
     func split(at frame: Int) {

@@ -39,7 +39,7 @@ struct EndTag: View {
                 .padding(.horizontal, 7)
                 .frame(minHeight: 22)
                 .foregroundStyle(.onFrame)
-                .background(.frame, in: UnevenRoundedRectangle(bottomLeadingRadius: 7, bottomTrailingRadius: 7))
+                .background(end.colour, in: UnevenRoundedRectangle(bottomLeadingRadius: 7, bottomTrailingRadius: 7))
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

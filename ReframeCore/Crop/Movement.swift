@@ -21,27 +21,66 @@ extension Framing {
         // Where there is more room, and away from the nearer edge.
         if start.w <= start.h { aim.cx += start.cx < 0.5 ? 0.27 : -0.27 } else { aim.cy += start.cy < 0.5 ? 0.27 : -0.27 }
         let end = formula.effective(aim, zoom: 1)
-        let crop = Crop.lerp(start, end, formula.share(start, end, of: n))
+        let crop = Crop.lerp(start, end, formula.share(start, end, of: n, .soft))
         return Framing(path: CropPath(
             start: KeyCrop(cx: start.cx, cy: start.cy, s: path.start.s), end: KeyCrop(cx: crop.cx, cy: crop.cy, s: crop.w / formula.w * zoom)
         ), zoom: zoom)
     }
 
-    /// The other way round.
-    var reversed: Framing { Framing(path: CropPath(start: path.end, end: path.start), zoom: zoom) }
+    /// The other way round, at the same time.
+    var reversed: Framing { Framing(path: CropPath(start: path.end, end: path.start), zoom: zoom, timing: timing) }
+
+    /// The Movement starts or ends at this frame. If that leaves less than `CropFormula.shortest` up to the other end, or
+    /// that one lies on the wrong side, the other one goes to the edge of the Shot. If even that is too close, this one
+    /// stops before it.
+    /// - Parameter isOpen: the Shot is still growing. Then its last frame is a place like any other, and the end stays there.
+    func timed(_ end: End, at frame: Int, in shot: Range<Int>, isOpen: Bool, with formula: CropFormula) -> Framing {
+        let now = formula.time(of: timing, in: shot), shortest = min(formula.shortest, shot.count)
+        var result = self
+        switch end {
+        case .start:
+            let first = min(max(frame, shot.lowerBound), shot.upperBound - shortest)
+            if first == now.lowerBound { return self }
+            let last = now.upperBound - first + 1 >= shortest ? now.upperBound : shot.upperBound - 1
+            result.timing.first = first
+            // What is stored of the other end may be from before a Cut.
+            if formula.time(of: result.timing, in: shot) != first ... last { result.timing.last = nil }
+        case .end:
+            let last = max(min(frame, shot.upperBound - 1), shot.lowerBound + shortest - 1)
+            if last == now.upperBound, !isOpen || timing.last == last { return self }
+            let first = last - now.lowerBound + 1 >= shortest ? now.lowerBound : shot.lowerBound
+            result.timing.last = last
+            if formula.time(of: result.timing, in: shot) != first ... last { result.timing.first = nil }
+        }
+        return result
+    }
+}
+
+extension MovementTiming {
+    /// For another Shot: as long after its first frame. What goes to the edge of the Shot goes to the edge there too.
+    func moved(from one: Range<Int>, to other: Range<Int>, with formula: CropFormula) -> MovementTiming {
+        let time = formula.time(of: self, in: one), way = other.lowerBound - one.lowerBound
+        return MovementTiming(
+            first: time.lowerBound == one.lowerBound ? nil : time.lowerBound + way,
+            last: time.upperBound == one.upperBound - 1 ? nil : time.upperBound + way, curve: curve
+        )
+    }
 }
 
 extension Shot {
     /// Both ends as they will be. In a still Shot they are the same.
-    public func ends(with formula: CropFormula) -> (start: Crop, end: Crop) { formula.ends(framing.path, zoom: framing.zoom, of: count) }
+    public func ends(with formula: CropFormula) -> (start: Crop, end: Crop) { formula.ends(framing, in: frames) }
+
+    /// The frames from the start to the end of the Movement, both included.
+    public func time(with formula: CropFormula) -> ClosedRange<Int> { formula.time(of: framing.timing, in: frames) }
 
     /// The strongest reason why the Movement does not go all the way. Nil without one, and in every other Mode.
     public func movementLimit(with formula: CropFormula) -> MovementLimit? {
         guard mode == .movement else { return nil }
-        // Less than this, in widths of the Crop, is hardly seen.
-        if formula.longestWay(in: count) < 0.15 { return .tooShort }
+        if count < formula.shortest { return .tooShort }
         let (path, zoom) = (framing.path, framing.zoom)
-        if formula.share(formula.effective(path.start, zoom: zoom), formula.effective(path.end, zoom: zoom), of: count) < 1 - 1e-9 { return .tooFast }
+        let share = formula.share(formula.effective(path.start, zoom: zoom), formula.effective(path.end, zoom: zoom), of: time(with: formula).count, framing.timing.curve)
+        if share < 1 - 1e-9 { return .tooFast }
         let isCut = [path.start, path.end].contains { key in
             let crop = formula.effective(key, zoom: zoom)
             return abs(crop.cx - key.cx) > 0.002 || abs(crop.cy - key.cy) > 0.002

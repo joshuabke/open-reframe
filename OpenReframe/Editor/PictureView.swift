@@ -172,8 +172,8 @@ private final class CropFrame: CALayer {
     private let dark = CAShapeLayer()
     private let line = CALayer()
     private let outline = CALayer()
-    /// Of a Movement, both ends.
-    private let ends = CAShapeLayer()
+    /// Of a Movement.
+    private let ends = (start: CAShapeLayer(), end: CAShapeLayer())
     private let lineWidth: CGFloat
 
     init(lineWidth: CGFloat, dimming: Double) {
@@ -182,8 +182,11 @@ private final class CropFrame: CALayer {
         dark.fillRule = .evenOdd
         dark.fillColor = UIColor(.stage.opacity(dimming)).cgColor
         (outline.borderWidth, outline.borderColor) = (1, UIColor(.stage.opacity(0.45)).cgColor)
-        (ends.fillColor, ends.strokeColor, ends.lineWidth) = (nil, UIColor(.frame.opacity(0.6)).cgColor, 1)
-        for part in [dark, ends, outline, line] { addSublayer(part) }
+        for (layer, end) in [(ends.start, Framing.End.start), (ends.end, .end)] {
+            (layer.fillColor, layer.strokeColor, layer.lineWidth) = (nil, UIColor(end.colour).cgColor, 1)
+        }
+        ends.end.lineDashPattern = [4, 3]
+        for part in [dark, ends.start, ends.end, outline, line] { addSublayer(part) }
     }
 
     override init(layer: Any) {
@@ -194,9 +197,9 @@ private final class CropFrame: CALayer {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a file") }
 
     func show(_ crop: Crop, of picture: CGRect, ends: (start: Crop, end: Crop)? = nil) {
-        let hole = crop.place(on: picture), both = CGMutablePath()
-        if let ends { both.addRects([ends.start.place(on: picture), ends.end.place(on: picture)]) }
-        self.ends.path = both
+        let hole = crop.place(on: picture)
+        self.ends.start.path = ends.map { CGPath(rect: $0.start.place(on: picture), transform: nil) }
+        self.ends.end.path = ends.map { CGPath(rect: $0.end.place(on: picture), transform: nil) }
         let path = CGMutablePath()
         path.addRects([picture, hole])
         dark.path = path

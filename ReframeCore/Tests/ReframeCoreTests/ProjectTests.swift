@@ -151,7 +151,7 @@ struct ProjectTests {
         let formula = project.formula
         project.name = "Other"
         project.targetRatio = TargetRatio(4, 5)!
-        project.shots = project.shots.split(at: 150).split(at: 10).dragged(4, x: 0.1, y: 0, with: formula).likePrevious(4)
+        project.shots = project.shots.split(at: 150).split(at: 10).dragged(4, x: 0.1, y: 0, with: formula).likePrevious(4, with: formula)
         let again = try object(project.json())
         let before = try object(newer)
         #expect(again["version"] as? Int == 7 && again["look"] as? NSDictionary == before["look"] as? NSDictionary)
@@ -161,6 +161,30 @@ struct ProjectTests {
         #expect(shots[4].value(forKeyPath: "framings.manual.model") as? Int == 5)
         #expect(shots[4].value(forKeyPath: "framings.autoframe.model") as? Int == 5)
         #expect(try Project(json: project.json()) == project)
+    }
+
+    /// A Movement from before it had a time goes over its whole Shot, with a soft start and stop.
+    @Test func theTimeOfAMovement() throws {
+        var project = edited()
+        let formula = project.formula, old = String(decoding: try project.json(), as: UTF8.self)
+        // Nothing new is written as long as nobody uses it.
+        #expect(!old.contains("timing") && project.shots[1].time(with: formula) == 100 ... 199 && project.shots[1].framing.timing.curve == .soft)
+
+        project.shots = project.shots.timed(1, .start, at: 120, with: formula).timed(1, .end, at: 180, with: formula).withCurve(.linear, at: 1)
+        let new = String(decoding: try project.json(), as: UTF8.self)
+        #expect(new.contains(#""timing":{"curve":"linear","first":120,"last":180}"#))
+        #expect(try Project(json: Data(new.utf8)) == project)
+
+        // A version that does not know them keeps them with the Movement, whatever it does to the Shot. So they may lie
+        // outside of it or be the wrong way round, and the file can be read all the same.
+        for (stored, time) in [
+            (#""first":-900,"last":5000"#, 100 ... 199), (#""first":300,"last":400"#, 100 ... 199), (#""first":180,"last":120"#, 100 ... 199), (#""last":150"#, 100 ... 150),
+            (#""first":-9223372036854775808,"last":-9223372036854775808"#, 100 ... 199), (#""first":9223372036854775807"#, 100 ... 199),
+        ] {
+            let text = new.replacingOccurrences(of: #""first":120,"last":180"#, with: stored), odd = try Project(json: Data(text.utf8))
+            #expect(odd.shots[1].time(with: formula) == time && odd.shots[1].framing.timing.curve == .linear)
+            #expect(try String(decoding: odd.json(), as: UTF8.self) == text)
+        }
     }
 
     @Test func unknownValuesOfEveryKindSurvive() throws {
