@@ -19,11 +19,12 @@ struct CameraMovement {
     /// Where a place in this picture was in the one before. Pixels of `values`, from the upper left.
     typealias Way = simd_double3x3
 
-    func change() throws -> PictureChange {
+    /// - Parameter isStill: the camera is known to stand still, so nobody looks for its movement. That is the slow part.
+    func change(isStill: Bool = false) throws -> PictureChange {
         let columns = max(1, now.width / Self.cell), rows = max(1, now.height / Self.cell)
         var best = fit(matrix_identity_double3x3, columns, rows)!
         // Something that fits as well as standing still is not worth a movement.
-        for way in try ways() where isPossible(way) {
+        for way in isStill ? [] : try ways() where isPossible(way) {
             if let other = fit(way, columns, rows), other.score < (best.way == matrix_identity_double3x3 ? 0.9 : 1) * best.score { best = other }
         }
 
@@ -38,12 +39,13 @@ struct CameraMovement {
         // Fine detail never fits exactly, so a part of the contrast is always left.
         let isMoved = best.changes.map { cell in cell.map { $0.left > max(limit, 0.4 * $0.content) } ?? false }
         // A cell alone is a speck.
-        change.moved = isMoved.indices.filter { index in
-            guard isMoved[index] else { return false }
+        change.moved = isMoved.indices.compactMap { index in
+            guard isMoved[index], let left = best.changes[index]?.left else { return nil }
             let (column, row) = (index % columns, index / columns)
-            return (max(0, row - 1) ... min(rows - 1, row + 1)).contains { row in
+            let isAlone = !(max(0, row - 1) ... min(rows - 1, row + 1)).contains { row in
                 (max(0, column - 1) ... min(columns - 1, column + 1)).contains { row * columns + $0 != index && isMoved[row * columns + $0] }
             }
+            return isAlone ? nil : PictureChange.Area(cell: index, strength: left)
         }
         // Of the cells with something to see in them a part must have found its place. It may be a small one, if something
         // large moves in front of the camera.

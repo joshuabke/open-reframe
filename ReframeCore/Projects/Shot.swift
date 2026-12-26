@@ -14,6 +14,8 @@ public struct Shot: Equatable, Sendable, Identifiable {
     /// Why the Confidence is not higher, the strongest reason first.
     public internal(set) var doubts: [Doubt] = []
     public internal(set) var isMovementPossible = false
+    /// What Autoframe looked at here the last time. Nil as long as it never had a suggestion.
+    public internal(set) var attention: Attention?
     /// The Framing for Movement is a suggestion and not the work of the user, so the next suggestion may replace it.
     var isMovementSuggested = false
     /// Changed one by one. "All Shots" and suggestions for all leave this Shot alone.
@@ -59,10 +61,10 @@ public struct Shot: Equatable, Sendable, Identifiable {
     /// The Crop of its picture in the overview, which is the middle frame.
     public func cropOfPicture(with formula: CropFormula) -> Crop { crop(at: start + count / 2, with: formula) }
 
-    /// Nobody sees a difference: the same Crop in the same Mode, with the same "?".
+    /// Nobody sees a difference: the same Crop in the same Mode, with the same "?" and the same choice for Autoframe.
     func looks(like other: Shot) -> Bool {
         (frames, mode, framing, isChangedByHand, isUnsure) == (other.frames, other.mode, other.framing, other.isChangedByHand, other.isUnsure)
-            && (!isUnsure || doubts == other.doubts)
+            && (!isUnsure || doubts == other.doubts) && (mode != .autoframe || attention == other.attention)
     }
 
     /// Gives a Mode its Framing and makes it the active one.
@@ -100,7 +102,8 @@ public struct Shot: Equatable, Sendable, Identifiable {
 
     /// There is no Subject, so what an earlier suggestion said is not true here. Mode and Crop stay, and so does a suggested
     /// Movement that the user has switched on: it is the Crop he sees.
-    mutating func forgetSuggestion() {
+    mutating func forgetSuggestion(_ attention: Attention) {
+        if framings.autoframe != nil { self.attention = attention }
         (confidence, doubts) = (nil, [])
         forgetMovement()
     }
@@ -135,6 +138,7 @@ extension Shot: Codable {
         case isMovementSuggested = "movementSuggested"
         case isChangedByHand = "changedByHand"
         case isUnsearched = "unsearched"
+        case attention
     }
 
     public init(from decoder: Decoder) throws {
@@ -149,6 +153,8 @@ extension Shot: Codable {
         isMovementSuggested = try values.decodeIfPresent(Bool.self, forKey: .isMovementSuggested) ?? false
         isChangedByHand = try values.decode(Bool.self, forKey: .isChangedByHand)
         isUnsearched = try values.decodeIfPresent(Bool.self, forKey: .isUnsearched) ?? false
+        // Before there was a choice, people came first.
+        attention = try values.decodeIfPresent(Attention.self, forKey: .attention) ?? (confidence == nil ? nil : .people)
         guard framings[mode] != nil, Mode.allCases.allSatisfy({ framings[$0]?.isValid ?? true }) else {
             throw DecodingError.dataCorruptedError(forKey: .framings, in: values, debugDescription: "no Crop for this Mode")
         }

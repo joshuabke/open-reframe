@@ -10,11 +10,42 @@ actor PictureStudy {
     private let queue = DispatchSerialQueue(label: "reframe.suggest", qos: .userInitiated, autoreleaseFrequency: .workItem)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
-    /// The only picture that is kept.
+    /// The only pictures that are kept: the one looked at last, and the frame right before the next one.
     private var before: GrayPicture?
+    private var near: GrayPicture?
+    /// What the work so far took.
+    private(set) var time = (people: Duration.zero, movement: Duration.zero)
+
+    /// The frame right before the next picture.
+    func prepare(_ frame: Frame, turn: PictureTurn) throws {
+        let start = ContinuousClock.now
+        near = try GrayPicture(frame.pixelBuffer, turn: turn)
+        time.movement += .now - start
+    }
 
     /// - Parameter number: of the frame in its Shot. With 0 a new Shot begins.
-    func sight(_ frame: Frame, number: Int, turn: PictureTurn) throws -> Sighting {
+    /// - Parameter attention: with `movement` nobody looks for faces and people.
+    func sight(_ frame: Frame, number: Int, turn: PictureTurn, _ attention: Attention) throws -> Sighting {
+        var sighting = Sighting(frame: number)
+        var start = ContinuousClock.now
+        if attention == .people { try findPeople(in: frame, turn, &sighting) }
+        time.people += .now - start
+
+        start = .now
+        let now = try GrayPicture(frame.pixelBuffer, turn: turn)
+        if number > 0, let before {
+            let change = try CameraMovement(before: before, now: now).change()
+            // A camera that has not moved in between has not moved just now either.
+            let isStill = !change.isLost && change.travel == 0
+            sighting.quick = try near.map { try CameraMovement(before: $0, now: now).change(isStill: isStill) } ?? change
+            sighting.change = change
+        }
+        (before, near) = (now, nil)
+        time.movement += .now - start
+        return sighting
+    }
+
+    private func findPeople(in frame: Frame, _ turn: PictureTurn, _ sighting: inout Sighting) throws {
         let faces = VNDetectFaceRectanglesRequest(), people = VNDetectHumanRectanglesRequest()
         // The version decides what is found, so it does not depend on the version of iOS.
         faces.revision = VNDetectFaceRectanglesRequestRevision3
@@ -22,16 +53,10 @@ actor PictureStudy {
         people.upperBodyOnly = true
         for request in [faces, people] { try request.prepareForSimulator() }
         try VNImageRequestHandler(cvPixelBuffer: frame.pixelBuffer, orientation: turn.orientation).perform([faces, people])
-        var sighting = Sighting(frame: number)
         sighting.faces = (faces.results ?? []).filter { $0.confidence >= 0.4 }.map { face in
             Sighting.Face(box: Box(face.boundingBox), gaze: sin(face.yaw?.doubleValue ?? 0))
         }
         sighting.people = (people.results ?? []).filter { $0.confidence >= 0.5 }.map { Box($0.boundingBox) }
-
-        let now = try GrayPicture(frame.pixelBuffer, turn: turn)
-        if number > 0, let before { sighting.change = try CameraMovement(before: before, now: now).change() }
-        before = now
-        return sighting
     }
 
     /// What the picture looks like, as numbers: Vision's feature print.

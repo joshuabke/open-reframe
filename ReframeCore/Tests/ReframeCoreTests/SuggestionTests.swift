@@ -212,6 +212,34 @@ struct SuggestionTests {
         #expect(editor.project.shots.allSatisfy { $0.mode == .autoframe })
     }
 
+    /// What Autoframe looked at belongs to each Shot, so asking for another choice is one step, for this Shot only.
+    @Test func everyShotKeepsItsChoice() throws {
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        let before = String(decoding: try project.json(), as: UTF8.self)
+        #expect(!before.contains("attention") && project.shots.allSatisfy { $0.attention == nil })
+        project.shots = project.shots.withSuggestions([suggestion(0 ..< 30), suggestion(30 ..< 60)], since: project.shots)
+        #expect(project.shots.map(\.attention) == [.movement, .movement, nil])
+
+        // Even if the Crop is the same.
+        var editor = ProjectEditor(project)
+        let isSeen = editor.suggest(AutoframeResult(attention: .people, suggestions: [suggestion(0 ..< 30)]), since: project.shots, asked: 0 ..< 30)
+        #expect(isSeen && editor.project.shots.map(\.attention) == [.people, .movement, nil])
+        #expect(try Project(json: editor.project.json()) == editor.project)
+        editor.undo()
+        #expect(editor.project == project && !editor.canUndo)
+
+        // Nothing was found: the Crop stays, but that is what he asked for.
+        editor = ProjectEditor(project)
+        editor.suggest(AutoframeResult(attention: .people, withoutSubject: [0 ..< 30]), since: project.shots, asked: 0 ..< 30)
+        #expect(editor.project.shots[0].attention == .people && editor.project.shots[0].framing == project.shots[0].framing && editor.canUndo)
+
+        // In a file from before there was a choice people came first.
+        let old = String(decoding: try project.json(), as: UTF8.self).replacingOccurrences(of: #""attention":"movement","#, with: "")
+        #expect(!old.contains("attention"))
+        #expect(try Project(json: Data(old.utf8)).shots.map(\.attention) == [.people, .people, nil])
+    }
+
     @Test func theFileKeepsThem() throws {
         var project = Project.sample(length: 100)
         project.finishSearch(cuts: [30, 60])

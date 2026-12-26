@@ -36,17 +36,26 @@ struct Sighting: Equatable, Sendable {
     var faces: [Face] = []
     /// Head and shoulders, or as much as there is of them.
     var people: [Box] = []
-    /// Against the picture before. Nil in the first one.
+    /// Against the picture before, a third of a second ago. Nil in the first one.
     var change: PictureChange?
+    /// Against the frame right before, so only what is fast shows. Nil in the first one.
+    var quick: PictureChange?
 }
 
 /// How a picture differs from the one before, without the movement of the camera.
 struct PictureChange: Equatable, Sendable {
+    struct Area: Equatable, Sendable {
+        /// Row by row.
+        var cell: Int
+        /// How much of it the other picture does not explain, in brightness levels.
+        var strength = 1.0
+    }
+
     /// The picture is divided into this many cells.
     var columns: Int
     var rows: Int
-    /// The cells in which something moved, row by row.
-    var moved: [Int] = []
+    /// The cells in which something moved.
+    var moved: [Area] = []
     /// How far the camera moved the centre of the picture, in widths of the picture.
     var shift = (x: 0.0, y: 0.0)
     /// The same as a mean over centre and corners, so that zooming and turning count as well.
@@ -54,8 +63,8 @@ struct PictureChange: Equatable, Sendable {
     /// The two pictures have too little in common to tell the camera from what moves in front of it.
     var isLost = false
 
-    func span(of cell: Int, _ axis: Axis) -> ClosedRange<Double> {
-        let (index, count) = axis == .x ? (cell % columns, columns) : (cell / columns, rows)
+    func span(of area: Area, _ axis: Axis) -> ClosedRange<Double> {
+        let (index, count) = axis == .x ? (area.cell % columns, columns) : (area.cell / columns, rows)
         return Double(index) / Double(count) ... Double(index + 1) / Double(count)
     }
 

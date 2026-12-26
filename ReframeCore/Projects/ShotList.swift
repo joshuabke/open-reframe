@@ -376,8 +376,8 @@ extension ShotList {
                   !shots[index].isChangedByHand || frames == asked else { return }
             change(&result.shots[index])
         }
-        for suggestion in found.suggestions { change(suggestion.shot) { $0.suggest(suggestion) } }
-        for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion() } }
+        for suggestion in found.suggestions { change(suggestion.shot) { $0.attention = found.attention; $0.suggest(suggestion) } }
+        for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion(found.attention) } }
         return result
     }
 

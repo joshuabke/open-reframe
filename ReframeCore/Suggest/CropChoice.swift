@@ -58,12 +58,8 @@ struct CropChoice {
         return result
     }
 
-    /// Both ends of a Movement, also if the way is all there is: what goes through the whole picture is in no one place, so
-    /// there is no still Crop for it.
-    func movement() throws -> CropPath? {
-        if let result = try result() { return result.movement }
-        return 1 - size > Self.leastRoom ? movementOfAreas() : nil
-    }
+    /// Both ends of a Movement.
+    func movement() throws -> CropPath? { try result()?.movement }
 
     // MARK: Faces and people
 
@@ -189,39 +185,84 @@ struct CropChoice {
 
     // MARK: Whatever moves
 
-    /// Nothing if hardly anything moves, only now and then, or everywhere: then it is no subject.
-    private var areas: [PictureChange] {
-        let changes = sightings.compactMap(\.change).filter { !$0.isLost }
-        let cells = changes.reduce(0) { $0 + $1.columns * $1.rows }, moved = changes.reduce(0) { $0 + $1.moved.count }
-        return 250 * moved >= cells && 2 * moved <= cells && 3 * changes.count(where: { !$0.moved.isEmpty }) >= changes.count && moved > 0 ? changes : []
+    /// Less than this share of all cells is noise.
+    private func isEnough(_ changes: [PictureChange]) -> Bool {
+        let moved = changes.reduce(0) { $0 + $1.moved.count }
+        return moved > 0 && 250 * moved >= changes.reduce(0) { $0 + $1.columns * $1.rows }
     }
 
-    private func chooseByMovement() throws -> Result? {
-        let changes = areas, moved = changes.reduce(0) { $0 + $1.moved.count }
-        guard !camera.isFast, moved > 0 else { return nil }
+    /// How much moved in each part of the axis.
+    private struct Profile {
+        /// How much in all parts before this border.
+        private var sums: [Double]
 
-        // How much of the movement lies in each part of the axis.
-        let parts = axis == .x ? changes[0].columns : changes[0].rows
-        var share = [Double](repeating: 0, count: parts)
-        for change in changes { for cell in change.moved { share[axis == .x ? cell % change.columns : cell / change.columns] += 1 / Double(moved) } }
-        let span = { (part: Int) in Double(part) / Double(parts) ... Double(part + 1) / Double(parts) }
-        let value = { (centre: Double) in share.indices.reduce(0) { $0 + share[$1] * visible(span($1), centre, size) } }
-        let best = try best(value)
-        // Where the tenth and the last tenth of it begin.
-        var (sum, low, high) = (0.0, 0, parts - 1)
-        for part in 0 ..< parts {
-            if sum <= 0.1 { low = part }
-            if sum < 0.9 { high = part }
-            sum += share[part]
+        init(_ parts: [Double]) { sums = parts.reduce(into: [0]) { $0.append($0.last! + $1) } }
+
+        var all: Double { sums.last! }
+
+        /// Of all that moved, the share that a Crop holds.
+        func share(_ centre: Double, _ size: Double) -> Double { (sum(to: centre + size / 2) - sum(to: centre - size / 2)) / all }
+
+        /// Half of what this Crop holds lies before it, the other half behind.
+        func middle(_ centre: Double, _ size: Double) -> Double {
+            let half = (sum(to: centre - size / 2) + sum(to: centre + size / 2)) / 2, part = max(1, sums.firstIndex { $0 >= half }!)
+            return (Double(part - 1) + (half - sums[part - 1]) / (sums[part] - sums[part - 1])) / Double(sums.count - 1)
         }
-        let centre = best.closest(to: (span(low).lowerBound + span(high).upperBound) / 2)
-        // Movement all over the picture gives as much as the Crop is large, and that says nothing.
-        let concentration = concentration(value(centre))
-        guard concentration > 0.7 else { return nil }
-        return Result(crop: key(centre), confidence: 0.7 * concentration + 0.02, movement: movementOfAreas(still: value(centre)))
+
+        private func sum(to place: Double) -> Double {
+            let border = min(max(place, 0), 1) * Double(sums.count - 1), part = min(Int(border), sums.count - 2)
+            return sums[part] + (sums[part + 1] - sums[part]) * (border - Double(part))
+        }
     }
 
-    private func concentration(_ value: Double) -> Double { (value - size) / (1 - size) }
+    /// The same change in a twenty-fifth of a second is about eight times as fast as in a third of a second. So what is fast
+    /// counts more than what is large: hands on the keys more than the body that sways behind them.
+    private static let quick = 8.0
+
+    /// The Crop that holds as much of the movement in the whole Shot as one can. If it is wider than any Crop, that is still
+    /// the best one. Nil only if hardly anything moves.
+    private func chooseByMovement() throws -> Result? {
+        guard isEnough(\.change) || isEnough(\.quick) else { return nil }
+        // For each picture in which something moves, and for all together.
+        let parts = sightings.compactMap(parts).filter { $0.contains { $0 > 0 } }
+        let pictures = parts.map(Profile.init)
+        let whole = Profile(parts.dropFirst().reduce(parts[0]) { zip($0, $1).map(+) })
+        // Movement has no clear edge, so a little less of it is no worse. Then the middle of what the best Crop holds decides.
+        let most = try best { whole.share($0, size) }.closest(to: whole.middle(0.5, 1))
+        let centre = try best(nearly: 0.95) { whole.share($0, size) }.closest(to: whole.middle(most, size))
+        let share = whole.share(centre, size)
+
+        var result = Result(crop: key(centre), confidence: 0.75, movement: movementOfAreas(still: centre))
+        // As much again in a place that this Crop does not touch.
+        let beside = places.filter { abs($0 - centre) >= size }.map { whole.share($0, size) }.max() ?? 0
+        // What each picture alone would have in its own best Crop. If that is much more, it moves from place to place.
+        let own = try pictures.reduce(0) { sum, picture in sum + picture.all * (try best { picture.share($0, size) }.highest) } / whole.all
+        result.doubt([
+            (.onlyOneFits, 1 - 0.6 * min(1, max(0, (beside / share - 0.5) / 0.3))),
+            (.subjectLeaves, max(0.25, pow(min(1, share / own / 0.8), 3))),
+            (.seldomSeen, min(1, Double(pictures.count) / Double(sightings.count - 1) / 0.4)),
+            // Then nobody knows what moved in these pictures.
+            (.cameraMoves, 4 * sightings.count { $0.quick?.isLost == true } > sightings.count ? 0.6 : 1),
+        ])
+        return result
+    }
+
+    /// Less than this share of all cells is noise.
+    private func isEnough(_ kind: KeyPath<Sighting, PictureChange?>) -> Bool {
+        let changes = sightings.compactMap { $0[keyPath: kind] }.filter { !$0.isLost }
+        let moved = changes.reduce(0) { $0 + $1.moved.count }
+        return moved > 0 && 250 * moved >= changes.reduce(0) { $0 + $1.columns * $1.rows }
+    }
+
+    /// How much moved in each part of the axis up to this picture.
+    private func parts(_ sighting: Sighting) -> [Double]? {
+        guard let change = sighting.change, let quick = sighting.quick else { return nil }
+        var parts = [Double](repeating: 0, count: axis == .x ? change.columns : change.rows)
+        for (change, weight) in [(change, 1), (quick, Self.quick)] {
+            for area in change.moved { parts[axis == .x ? area.cell % change.columns : area.cell / change.columns] += weight * area.strength }
+        }
+        return parts
+    }
 
     // MARK: Camera
 
@@ -254,10 +295,10 @@ struct CropChoice {
         return follows >= 0.9 && follows >= still ? path : nil
     }
 
-    /// The same for whatever moves in front of a still camera without being a person.
-    /// - Parameter still: how much of it a still Crop holds.
-    private func movementOfAreas(still: Double = 0) -> CropPath? {
-        guard isLongAndStill, !areas.isEmpty else { return nil }
+    /// The same for whatever moves in front of a still camera without being a person. Not if it moves everywhere.
+    /// - Parameter still: centre of the still Crop.
+    private func movementOfAreas(still: Double) -> CropPath? {
+        guard isLongAndStill else { return nil }
         // What has moved lies where it was in the picture before and where it is now, so on average it belongs in between.
         let spots = zip(sightings, sightings.dropFirst()).compactMap { before, now -> (frame: Int, places: [ClosedRange<Double>])? in
             guard let change = now.change, !change.moved.isEmpty else { return nil }
@@ -267,11 +308,15 @@ struct CropChoice {
         let edge = max(1, count / 6)
         let ends = [spots.filter { $0.frame < edge }, spots.filter { $0.frame >= count - edge }].map { $0.flatMap(\.places).map(\.middle) }
         guard ends.allSatisfy({ !$0.isEmpty }), let path = path(ends.map { $0.reduce(0, +) / Double($0.count) }) else { return nil }
-        let follows = spots.reduce(0) { sum, spot in
-            let (centre, size) = place(path, at: spot.frame)
-            return sum + spot.places.reduce(0) { $0 + visible($1, centre, size) } / Double(spot.places.count)
-        } / Double(spots.count)
-        return concentration(follows) > 0.7 && follows >= still ? path : nil
+        let held = { (crop: (Int) -> (centre: Double, size: Double)) in
+            spots.reduce(0) { sum, spot in
+                let (centre, size) = crop(spot.frame)
+                return sum + spot.places.reduce(0) { $0 + visible($1, centre, size) } / Double(spot.places.count)
+            } / Double(spots.count)
+        }
+        let follows = held { place(path, at: $0) }
+        // Movement all over the picture gives as much as the Crop is large, and that says nothing.
+        return (follows - size) / (1 - size) > 0.7 && follows >= held { _ in (still, size) } ? path : nil
     }
 
     private var isLongAndStill: Bool { Double(count) / formula.rate.framesPerSecond >= 2 && camera.isStill }
@@ -304,15 +349,21 @@ struct CropChoice {
         func closest(to ideal: Double) -> Double { good.min { abs($0 - ideal) < abs($1 - ideal) }! }
     }
 
-    private func best(_ value: (Double) -> Double) throws -> Best {
+    /// All centres that are tried.
+    private var places: [Double] {
         let steps = 400
-        let places = (0 ... steps).map { (step: Int) -> Double in size / 2 + (1 - size) * Double(step) / Double(steps) }
+        return (0 ... steps).map { (step: Int) -> Double in size / 2 + (1 - size) * Double(step) / Double(steps) }
+    }
+
+    /// - Parameter nearly: from this share of the highest value on a place is as good.
+    private func best(nearly: Double = 0.995, _ value: (Double) -> Double) throws -> Best {
+        let places = places
         let values = try places.map { place in
             try Task.checkCancellation()
             return value(place)
         }
         let highest = values.max()!
-        let good = Set(places.indices.filter { values[$0] >= 0.995 * highest })
+        let good = Set(places.indices.filter { values[$0] >= nearly * highest })
         // The good places next to the best one. Others, on the far side of a worse one, are another choice.
         let top = values.firstIndex(of: highest)!
         var (from, to) = (top, top)
