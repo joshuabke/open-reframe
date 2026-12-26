@@ -2,8 +2,9 @@
 
 import CoreGraphics
 
-/// Where the pictures of the Shots are in the list that shows them, and the tile of the search behind them. It hears only of those that are laid out, so it also
-/// has places from before: of Shots that are gone, and of those that have moved out of sight.
+/// Where the pictures of the Shots are in the list that shows them, and the tile of the search behind them. It hears only of
+/// those that are laid out, so it also has places from before: of Shots that are gone, and of those that have moved out of
+/// sight.
 public struct PicturePlaces {
     /// By the first frame of the Shot.
     private var places: [Int: CGRect] = [:]
