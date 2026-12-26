@@ -18,11 +18,26 @@ struct MeasureView: View {
     @Bindable var model: MeasureModel
 
     var body: some View {
+        if let call = model.call {
+            Text(call).font(.system(size: 44, weight: .bold)).minimumScaleFactor(0.5)
+                .foregroundStyle(.white).padding(32)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(.orange)
+        } else if model.needsTap {
+            Button { model.tap() } label: {
+                Text("Hier tippen, dann geht es weiter").font(.system(size: 44, weight: .bold)).padding(32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(.borderedProminent).padding()
+        } else { page }
+    }
+
+    private var page: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Open Reframe: Messen").font(.title.bold())
             Text("Tippe auf den Knopf und warte, bis die App dich zum Home-Bildschirm schickt. Öffne sie nach drei "
                 + "Minuten wieder und lass sie dann offen, am besten am Ladekabel.")
                 .foregroundStyle(.secondary)
+            button("Alles für den Hintergrund, 8 Minuten", prominent: false) { model.startEverything(over: true) }
             button("Nur die Suche nach Schnitten, 3 Minuten", prominent: false) { model.startSearch(over: true) }
             Toggle("Langer Lauf: 40 Minuten 4K", isOn: $model.includesLongRun).disabled(model.stage != .ready)
 

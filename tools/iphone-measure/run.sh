@@ -2,7 +2,8 @@
 # Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 #
 # Builds the measuring app, installs it on an iPhone, starts it, and fetches the report.
-#   tools/iphone-measure/run.sh [--search | --no-long] [--no-videos] <device id>
+#   tools/iphone-measure/run.sh [--everything | --search | --no-long] [--no-videos] <device id>
+# --everything the search for Cuts, and then what goes on in the background without the GPU. Eight minutes
 # --search     only the search for Cuts at 5760x4320, before and now in turn, three minutes. Nobody has to leave the app
 # --no-long    leaves out the 40 minutes of 4K
 # --no-videos  does not make and copy the test videos that an iPhone may not be able to encode itself (1.2 GB)
@@ -12,7 +13,7 @@
 # BUILD_LOCK=<file> holds that lock during each build.
 set -eu
 
-usage() { sed -n '4,14s/^# \{0,1\}//p' "$0" >&2; exit 64; }
+usage() { sed -n '4,15s/^# \{0,1\}//p' "$0" >&2; exit 64; }
 
 long=YES
 videos=yes
@@ -21,6 +22,7 @@ while [ $# -gt 1 ]; do
 	case $1 in
 	--no-long) long=NO ;;
 	--no-videos) videos=no ;;
+	--everything) run=everything videos=no ;;
 	--search) run=search videos=no ;;
 	*) usage ;;
 	esac
@@ -78,6 +80,8 @@ fetch "${report%.txt}-vorher.txt" || :
 launch $run
 if [ $run = search ]; then
 	echo "Läuft. In der App bleiben, bis dort „Fertig“ steht."
+elif [ $run = everything ]; then
+	echo "Läuft. In der App bleiben, bis sie groß dazu auffordert: dann zum Home-Bildschirm, bis die Dynamic Island fertig meldet."
 else
 	echo "Läuft. Wenn die App es sagt: zum Home-Bildschirm wechseln und nach drei Minuten zurück."
 fi

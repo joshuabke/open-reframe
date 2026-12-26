@@ -58,24 +58,19 @@ func backgroundStep(
     }
 }
 
-/// Permission to go on in the background.
-protocol BackgroundTime: Sendable {
-    var isExpired: Bool { get }
-    func report(_ done: Double, of total: Double)
-    func finish() async
-}
-
 /// A continued processing task, with the GPU if the iPhone offers that. Called at the tap, before anything else: the
 /// system only accepts the request while the app is on screen.
 @MainActor
-func requestBackgroundTime(phase: AppPhase) async -> Grant<any BackgroundTime> {
+func requestBackgroundTime(
+    phase: AppPhase, title: String = "Open Reframe misst", subtitle: String = "Nach drei Minuten wieder öffnen"
+) async -> Grant<any BackgroundTime> {
     var offers: [Offer<any BackgroundTime>] = [], line = "Fortgesetzte Aufgabe: gibt es erst ab iOS 26"
     if #available(iOS 26, *) {
         let offersGPU = BGTaskScheduler.supportedResources.contains(.gpu)
         line = "supportedResources: \(offersGPU ? "GPU" : "keine GPU")"
         offers = (offersGPU ? [true, false] : [false]).map { gpu in
             Offer("Fortgesetzte Aufgabe \(gpu ? "mit" : "ohne") GPU") {
-                try await ContinuedTask.start(gpu: gpu, seconds: backgroundSeconds)
+                try await ContinuedTask.start(gpu: gpu, title: title, subtitle: subtitle)
             }
         }
     }
@@ -94,16 +89,16 @@ private final class ContinuedTask: BackgroundTime {
 
     private let state = Mutex(State())
 
-    static func start(gpu: Bool, seconds: Double) async throws -> ContinuedTask {
+    static func start(gpu: Bool, title: String, subtitle: String) async throws -> ContinuedTask {
         // A name may be registered only once, so every task gets a new one.
         let name = "\(Bundle.main.bundleIdentifier!).background.\(UUID().uuidString)"
         let continued = ContinuedTask()
         guard BGTaskScheduler.shared.register(forTaskWithIdentifier: name, using: nil, launchHandler: { task in
-            if let task = task as? BGContinuedProcessingTask { continued.begin(task, seconds: seconds) }
+            if let task = task as? BGContinuedProcessingTask { continued.begin(task) }
         }) else { throw MeasureError("Name der Aufgabe nicht erlaubt") }
 
         let request = BGContinuedProcessingTaskRequest(
-            identifier: name, title: "Open Reframe misst", subtitle: "Nach drei Minuten wieder öffnen")
+            identifier: name, title: title, subtitle: subtitle)
         request.strategy = .fail
         if gpu { request.requiredResources = .gpu }
         try BGTaskScheduler.shared.submit(request)
@@ -118,17 +113,24 @@ private final class ContinuedTask: BackgroundTime {
     private var isRunning: Bool { state.withLock { $0.task != nil } }
     var isExpired: Bool { state.withLock { $0.isExpired } }
 
-    private func begin(_ task: BGContinuedProcessingTask, seconds: Double) {
-        task.progress.totalUnitCount = Int64(seconds * 10)
+    private static let units = 100_000.0
+
+    private func begin(_ task: BGContinuedProcessingTask) {
+        task.progress.totalUnitCount = Int64(Self.units)
         task.expirationHandler = { [self] in end(expired: true) }
         nonisolated(unsafe) let task = task
         state.withLock { $0.task = task }
     }
 
-    /// The system ends tasks that show no progress.
     func report(_ done: Double, of total: Double) {
-        state.withLock { $0.task?.progress.completedUnitCount = Int64(min(done, total) * 10) }
+        let units = Int64(min(done / total, 1) * Self.units)
+        state.withLock { state in
+            // Never back, that would look stuck.
+            if let progress = state.task?.progress { progress.completedUnitCount = max(progress.completedUnitCount, units) }
+        }
     }
+
+    func say(_ title: String, _ subtitle: String) { state.withLock { $0.task?.updateTitle(title, subtitle: subtitle) } }
 
     func finish() async { end(expired: false) }
 
@@ -153,6 +155,7 @@ private final class ShortTime: BackgroundTime {
 
     var isExpired: Bool { state.withLock { $0.isExpired } }
     func report(_ done: Double, of total: Double) {}
+    func say(_ title: String, _ subtitle: String) {}
     func finish() async { await end(expired: false) }
 
     @MainActor private func end(expired: Bool) {

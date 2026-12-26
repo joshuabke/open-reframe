@@ -33,6 +33,9 @@ public struct Report: Codable, Sendable, Equatable {
     /// Only the search for Cuts was measured.
     public var isSearch: Bool { steps.contains { $0.id.hasPrefix(searchPrefix) } }
 
+    /// The search and everything without the GPU.
+    public var isEverything: Bool { steps.contains { $0.id.hasPrefix(awayPrefix) } }
+
     public var text: String {
         let date = started.formatted(
             .dateTime.day(.twoDigits).month(.twoDigits).year().hour().minute().locale(Locale(identifier: "de_DE")))

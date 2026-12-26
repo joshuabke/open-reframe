@@ -1,5 +1,6 @@
 // Open Reframe. AGPL-3.0 with the additional permission in APP-STORE-PERMISSION.md
 
+import AudioToolbox
 import MeasureKit
 import Observation
 import UIKit
@@ -11,17 +12,22 @@ final class MeasureModel {
     private(set) var stage = Stage.preparing
     private(set) var status = "Ein Testvideo wird vorbereitet"
     private(set) var report: Report?
+    /// What the user has to do now, shown large.
+    private(set) var call: String?
+    /// The user has to tap a button first.
+    private(set) var needsTap = false
     var includesLongRun: Bool
 
     private let phase = AppPhase()
     @ObservationIgnored private var store: ReportStore!
     @ObservationIgnored private var load: Result<BackgroundLoad, any Error>?
     private var options: MeasureOptions
+    @ObservationIgnored private var tapped: CheckedContinuation<Void, Never>?
     /// Apart from the other test videos, which survive a restart of the app.
     private let backgroundDirectory: URL
 
-    /// From the launch arguments: `-run all` measures without a tap, `-run search` only the search for Cuts, `-run rest`
-    /// goes on after the app was ended, `-long NO` leaves out the long run, `-frames` and `-longframes` shorten everything for a try in the simulator.
+    /// From the launch arguments: `-run all` measures without a tap, `-run search` only the search for Cuts,
+    /// `-run everything` the search and then the work without the GPU, `-run rest` goes on after the app was ended, `-long NO` leaves out the long run, `-frames` and `-longframes` shorten everything for a try in the simulator.
     private let launchRun: String?
 
     init() {
@@ -56,7 +62,12 @@ final class MeasureModel {
     func prepare() async {
         guard stage == .preparing, load == nil else { return }
         // At once, so that whoever fetches the report never takes the last one for the new one.
-        if ["all", "search"].contains(launchRun) { store.startOver() }
+        if ["all", "search", "everything"].contains(launchRun) { store.startOver() }
+        // It does not need the video of the test in the background, which takes a while to make.
+        if launchRun == "everything" || launchRun == "rest" && store.report?.isEverything == true {
+            stage = .ready
+            return startEverything(over: launchRun == "everything")
+        }
         await prepareBackgroundLoad()
         stage = .ready
         status = "Bereit"
@@ -70,7 +81,60 @@ final class MeasureModel {
 
     /// Goes on with whatever was begun.
     func goOn() {
-        if store.report?.isSearch == true { startSearch(over: false) } else { start(over: false) }
+        if store.report?.isEverything == true { startEverything(over: false) } else if store.report?.isSearch == true { startSearch(over: false) } else { start(over: false) }
+    }
+
+    /// The search for Cuts, and then what goes on in the background without the GPU. Eight minutes.
+    func startEverything(over: Bool) {
+        guard stage == .ready else { return }
+        stage = .running
+        status = "In der App bleiben, bis sie zum Wechseln auffordert"
+        UIApplication.shared.isIdleTimerDisabled = true
+        let phase = phase
+        let app = Away.App(
+            requestTime: { await requestBackgroundTime(phase: phase, title: Away.title, subtitle: "Es geht gleich los") },
+            waitForTap: { await self.waitForTap() },
+            call: { text in Task { @MainActor in self.show(call: text) } })
+        Task {
+            if over {
+                try? FileManager.default.removeItem(at: options.workDirectory)
+                store.startOver()
+            }
+            let away = Away(options, store: store, phase: phase, app: app)
+            await runSteps([deviceStep] + searchSteps(options) + away.steps, store: store, phase: phase) { text in
+                Task { @MainActor in self.show(text) }
+            }
+            try? FileManager.default.removeItem(at: options.workDirectory)
+            await away.finish()
+            UIApplication.shared.isIdleTimerDisabled = false
+            if load == nil {
+                stage = .preparing
+                await prepareBackgroundLoad()
+            }
+            stage = .ready
+            status = "Fertig"
+        }
+    }
+
+    func tap() {
+        needsTap = false
+        tapped?.resume()
+        tapped = nil
+    }
+
+    private func waitForTap() async {
+        AudioServicesPlayAlertSound(kSystemSoundID_Vibrate)
+        await withCheckedContinuation {
+            tapped = $0
+            needsTap = true
+        }
+    }
+
+    private func show(call text: String?) {
+        guard text != call else { return }
+        call = text
+        // The phone may lie on the table meanwhile.
+        if text != nil { AudioServicesPlayAlertSound(kSystemSoundID_Vibrate) }
     }
 
     /// Only the search for Cuts, which nobody has to leave the app for.

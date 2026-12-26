@@ -15,11 +15,13 @@ struct Tool {
         }
         let frames = value("--frames").flatMap(Int.init), longFrames = value("--long-frames").flatMap(Int.init)
         let copied = value("--copied")
+        let seconds = value("--seconds").flatMap(Double.init)
         let spec = value("--spec"), pairs = value("--pairs").flatMap(Int.init)
         guard arguments.count == 2, frames ?? 1 > 0, longFrames ?? 1 > 0, pairs ?? 1 > 0 else {
             print("""
             measure-tool videos <folder> [--frames n]
             measure-tool run <folder> [--frames n] [--long-frames n] [--copied <folder>]
+            measure-tool away <folder> [--seconds n]
             measure-tool search <folder> [--frames n] [--copied <folder>] [--pairs n] [--spec \(ClipSpec.search.id)]
             """)
             exit(64)
@@ -48,6 +50,19 @@ struct Tool {
                     : searchSteps(options, spec: kinds.first { $0.id == spec } ?? search)
                 await runSteps([device] + steps, store: store, phase: AppPhase()) { _ in }
                 print(store.report?.text ?? "")
+            case "away":
+                var options = MeasureOptions(workDirectory: folder.appending(path: "work"))
+                if let seconds { (options.awaySeconds, options.awayBudget) = (seconds, .infinity) }
+                let store = ReportStore(directory: folder), phase = AppPhase()
+                store.startOver()
+                // A Mac takes nothing away, so here it only shows whether everything works, how fast, and how far from Metal.
+                let away = Away(options, store: store, phase: phase, app: Away.App(
+                    requestTime: { Grant(time: EndlessTime(), lines: ["Mac: ohne Aufgabe"]) }, waitForTap: {},
+                    call: { if $0 != nil { phase.left() } }))
+                let device = MeasureStep(id: "device", title: "Gerät") { $0.replaceLines(deviceLines()) }
+                await runSteps([device] + away.steps, store: store, phase: phase) { _ in }
+                await away.finish(stay: 0)
+                print(store.report?.text ?? "")
             default:
                 print("Unbekannt: \(arguments[0])")
                 exit(64)
@@ -57,4 +72,11 @@ struct Tool {
             exit(1)
         }
     }
+}
+
+private struct EndlessTime: BackgroundTime {
+    let isExpired = false
+    func report(_ done: Double, of total: Double) {}
+    func say(_ title: String, _ subtitle: String) {}
+    func finish() async {}
 }

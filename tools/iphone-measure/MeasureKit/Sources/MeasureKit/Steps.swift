@@ -15,6 +15,20 @@ public struct MeasureOptions: Sendable {
     public var searchFrames = 340
     /// So often the pass runs the old way and the new way.
     public var searchPairs = 4
+    /// What the test without the GPU decodes: 4K, and as large as open gate recordings get.
+    public var awaySources = [ClipSpec.long, .search]
+    /// Pictures of its test videos.
+    public var awayFrames = 150
+    /// Pictures each scaler draws in the foreground.
+    public var awayRepeats = 20
+    /// Seconds for each way at most, at least half of it.
+    public var awaySeconds = 10.0
+    /// Seconds the whole run may take, from its start.
+    public var awayBudget = 460.0
+    /// Seconds to wait for the user to leave the app.
+    public var awayPatience = 600.0
+    /// Milliseconds between two looks at the state.
+    public var awayTick = 500
     /// Where the test videos are written.
     public var workDirectory: URL
     /// Videos from elsewhere, decoded as well.

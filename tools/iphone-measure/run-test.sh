@@ -81,5 +81,10 @@ expect "measures only the search" test $? -eq 0
 expect "from the start" grep -q -- "-run search" "$STUB/arguments"
 expect "and nobody is sent to the home screen" says "In der App bleiben"
 
+try ended --everything
+expect "measures everything" test $? -eq 0
+expect "from the start as well" grep -q -- "-run everything" "$STUB/arguments"
+expect "and says when to go to the home screen" says "Dynamic Island"
+
 rm -rf "$STUB"
 exit $failed
