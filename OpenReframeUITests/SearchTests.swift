@@ -157,7 +157,7 @@ final class SearchTests: EditorCase {
         let again = app.switches.firstMatch
         XCTAssert(again.waitForExistence(timeout: 10))
         again.tap()
-        app.swipeDown(velocity: .fast)
+        closeSheet(with: again)
         tap("Abspielen")
         // More than three times.
         for _ in 0 ..< 12 {

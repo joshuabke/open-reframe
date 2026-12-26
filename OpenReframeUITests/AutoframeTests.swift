@@ -230,12 +230,13 @@ final class AutoframeTests: EditorCase {
     }
 
     /// The Shot at the end is found while "Mehr" is open.
-    func testMoreSimilarShotsAreFoundMeanwhile() async throws {
-        try await openDuringTheSearch(TestVideo(scenes: [120, 100, 140, 90, 110, 60], pictures: [
+    func testMoreSimilarShotsAreFoundMeanwhile() throws {
+        try openDuringTheSearch(TestVideo(scenes: [120, 100, 140, 90, 110, 60], pictures: [
             0: .film("schnitt-a"), 1: .shapes, 2: .film("k01"), 3: .shapes, 4: .film("schnitt-b"), 5: .film("schnitt-a"),
         ]))
         words("von bisher 3")
-        tap("Shot 1")
+        // Where the editor begins.
+        XCTAssert(app.buttons["Shot 1"].isSelected)
         tap("Mehr")
         let similar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Auf ähnliche Shots anwenden'")).firstMatch
         wait("no similar Shot yet", timeout: 60) { similar.label == "Auf ähnliche Shots anwenden, Kein anderer Shot sieht so aus" }
@@ -245,8 +246,8 @@ final class AutoframeTests: EditorCase {
 
     /// A Cut just before the end of a piece is found with the next one. It lies in front of the picture, so the editor goes
     /// on to the Shot behind it. The open sheet stays with its own.
-    func testACutIsFoundWhileSimilarShotsArePicked() async throws {
-        try await openDuringTheSearch(TestVideo(scenes: [100, 20, 177, 200, 123], pictures: [
+    func testACutIsFoundWhileSimilarShotsArePicked() throws {
+        try openDuringTheSearch(TestVideo(scenes: [100, 20, 177, 200, 123], pictures: [
             0: .film("schnitt-a"), 1: .shapes, 2: .film("schnitt-a"), 3: .film("k01"), 4: .shapes,
         ]))
         words("von bisher 3")
@@ -283,7 +284,7 @@ final class AutoframeTests: EditorCase {
         XCTAssert(app.buttons["Neuer Vorschlag, Wenn das Ende dieses Shots gefunden ist"].waitForExistence(timeout: 10))
         sleep(1)
         picture("blatt-mehr-wartet")
-        app.swipeDown(velocity: .fast)
+        closeSheet(with: app.buttons["Neuer Vorschlag, Wenn das Ende dieses Shots gefunden ist"])
         XCTAssertFalse(progress.exists)
 
         // This one has its end. What came of it is also seen in the overview.
@@ -433,7 +434,7 @@ final class AutoframeTests: EditorCase {
             XCTAssert(similar.waitForExistence(timeout: 10))
             wait("no similar Shot", timeout: 60) { !similar.isEnabled }
             picture("blatt-mehr-autoframe-\(look)")
-            app.swipeDown(velocity: .fast)
+            closeSheet(with: similar)
             tap("Shot 1")
             tap("Mehr")
             wait("a similar Shot", timeout: 60) { similar.label.contains("1 gefunden") }

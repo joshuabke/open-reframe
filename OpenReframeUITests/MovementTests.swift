@@ -36,8 +36,8 @@ final class MovementTests: EditorCase {
         wait(what, timeout: timeout, line: line) { (try? moving(number)).map(isRight) ?? false }
     }
 
-    private func open(_ video: TestVideo, count: Int, holdAutoframe: Int? = nil, look: Look = .dark) async throws {
-        launch(file: try await self.video(video, named: "Grachtenfilm_final.mov"), holdAutoframe: holdAutoframe, look: look)
+    private func open(_ video: TestVideo, count: Int, holdAutoframe: Int? = nil, look: Look = .dark) throws {
+        launch(file: try self.video(video, named: "Grachtenfilm_final.mov"), holdAutoframe: holdAutoframe, look: look)
         importVideo()
         overview(count)
     }
@@ -66,8 +66,8 @@ final class MovementTests: EditorCase {
         wait("the choice of \(overlay)", timeout: 5, line: line) { !app.buttons["Aus"].exists }
     }
 
-    func testBothEnds() async throws {
-        try await open(TestVideo(scenes: [100, 60], pictures: [0: .shapes, 1: .shapes]), count: 2)
+    func testBothEnds() throws {
+        try open(TestVideo(scenes: [100, 60], pictures: [0: .shapes, 1: .shapes]), count: 2)
         tap("Shot 1")
         XCTAssert(picture.waitForExistence(timeout: 20))
         // The scissors stay at the right.
@@ -143,9 +143,9 @@ final class MovementTests: EditorCase {
         XCTAssertEqual(overlay.value as? String, "TikTok")
         tap("Pause")
         choose("Aus")
-        // Right after the choice is closed a tap was lost once.
-        pick(start)
+        // Not "Start" first: right after the choice is closed a button may not react, see #41.
         tap("Shot 1")
+        pick(start)
 
         // Each Mode keeps what it has, and its view.
         let last = try XCTUnwrap(moving(1))
@@ -164,8 +164,8 @@ final class MovementTests: EditorCase {
         kept("the same as before", 2) { $0 == last }
     }
 
-    func testSomethingThatMoves() async throws {
-        try await open(TestVideo(scenes: [50, 250], pictures: [0: .shapes, 1: .across]), count: 2, holdAutoframe: 1)
+    func testSomethingThatMoves() throws {
+        try open(TestVideo(scenes: [50, 250], pictures: [0: .shapes, 1: .across]), count: 2, holdAutoframe: 1)
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 20))
         mode.tap()
@@ -237,8 +237,8 @@ final class MovementTests: EditorCase {
     }
 
     /// Too fast, at the edge and too short. The boxes show what will be, the file keeps what was wanted.
-    func testLimits() async throws {
-        try await open(TestVideo(scenes: [60, 100], pictures: [0: .shapes, 1: .shapes]), count: 2)
+    func testLimits() throws {
+        try open(TestVideo(scenes: [60, 100], pictures: [0: .shapes, 1: .shapes]), count: 2)
         tap("Shot 1")
         XCTAssert(picture.waitForExistence(timeout: 20))
         mode.tap()
@@ -289,9 +289,9 @@ final class MovementTests: EditorCase {
 
     // MARK: Every screen, for a look next to the mockups
 
-    func testScreens() async throws {
+    func testScreens() throws {
         let video = TestVideo(scenes: [150, 200, 150], size: CGSize(width: 1920, height: 1080), pictures: [0: .film("k09"), 1: .film("schnitt-a"), 2: .film("k01")])
-        let file = try await self.video(video, named: "Grachtenfilm_final.mov")
+        let file = try self.video(video, named: "Grachtenfilm_final.mov")
         launch(file: file)
         importVideo()
         overview(3)
@@ -323,9 +323,9 @@ final class MovementTests: EditorCase {
     }
 
     /// Tall, and nearly as high as it is wide.
-    func testOtherSources() async throws {
+    func testOtherSources() throws {
         for (name, size, target) in [("bewegung-hochkant", CGSize(width: 360, height: 640), "1:1"), ("bewegung-opengate", CGSize(width: 1080, height: 720), "9:16")] {
-            launch(file: try await video(TestVideo(scenes: [100, 60], size: size), named: name + ".mov"))
+            launch(file: try video(TestVideo(scenes: [100, 60], size: size), named: name + ".mov"))
             tap(target)
             importVideo()
             overview(2)

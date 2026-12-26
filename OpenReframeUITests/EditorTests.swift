@@ -147,7 +147,7 @@ final class EditorTests: EditorCase {
         let again = app.switches.firstMatch
         XCTAssert(again.waitForExistence(timeout: 10))
         again.tap()
-        app.swipeDown(velocity: .fast)
+        closeSheet(with: again)
         tap("Abspielen")
         sleep(5)
         XCTAssert(app.buttons["Pause"].exists && app.buttons["Shot 1"].isSelected)
@@ -320,7 +320,7 @@ final class EditorTests: EditorCase {
         text("Schnitt korrigieren")
         sleep(2)
         picture("blatt-teilen-\(look)")
-        app.swipeDown(velocity: .fast)
+        closeSheet(with: app.staticTexts["Schnitt korrigieren"])
 
         tap("Shot 3")
         picture.pinch(withScale: 2.2, velocity: 2)
