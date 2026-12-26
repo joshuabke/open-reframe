@@ -58,7 +58,7 @@ struct MovingPanel: View {
                     reset("Ausschnitte zurücksetzen")
                 }
             case .one:
-                let shot = Text("Shot \(moving.picked + 1)").font(Lettering.strongHelp.font(for: min(typeSize, .accessibility1))).foregroundStyle(.text)
+                let shot = Text("Shot\u{a0}\(moving.picked + 1)").font(Lettering.strongHelp.font(for: min(typeSize, .accessibility1))).foregroundStyle(.text)
                 row {
                     words(Text("Zieh den Rahmen von \(shot). Tippe oben auf den nächsten."))
                     reset("Ausschnitt zurücksetzen")
@@ -80,7 +80,10 @@ struct MovingPanel: View {
     }
 
     private func words(_ text: Text) -> some View {
-        text.lettering(.help).foregroundStyle(.muted).frame(maxWidth: .infinity, alignment: .leading)
+        text.lettering(.help).foregroundStyle(.muted)
+            // The list above gives way, not the words.
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Puts back what is moved here.
