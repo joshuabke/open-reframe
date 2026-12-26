@@ -46,7 +46,7 @@ final class AutoframeTests: EditorCase {
     private func openDuringTheSearch(_ video: TestVideo) throws {
         launch(file: try self.video(video, named: "Grachtenfilm_final.mov"), hold: 400, holdAutoframe: 1)
         importVideo()
-        XCTAssert(picture.waitForExistence(timeout: 60), "the editor did not open by itself")
+        editorOpensByItself()
     }
 
     private func letAutoframeGoOn() throws { try Data().write(to: autoframeGoOn) }
@@ -456,6 +456,22 @@ final class AutoframeTests: EditorCase {
             if look == .large { app.swipeUp() }
             picture("uebersicht-laeuft-\(look)")
         }
+
+        // The message about it on the narrowest screen, in large text.
+        launch(file: file, holdAutoframe: 2, look: .large, width: 320)
+        openFirstProject()
+        XCTAssert(app.buttons["Shot 1"].waitForExistence(timeout: 20))
+        app.swipeUp()
+        card.tap()
+        wait("the third Shot on a narrow screen", timeout: 60) { progress.label == "Autoframe: Shot 3 von 6" }
+        app.swipeDown()
+        tap("Shot 1")
+        let cancel = app.buttons["Autoframe abbrechen"].firstMatch
+        XCTAssert(cancel.waitForExistence(timeout: 20) && picture.exists)
+        sleep(1)
+        XCTAssertLessThan(cancel.frame.height, 50)
+        XCTAssertLessThanOrEqual(max(cancel.frame.maxX, progress.frame.maxX), app.buttons["Ganzes Bild zeigen"].frame.minX)
+        picture("editor-autoframe-laeuft-320")
     }
 
     private func audit() throws {

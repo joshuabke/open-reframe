@@ -86,9 +86,6 @@ final class OpenProject {
     /// Not all Shots are found yet, whether the search is running or not.
     var isUnfinished: Bool { project.state != .ready }
 
-    /// The end of this Shot is not found yet: it is the last one, and more of the video is to be searched.
-    func isOpen(_ shot: Range<Int>) -> Bool { isUnfinished && shot.upperBound == project.shots.found.upperBound }
-
     /// Behind any screen. If only the preview could not be opened, the search goes on.
     private var isSearching: Bool {
         project.state == .searchingForCuts && searchProblem == nil && (problem == nil || problem == .preview) && !isPickingAgain
@@ -471,7 +468,7 @@ final class OpenProject {
     /// The frames a Shot has its picture from: all of them. The middle of a Shot whose end is not found yet would be
     /// another one with every piece, so there it is the first ten seconds or so.
     func framesOfPicture(_ shot: Range<Int>) -> Range<Int> {
-        isOpen(shot) ? shot.prefix(ProxyPass.pieceLength) : shot
+        project.isOpen(shot) ? shot.prefix(ProxyPass.pieceLength) : shot
     }
 
     /// Makes what is missing, for example because the app was closed right after the search.

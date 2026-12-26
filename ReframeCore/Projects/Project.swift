@@ -57,6 +57,16 @@ public struct Project: Equatable, Sendable {
     /// The Range. It follows from the Shots, so the two cannot disagree.
     public var range: Range<Int> { shots.range }
 
+    /// The end of this Shot is not found yet: it is the last one, and more of the Range is to be searched.
+    public func isOpen(_ shot: Range<Int>) -> Bool { state != .ready && shot.upperBound == shots.found.upperBound }
+
+    /// The Shots that can be compared with the one that starts at this frame, and that one itself. One that is still open is
+    /// not among them: it would be another one by the time the user has picked it. So this also changes when the search is
+    /// over, although the frames of all Shots may be the same as before.
+    public func comparable(to start: Int) -> [Range<Int>] {
+        shots.map(\.frames).filter { $0.lowerBound == start || !isOpen($0) }
+    }
+
     /// The stored Crops are shares of the largest one. So another target ratio keeps centre and zoom of all of them.
     public var formula: CropFormula {
         CropFormula(sourceRatio: source.aspectRatio, targetRatio: targetRatio.value, rate: timeline.rate, vmax: highestSpeed)

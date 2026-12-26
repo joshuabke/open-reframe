@@ -106,6 +106,58 @@ final class MovingTests: EditorCase {
         XCTAssertEqual(try placed, own)
     }
 
+    /// What is picked, in one step: all but those that were changed alone, or the one.
+    func testBackToTheCentre() throws {
+        try open([60, 60, 60])
+        tap("Shot 2")
+        XCTAssert(picture.waitForExistence(timeout: 20))
+        drag(-120)
+        saved("the drag of one") { $0[1].cx > 0.55 }
+        let own = try placed[1], centre = Placed(cx: 0.5, zoom: 1, isChangedByHand: false)
+        tap("Alle Shots")
+        startMoving()
+        let all = app.buttons["Ausschnitte zurücksetzen"], one = app.buttons["Ausschnitt zurücksetzen"]
+        XCTAssert(all.exists && !all.isEnabled)
+        push(tile(3), -30)
+        app.scrollViews.firstMatch.pinch(withScale: 2, velocity: 2)
+        saved("all Shots") { $0[0].cx > 0.52 && $0[0].zoom > 1.3 && $0[2] == $0[0] }
+        let moved = try placed
+        all.tap()
+        saved("all in the centre") { $0 == [centre, own, centre] }
+        text("Ausschnitte zurückgesetzt")
+        XCTAssertFalse(all.isEnabled)
+        tap("Rückgängig")
+        saved("undo") { $0 == moved }
+
+        tap("Einzeln")
+        XCTAssert(oneMoving.waitForExistence(timeout: 10))
+        tap("Shot 2")
+        XCTAssertFalse(all.exists)
+        one.tap()
+        saved("the one in the centre") { $0 == [moved[0], centre, moved[2]] }
+        XCTAssertFalse(one.isEnabled)
+        tap("Rückgängig")
+        saved("undo of the one") { $0 == moved }
+
+        // The narrowest screen, in large text too.
+        for look in [Look.dark, .large] {
+            launch(look: look, width: 320)
+            openFirstProject()
+            XCTAssert(app.buttons["Shot 1"].waitForExistence(timeout: 20))
+            if look == .large { app.swipeUp() }
+            startMoving()
+            XCTAssert(all.isHittable && all.frame.width >= 44 && !all.frame.intersects(allMoving.frame))
+            sleep(1)
+            picture("verschieben-alle-320-\(look)")
+            tap("Einzeln")
+            XCTAssert(oneMoving.waitForExistence(timeout: 10))
+            XCTAssert(one.isHittable && !one.frame.intersects(oneMoving.frame))
+            sleep(1)
+            picture("verschieben-einzeln-320-\(look)")
+            tap("Fertig")
+        }
+    }
+
     /// Up and down scrolls as long as the pictures have no room there. A drag draws only the pictures that are seen, and
     /// loads none of them again.
     func testManyShots() throws {

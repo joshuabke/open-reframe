@@ -2,13 +2,24 @@
 
 import SwiftUI
 
-/// "von 11", or "von 11+" as long as more may be found.
-struct ShotCount: View {
+/// "Shot 4 von 11", or "von 11+" as long as more may be found. Where that is too wide, only the Shot is seen, but VoiceOver
+/// reads all of it.
+struct ShotTitle: View {
     let project: OpenProject
+    let number: Int
 
     var body: some View {
-        let count = project.project.shots.count
-        if project.isUnfinished { Text("von \(count)+").accessibilityLabel("von bisher \(count)") } else { Text("von \(count)") }
+        let (count, isUnfinished) = (project.project.shots.count, project.isUnfinished)
+        let name = Text("Shot \(number)").lettering(.header)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                name
+                (isUnfinished ? Text("von \(count)+") : Text("von \(count)")).lettering(.headerDetail).foregroundStyle(.muted)
+            }
+            name
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isUnfinished ? "Shot \(number) von bisher \(count)" : "Shot \(number) von \(count)")
     }
 }
 
@@ -29,18 +40,7 @@ struct SearchProblemMessage: View {
     let problem: Problem
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(verbatim: problem.title)
-            Button(action: project.tryAgain) {
-                Text("Weitersuchen").underline(true, color: .overPicture.opacity(0.5)).padding(.horizontal, 8).frame(minHeight: 44)
-            }
-            .buttonStyle(.tap)
-        }
-        .lettering(.message)
-        .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 3)
-        .foregroundStyle(.overPicture)
-        .background(.message, in: .rect(cornerRadius: 10))
-        .padding(.horizontal, 14)
+        ActionMessage(name: "Weitersuchen", action: project.tryAgain) { Text(verbatim: problem.title) }
     }
 }
 

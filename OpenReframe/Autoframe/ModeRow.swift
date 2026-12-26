@@ -11,10 +11,10 @@ struct ModeRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 0) {
-                button(.manual, .iconMove, "Manuell")
-                button(.autoframe, .iconAutoframe, "Autoframe")
-                button(.movement, .iconMovement, "Bewegung")
+            // On a narrow screen there is room for the names only.
+            ViewThatFits(in: .horizontal) {
+                buttons(withIcons: true)
+                buttons(withIcons: false)
             }
             .background(.panel, in: .rect(cornerRadius: Look.radius))
             .accessibilityElement(children: .contain)
@@ -28,13 +28,21 @@ struct ModeRow: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
-    private func button(_ mode: Mode, _ icon: ImageResource, _ name: LocalizedStringKey) -> some View {
+    private func buttons(withIcons: Bool) -> some View {
+        HStack(spacing: 0) {
+            button(.manual, withIcons ? .iconMove : nil, "Manuell")
+            button(.autoframe, withIcons ? .iconAutoframe : nil, "Autoframe")
+            button(.movement, withIcons ? .iconMovement : nil, "Bewegung")
+        }
+    }
+
+    private func button(_ mode: Mode, _ icon: ImageResource?, _ name: LocalizedStringKey) -> some View {
         let isOn = editing.mode == mode, isWaiting = mode == .autoframe && editing.isWaitingForCuts
         // Three names in large type do not fit beside their icons.
         let layout = typeSize > .large ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 5))
         return Button { editing.choose(mode) } label: {
             layout {
-                Icon(icon, size: 20)
+                if let icon { Icon(icon, size: 20) }
                 Text(name).lettering(isOn ? .chosenMode : .mode).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.vertical, typeSize > .large ? 4 : 0)
