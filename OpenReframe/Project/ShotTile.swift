@@ -8,9 +8,24 @@ struct ShotTile: View {
     let project: OpenProject
     let shot: Shot
     let number: Int
-    var isPicked = false
+    var line: Line?
     /// The others move and this one does not, because it was changed alone.
     var stays = false
+    /// In place of its length.
+    var note: Note?
+    /// "Gruppe A", for VoiceOver.
+    var group: String?
+
+    /// Around the picture.
+    enum Line {
+        case picked
+        /// Taken out of the Group that is picked.
+        case out
+        /// Only for a moment: here it is.
+        case flashed
+    }
+
+    enum Note: String { case stays = "bleibt", shown = "im Bild" }
 
     private var length: Double { project.project.timeline.rate.seconds(of: shot.frames.count) }
 
@@ -29,17 +44,24 @@ struct ShotTile: View {
             ShotPicture(project: project, frames: shot.frames, framing: shot.framing)
                 .overlay(alignment: .bottomLeading) {
                     if let sign = shot.sign {
-                        Icon(sign, size: 14).foregroundStyle(.overPicture).frame(width: 20, height: 20)
+                        // The field grows with its sign, and both leave most of the picture free.
+                        Icon(sign, size: 14).foregroundStyle(.overPicture).padding(3)
                             .background(.stage.opacity(0.6), in: .rect(cornerRadius: 5)).padding(3)
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     }
                 }
-                .overlay(alignment: .topTrailing) { if shot.isUnsure { PenMark(kind: .unsure).padding(2) } }
+                .overlay(alignment: line == .picked ? .topLeading : .topTrailing) { if shot.isUnsure { PenMark(kind: .unsure).padding(2) } }
+                .overlay(alignment: .topTrailing) { if line == .picked { PenMark(kind: .chosen).padding(2) } }
                 .opacity(stays ? 0.42 : 1)
-                .modifier(PickedPicture(isPicked: isPicked))
+                .modifier(PickedPicture(isPicked: line == .picked || line == .flashed))
+                .overlay {
+                    if line == .out { RoundedRectangle(cornerRadius: 7).inset(by: -3).stroke(.muted, style: StrokeStyle(lineWidth: 2, dash: [5, 4])) }
+                }
             HStack(spacing: 4) {
                 Text(verbatim: "\(number)").lettering(.shotNumber)
                 Spacer(minLength: 0)
-                Text(verbatim: stays ? "bleibt" : Texts.length(length)).lettering(.shotLength).foregroundStyle(.muted)
+                Text(verbatim: note?.rawValue ?? Texts.length(length)).lettering(note == .shown ? .shotNumber : .shotLength)
+                    .foregroundStyle(note == .shown ? .text : .muted)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -48,7 +70,7 @@ struct ShotTile: View {
 
     private var value: Text {
         let length = Text(Duration.seconds(length), format: .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: 1)))
-        let signs = [shot.signsInWords, stays ? "bleibt" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        let signs = [group, shot.signsInWords, note?.rawValue].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
         return signs.isEmpty ? length : length + Text(verbatim: ", " + signs)
     }
 }

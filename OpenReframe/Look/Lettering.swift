@@ -43,14 +43,16 @@ struct Lettering {
     static var message: Lettering { Lettering(size: 14, weight: 500, lineHeight: 1.3, growsLike: .footnote) }
     static var time: Lettering { Lettering(size: 13, weight: 600, width: 85, growsLike: .footnote) }
     static var buttonTime: Lettering { Lettering(size: 12, weight: 600, width: 78, lineHeight: 1.17, growsLike: .caption1) }
-    static var actionTitle: Lettering { Lettering(size: 15.5, weight: 600, width: 94) }
+    static var cardTitle: Lettering { Lettering(size: 14.5, weight: 600, width: 92) }
     static var mode: Lettering { Lettering(size: 14.5, weight: 500, width: 92, growsLike: .subheadline) }
     static var chosenMode: Lettering { Lettering(size: 14.5, weight: 600, width: 92, growsLike: .subheadline) }
     static var stripNumber: Lettering { Lettering(size: 12.5, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }
-    static var switched: Lettering { Lettering(size: 15, weight: 500, growsLike: .subheadline) }
-    static var chosenSwitched: Lettering { Lettering(size: 15, weight: 600, growsLike: .subheadline) }
-    static var help: Lettering { Lettering(size: 14.5, lineHeight: 1.3, growsLike: .subheadline) }
-    static var strongHelp: Lettering { Lettering(size: 14.5, weight: 600, lineHeight: 1.3, growsLike: .subheadline) }
+    static func kind(isOn: Bool, isNarrow: Bool) -> Lettering {
+        Lettering(size: isNarrow ? 13.5 : 15, weight: isOn ? 600 : 500, width: isNarrow ? 76 : 92, growsLike: .subheadline)
+    }
+
+    static var group: Lettering { Lettering(size: 15.5, weight: 600) }
+    static var target: Lettering { Lettering(size: 13, weight: 600, width: 88, lineHeight: 1.2, growsLike: .footnote) }
     static var pictureTag: Lettering { Lettering(size: 12.5, weight: 600, lineHeight: 1, growsLike: .caption1) }
     static var shotNumber: Lettering { Lettering(size: 12, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }
     static var shotLength: Lettering { Lettering(size: 12, width: 80, lineHeight: 1, growsLike: .caption1) }

@@ -62,17 +62,17 @@ struct MovementTests {
         let first = list.withMovement(at: 0, with: formula)
         for movement in [found, nil] {
             let news = AutoframeResult(suggestions: [Suggestion(shot: 0 ..< 150, crop: KeyCrop(cx: 0.7, cy: 0.5, s: 1), confidence: 0.9, doubts: [], movement: movement)])
-            let result = first.withSuggestions(news, since: first, asked: 0 ..< 150)
+            let result = first.withSuggestions(news, since: first, asked: [0 ..< 150])
             #expect(result[0].mode == .autoframe && result[0].framing(in: .movement) == first[0].framing)
         }
         // The same for a suggested one that he has switched on.
         let one = Suggestion(shot: 0 ..< 150, crop: KeyCrop(cx: 0.7, cy: 0.5, s: 1), confidence: 0.9, doubts: [], movement: found)
         let on = list.withSuggestions(AutoframeResult(suggestions: [one]), since: list).withMovement(at: 0, with: formula)
         #expect(on[0].framing.path == found)
-        #expect(on.withSuggestions(AutoframeResult(withoutSubject: [0 ..< 150]), since: on, asked: 0 ..< 150)[0].framing == on[0].framing)
+        #expect(on.withSuggestions(AutoframeResult(withoutSubject: [0 ..< 150]), since: on, asked: [0 ..< 150])[0].framing == on[0].framing)
         var other = one
         other.movement = nil
-        #expect(on.withSuggestions(AutoframeResult(suggestions: [other]), since: on, asked: 0 ..< 150)[0].framing(in: .movement)?.path == found)
+        #expect(on.withSuggestions(AutoframeResult(suggestions: [other]), since: on, asked: [0 ..< 150])[0].framing(in: .movement)?.path == found)
     }
 
     // MARK: What is found afterwards

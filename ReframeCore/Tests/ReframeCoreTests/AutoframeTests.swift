@@ -252,7 +252,7 @@ extension TestVideo {
             #expect(Array(result.prefix(3)) == Array(start.prefix(3)) && result[3].mode == .autoframe && !result.contains(where: \.isUnsure))
             let asked = try await autoframe.run([50 ..< 100])
             #expect(asked == AutoframeResult(withoutSubject: [50 ..< 100]))
-            #expect(start.withSuggestions(asked, since: start, asked: 50 ..< 100) == start)
+            #expect(start.withSuggestions(asked, since: start, asked: [50 ..< 100]) == start)
         }
     }
 
@@ -262,7 +262,7 @@ extension TestVideo {
         let scenes = names.enumerated().map { Scene(length: 20, still: .init(name: $0.element), pan: 0.001 * Double($0.offset + 1)) }
         try await TestVideo.stills(scenes).suggest { autoframe, _ in
             let shots = ShotList(range: 0 ..< 140, cuts: Array(stride(from: 20, to: 140, by: 20)))
-            let looks = try await autoframe.looks(of: shots.map(\.frames))
+            let looks = LookDistances(try await autoframe.looks(of: shots.map(\.frames)))
             let edited = shots.zoomed(2, to: 2)
             for index in shots.indices {
                 let expected = shots.indices.filter { $0 != index && names[$0] == names[index] }

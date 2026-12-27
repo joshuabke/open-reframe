@@ -45,11 +45,10 @@ final class OpenProject {
     private enum Place { case overview, editor, export }
     /// Kept while the overview is on screen, so that a tap leads there at once. An export needs its decoder and memory.
     private(set) var editing: Editing?
-    /// While the overview moves the Crops. Otherwise a tap on a Shot leads into the editor.
-    private(set) var moving: Moving?
     private var opening: Task<PreviewFilm, any Error>?
     private var exporting: Exporting?
     private var isStopped = false
+    @ObservationIgnored private(set) lazy var overview = Overview(self)
     @ObservationIgnored private(set) lazy var autoframing = Autoframing(self)
     @ObservationIgnored private(set) lazy var looks = ShotLooks(self)
     let notice = Notice()
@@ -114,12 +113,9 @@ final class OpenProject {
     var canUndo: Bool { editor.canUndo }
     var canRedo: Bool { editor.canRedo }
 
-    func edit(_ change: (ShotList) -> ShotList) { saving { $0.edit(change) } }
-    func undo() {
-        saving { $0.undo() }
-        autoframing.wasUndone()
-    }
-
+    /// - Returns: whether it is a step for undo.
+    @discardableResult func edit(_ change: (ShotList) -> ShotList) -> Bool { saving { $0.edit(change) } }
+    func undo() { saving { $0.undo() } }
     func redo() { saving { $0.redo() } }
 
     /// What belongs to an edit but took longer, see `ProjectEditor`. Not while a finger is down.
@@ -127,28 +123,31 @@ final class OpenProject {
 
     /// See `ProjectEditor`.
     /// - Returns: whether something is seen.
-    func suggest(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil, isSwitch: Bool = false) -> Bool {
-        var isSeen = false
-        saving { isSeen = $0.suggest(found, since: start, asked: asked, isSwitch: isSwitch) }
+    func suggest(_ found: AutoframeResult, since start: ShotList, asked: [Range<Int>] = [], isSwitch: Bool = false) -> Bool {
+        let isSeen = saving { $0.suggest(found, since: start, asked: asked, isSwitch: isSwitch) }
         editing?.suggested()
         return isSeen
     }
 
     /// For every movement of the fingers, see `ProjectEditor`. Saved once, at its end.
     func gesture(_ change: (ShotList) -> ShotList) { editor.gesture(change) }
-    func endGesture() { saving { $0.endGesture() } }
+    /// - Returns: whether it is a step for undo.
+    @discardableResult func endGesture() -> Bool { saving { $0.endGesture() } }
     var isInGesture: Bool { editor.isInGesture }
 
     /// Finds Crops and similar Shots for the Project as it is now.
     /// - Parameter attention: only Crops depend on it.
     func autoframe(_ attention: Attention = .movement) -> Autoframe { Autoframe(project, proxy: file.folder.proxy, attention: attention) }
 
-    private func saving(_ change: (inout ProjectEditor) -> Void) {
-        let old = project.shots.map(\.frames)
-        change(&editor)
+    /// - Parameter isFound: by the search, not by the user.
+    private func saving<Result>(isFound: Bool = false, _ change: (inout ProjectEditor) -> Result) -> Result {
+        let old = project.shots
+        let result = change(&editor)
         file.save(project)
+        if project.shots != old { overview.sortOut(isFound: isFound) }
         // Other Shots have other middle frames.
-        if project.shots.map(\.frames) != old { drawShots() }
+        if project.shots.map(\.frames) != old.map(\.frames) { drawShots() }
+        return result
     }
 
     // MARK: Editor and export
@@ -183,26 +182,14 @@ final class OpenProject {
         let start = if case .shot(let index) = entry, project.shots.indices.contains(index) { project.shots[index].start } else { project.range.lowerBound }
         await prepareEditor()
         guard let editing, place == .overview else { return }
-        autoframing.goOn()
+        overview.leave()
         switch entry {
         case .shot: editing.select(project.shots.index(at: start) ?? 0)
         case .start:
             editing.select(0)
             editing.play()
         }
-        stopMoving()
         place = .editor
-    }
-
-    /// In the overview. Begins with the Shot that was looked at last.
-    func startMoving() {
-        autoframing.goOn()
-        moving = Moving(self, at: editing?.shot.start ?? project.range.lowerBound)
-    }
-
-    func stopMoving() {
-        moving?.dropDragging()
-        moving = nil
     }
 
     func showOverview() {
@@ -210,7 +197,6 @@ final class OpenProject {
         endGesture()
         editing?.pause()
         autoframing.stopMovementSearch()
-        stopMoving()
         (place, exporting) = (.overview, nil)
     }
 
@@ -218,6 +204,7 @@ final class OpenProject {
     func openExport() {
         guard !isUnfinished else { return notice.say("Exportieren geht, sobald alle Schnitte gefunden sind.") }
         editing?.dropDragging()
+        overview.leave()
         endGesture()
         autoframing.interrupt()
         closeEditor()
@@ -273,6 +260,7 @@ final class OpenProject {
         drawing?.cancel()
         (opening, done, finished, place) = (nil, 0, 0, .editor)
         change { $0.startSearch(in: range) }
+        overview.startAnew()
         isPickingAgain = false
         drawCover()
         search()
@@ -306,7 +294,7 @@ final class OpenProject {
             isPaused = true
             searching?.cancel()
         }
-        moving?.dropDragging()
+        overview.moving.dropDragging()
         endGesture()
         editing?.pause()
         exporting?.interrupt()
@@ -404,7 +392,7 @@ final class OpenProject {
             onProgress(frames)
         }
         try Task.checkCancellation()
-        saving { $0.finishSearch(cuts: result.cuts) }
+        saving(isFound: true) { $0.finishSearch(cuts: result.cuts) }
         editing?.shotsChanged()
         // The last Shot has its end now, so its picture is another one.
         drawShots()
@@ -424,7 +412,7 @@ final class OpenProject {
         try Task.checkCancellation()
         if found.done > finished {
             finished = found.done
-            saving { $0.add(found) }
+            saving(isFound: true) { $0.add(found) }
             editing?.shotsChanged()
         }
         guard let editing else {

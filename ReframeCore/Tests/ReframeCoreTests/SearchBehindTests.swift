@@ -351,10 +351,10 @@ struct SearchBehindTests {
         #expect(editor.frames == [0 ..< 100, 100 ..< 296, 296 ..< 298, 298 ..< 600])
         let crop = KeyCrop(cx: 0.7, cy: 0.5, s: 1)
         let late = AutoframeResult(suggestions: [Suggestion(shot: 100 ..< 298, crop: crop, confidence: 0.9, doubts: [])])
-        #expect(editor.shots.withSuggestions(late, since: start, asked: 100 ..< 298) == editor.shots)
+        #expect(editor.shots.withSuggestions(late, since: start, asked: [100 ..< 298]) == editor.shots)
         // The one next to it is still the same.
         let other = AutoframeResult(suggestions: [Suggestion(shot: 0 ..< 100, crop: crop, confidence: 0.9, doubts: [])])
-        #expect(editor.shots.withSuggestions(other, since: start, asked: 0 ..< 100).map(\.mode) == [.autoframe, .manual, .manual, .manual])
+        #expect(editor.shots.withSuggestions(other, since: start, asked: [0 ..< 100]).map(\.mode) == [.autoframe, .manual, .manual, .manual])
     }
 
     /// Autoframe was asked for the open Shot.
@@ -366,11 +366,11 @@ struct SearchBehindTests {
         // Nothing can be asked before there are Shots, and the rest never gets a suggestion that new Shots would have then.
         #expect(editor.shots.forAutoframe.isEmpty)
         let everything = AutoframeResult(suggestions: [Suggestion(shot: range, crop: path.start, confidence: 0.3, doubts: [])], withoutSubject: [range])
-        #expect(editor.shots.withSuggestions(everything, since: editor.shots, asked: range) == editor.shots)
+        #expect(editor.shots.withSuggestions(everything, since: editor.shots, asked: [range]) == editor.shots)
 
         editor.add(found([100], to: 300, open: 5))
         let start = editor.shots
-        editor.edit { $0.withSuggestions(result, since: start, asked: 100 ..< 300) }
+        editor.edit { $0.withSuggestions(result, since: start, asked: [100 ..< 300]) }
         if isMovementOn { editor.edit { $0.withMode(.movement, at: 1) } }
         let suggested = editor.shots[1]
         // A Cut just before the end of the piece, and one that is found in what is new.
@@ -390,7 +390,7 @@ struct SearchBehindTests {
         if isMovementOn { editor.undo() }
         editor.add(found([100], to: 600, open: 5))
         for late in [result, AutoframeResult(withoutSubject: [100 ..< 300])] {
-            #expect(editor.shots.withSuggestions(late, since: start, asked: 100 ..< 300) == editor.shots)
+            #expect(editor.shots.withSuggestions(late, since: start, asked: [100 ..< 300]) == editor.shots)
         }
         // Undo brings back the Shot as it would be without the suggestion, redo the one that has grown.
         editor.redo()

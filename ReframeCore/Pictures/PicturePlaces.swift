@@ -27,6 +27,14 @@ public struct PicturePlaces {
     /// Whether the tile of the search is there.
     public func isSearch(at point: CGPoint) -> Bool { search?.contains(point) == true }
 
+    /// Where the picture of this Shot was seen last.
+    public func place(of shot: Int) -> CGRect? { places[shot] }
+
+    /// The first Shot from the top whose whole picture lies in this part of the list.
+    public func first(in part: ClosedRange<Double>) -> Int? {
+        places.filter { part.contains($0.value.minY) && part.contains($0.value.maxY) }.min { ($0.value.minY, $0.value.minX) < ($1.value.minY, $1.value.minX) }?.key
+    }
+
     /// The first frame of the Shot whose picture is there. Nil between the pictures.
     public func shot(at point: CGPoint, in shots: ShotList) -> Int? {
         guard let start = places.first(where: { $0.value.contains(point) })?.key, let index = shots.index(at: start) else { return nil }

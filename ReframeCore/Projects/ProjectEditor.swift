@@ -19,10 +19,11 @@ public struct ProjectEditor: Sendable {
     public var isInGesture: Bool { gestureStart != nil }
 
     /// One step for undo, or none if nothing changes: `editor.edit { $0.split(at: 120) }`.
-    public mutating func edit(_ change: (ShotList) -> ShotList) {
+    /// - Returns: whether it was one.
+    @discardableResult public mutating func edit(_ change: (ShotList) -> ShotList) -> Bool {
         endGesture()
         gesture(change)
-        endGesture()
+        return endGesture()
     }
 
     /// For every movement of the fingers. `change` always gets the Shots from the beginning of the gesture and applies
@@ -35,12 +36,14 @@ public struct ProjectEditor: Sendable {
         project.shots = result
     }
 
-    public mutating func endGesture() {
-        guard let start = gestureStart else { return }
+    /// - Returns: whether the gesture has changed something, so that it is a step.
+    @discardableResult public mutating func endGesture() -> Bool {
+        guard let start = gestureStart else { return false }
         gestureStart = nil
-        guard start != project.shots else { return }
+        guard start != project.shots else { return false }
         past = (past + [start]).suffix(Self.mostSteps)
         future = []
+        return true
     }
 
     public mutating func undo() {
@@ -70,7 +73,7 @@ public struct ProjectEditor: Sendable {
     /// What Autoframe has found, see `ShotList.withSuggestions`. One step for undo, or none if nobody sees a difference, for
     /// example because only the ends of a Movement are new that is not switched on. They are kept all the same.
     /// - Returns: whether something is seen.
-    public mutating func suggest(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil, isSwitch: Bool = false) -> Bool {
+    public mutating func suggest(_ found: AutoframeResult, since start: ShotList, asked: [Range<Int>] = [], isSwitch: Bool = false) -> Bool {
         endGesture()
         let change = { (shots: ShotList) in shots.withSuggestions(found, since: start, asked: asked, isSwitch: isSwitch) }
         let (old, new) = (project.shots, change(project.shots))

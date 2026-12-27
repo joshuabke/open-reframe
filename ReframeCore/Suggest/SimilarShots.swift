@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// What a Shot looks like, from its middle picture. The app keeps the looks of all Shots as long as a Project is open.
+/// What a Shot looks like, from its middle picture.
 public struct ShotLook: Equatable, Sendable {
     public let shot: Range<Int>
     let values: [Float]
@@ -30,6 +30,36 @@ extension Autoframe {
     }
 }
 
+/// How far apart the looks of all Shots are, two by two. The app keeps this as long as a Project is open, and adds only what
+/// is new: with hundreds of Shots it is too much to do it again for every Cut.
+public struct LookDistances: Sendable {
+    private var looks: [ShotLook] = []
+    private var rows: [Range<Int>: Int] = [:]
+    /// Row after row. Each has the distances to all looks before it.
+    private var values: [Float] = []
+
+    public init(_ looks: [ShotLook] = []) { add(looks) }
+
+    /// Whether this Shot has been looked at. One with other frames is another Shot.
+    public func contains(_ shot: Range<Int>) -> Bool { rows[shot] != nil }
+
+    /// Not for the main actor.
+    public mutating func add(_ new: [ShotLook]) {
+        for look in new where rows[look.shot] == nil {
+            values += looks.map { Float(look.distance(to: $0)) }
+            rows[look.shot] = looks.count
+            looks.append(look)
+        }
+    }
+
+    fileprivate func row(of shot: Range<Int>) -> Int? { rows[shot] }
+
+    fileprivate func distance(_ one: Int, _ other: Int) -> Float {
+        let (low, high) = (min(one, other), max(one, other))
+        return low == high ? 0 : values[high * (high - 1) / 2 + low]
+    }
+}
+
 /// A Shot that may be from the same camera, for "apply to similar Shots".
 public struct SimilarShot: Equatable, Sendable {
     public var shot: Range<Int>
@@ -42,14 +72,37 @@ public struct SimilarShot: Equatable, Sendable {
 }
 
 extension ShotList {
-    /// The Shots that look like this one, the closest first. Looks of Shots that no longer exist do not count.
-    public func similar(to index: Int, _ looks: [ShotLook]) -> [SimilarShot] {
-        guard let own = looks.first(where: { $0.shot == self[index].frames }) else { return [] }
-        let shots = Dictionary(uniqueKeysWithValues: map { ($0.frames, $0) })
-        return looks.compactMap { look -> SimilarShot? in
-            guard look.shot != own.shot, let shot = shots[look.shot] else { return nil }
-            let distance = own.distance(to: look)
-            return distance <= SimilarShot.furthest ? SimilarShot(shot: look.shot, distance: distance, isSelected: !shot.isChangedByHand) : nil
+    /// The other Shots of the same Group, those that look most like this one first.
+    public func similar(to index: Int, _ distances: LookDistances) -> [SimilarShot] {
+        let own = self[index]
+        guard let row = distances.row(of: own.frames), let group = groups(distances).first(where: { $0.contains(own.start) }) else { return [] }
+        return group.compactMap { self.index(at: $0) }.filter { $0 != index }.map { other in
+            // The user may have put one here that nobody has looked at yet.
+            let distance = distances.row(of: self[other].frames).map { Double(distances.distance(row, $0)) } ?? 1
+            return SimilarShot(shot: self[other].frames, distance: distance, isSelected: !self[other].isChangedByHand)
         }.sorted { ($0.distance, $0.shot.lowerBound) < ($1.distance, $1.shot.lowerBound) }
+    }
+
+    /// The Groups: Shots that look alike, or that the user has put together. Each is the first frames of its Shots in order,
+    /// and the Group with the earliest Shot comes first. A Shot alone is none.
+    ///
+    /// Those the user has placed come first. Then one Shot after the other joins the Group in which it looks like at least
+    /// half of the Shots. So a Shot that is found later never changes where the ones before it are.
+    public func groups(_ distances: LookDistances) -> [[Int]] {
+        let rows = map { distances.row(of: $0.frames) }
+        let placed = Dictionary(grouping: indices.filter { (self[$0].group ?? Shot.noGroup) != Shot.noGroup }) { self[$0].group }
+        var groups = placed.values.sorted { $0[0] < $1[0] }
+        for index in indices where self[index].group == nil {
+            guard let row = rows[index] else { continue }
+            var closest: (group: Int, distance: Float)?
+            for (number, members) in groups.enumerated() {
+                let all = members.compactMap { rows[$0] }.map { distances.distance(row, $0) }
+                guard let least = all.min(), all.count(where: { Double($0) <= SimilarShot.furthest }) * 2 >= all.count,
+                      Double(least) <= SimilarShot.furthest, least < closest?.distance ?? .infinity else { continue }
+                closest = (number, least)
+            }
+            if let closest { groups[closest.group].append(index) } else { groups.append([index]) }
+        }
+        return groups.filter { $0.count > 1 }.map { $0.map { self[$0].start }.sorted() }.sorted { $0[0] < $1[0] }
     }
 }

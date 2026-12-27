@@ -68,4 +68,6 @@ enum Look {
     static let radius: CGFloat = 14
     /// Between the edge of the screen and the content.
     static let margin: CGFloat = 20
+    /// Of every message: around it, and in it beside the words.
+    static let messageMargin: CGFloat = 12
 }

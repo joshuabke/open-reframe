@@ -20,6 +20,11 @@ public struct Shot: Equatable, Sendable, Identifiable {
     var isMovementSuggested = false
     /// Changed one by one. "All Shots" and suggestions for all leave this Shot alone.
     public internal(set) var isChangedByHand = false
+    /// The Group the user has put it in, or `noGroup`. Nil as long as its look decides. It stays with the frames of the Shot
+    /// when Cuts change, and it says nothing about the Crop.
+    var group: Int?
+    /// The user has taken it out of its Group, and no other one gets it by itself.
+    static let noGroup = 0
     /// No Shot yet, but frames the search for Cuts has not reached. The Framing is that of the Shots it will find there.
     var isUnsearched = false
     /// What another version stored here. It moves with the Shot.
@@ -65,6 +70,13 @@ public struct Shot: Equatable, Sendable, Identifiable {
     func looks(like other: Shot) -> Bool {
         (frames, mode, framing, isChangedByHand, isUnsure) == (other.frames, other.mode, other.framing, other.isChangedByHand, other.isUnsure)
             && (!isUnsure || doubts == other.doubts) && (mode != .autoframe || attention == other.attention)
+    }
+
+    /// The same in everything but the Group, which has nothing to do with the Crop.
+    public func isFramed(like other: Shot) -> Bool {
+        var same = self
+        same.group = other.group
+        return same == other
     }
 
     /// Gives a Mode its Framing and makes it the active one.
@@ -138,7 +150,7 @@ extension Shot: Codable {
         case isMovementSuggested = "movementSuggested"
         case isChangedByHand = "changedByHand"
         case isUnsearched = "unsearched"
-        case attention
+        case attention, group
     }
 
     public init(from decoder: Decoder) throws {
@@ -155,6 +167,7 @@ extension Shot: Codable {
         isUnsearched = try values.decodeIfPresent(Bool.self, forKey: .isUnsearched) ?? false
         // Before there was a choice, people came first.
         attention = try values.decodeIfPresent(Attention.self, forKey: .attention) ?? (confidence == nil ? nil : .people)
+        group = try values.decodeIfPresent(Int.self, forKey: .group)
         guard framings[mode] != nil, Mode.allCases.allSatisfy({ framings[$0]?.isValid ?? true }) else {
             throw DecodingError.dataCorruptedError(forKey: .framings, in: values, debugDescription: "no Crop for this Mode")
         }

@@ -4,11 +4,11 @@ import OSLog
 import ReframeCore
 import SwiftUI
 
-/// Autoframe for an open Project: one run at a time, for all Shots or for one, and what came of it. It runs only when the
+/// Autoframe for an open Project: one run at a time, for all Shots, for picked ones or for one, and what came of it. It runs only when the
 /// user asks for it, and changes nothing before its end.
 @MainActor @Observable
 final class Autoframing {
-    enum Wish: Equatable { case all, shot(Range<Int>) }
+    enum Wish: Equatable { case all, picked([Range<Int>]), shot(Range<Int>) }
 
     struct Run: Equatable {
         let wish: Wish
@@ -19,40 +19,31 @@ final class Autoframing {
         let isSwitch: Bool
     }
 
-    /// What the overview says about the last run.
-    enum Note: Equatable {
-        /// - Parameter before: the Shots right before they were changed. Undo leads back to them.
-        case found(withoutSubject: [Range<Int>], before: ShotList)
-        case allChangedByHand, interrupted, failed
-    }
-
     private(set) var run: Run?
     /// Shots that are finished. Apart from `run`, so that only the views that show it are drawn again.
     private(set) var done = 0
-    private(set) var note: Note?
     /// The Shot for which a Movement is looked for. That is no run: it gives way to everything else.
     private(set) var movementSearch: Range<Int>?
     /// The Movement such a search began with, as long as none has come to its end in that Shot.
     @ObservationIgnored private var unsearched: [Range<Int>: Framing] = [:]
-    /// The Shots for which the user wanted something else during a run for all.
+    /// The Shots for which the user wanted something else during a run for several.
     @ObservationIgnored private var stopped: Set<Range<Int>> = []
     /// What the next run for all Shots looks at, and one for a Shot that has no choice of its own yet.
     private(set) var attention = Settings.attention
-    /// The overview shows only the Shots with a "?".
-    var showsOnlyUnsure = false
 
     private unowned let project: OpenProject
-    /// Why the run has ended was not said yet, because the app was not on screen.
-    private var isUntold = false
+    /// Why the run has ended without a result, as long as the app is not on screen.
+    @ObservationIgnored private var untold: String?
     /// Also a run that was cancelled and is still on its way out.
     private var work: Task<Void, Never>?
 
     init(_ project: OpenProject) { self.project = project }
 
-    /// All Shots wait until every Cut is found, and one Shot until its end is.
+    /// All Shots wait until every Cut is found, and others until their end is.
     func waits(for wish: Wish) -> Bool {
         switch wish {
         case .all: project.isUnfinished
+        case .picked(let shots): shots.contains(where: project.project.isOpen)
         case .shot(let frames): project.project.isOpen(frames)
         }
     }
@@ -61,6 +52,7 @@ final class Autoframing {
     func switchAttention() {
         attention = attention.other
         Settings.attention = attention
+        project.overview.attentionSwitched()
         project.notice.say(attention.inWords)
     }
 
@@ -79,19 +71,24 @@ final class Autoframing {
     /// - Parameter other: what one Shot is looked at for from now on, if it finds something.
     func start(_ wish: Wish, switchingTo other: Attention? = nil) {
         guard !waits(for: wish) else {
-            return project.notice.say(wish == .all ? "Autoframe für alle geht, sobald alle Schnitte gefunden sind." : "Autoframe geht hier, sobald das Ende dieses Shots gefunden ist.")
+            let words = switch wish {
+            case .all: "Autoframe für alle geht, sobald alle Schnitte gefunden sind."
+            case .picked: "Autoframe geht hier, sobald das Ende des letzten Shots gefunden ist."
+            case .shot: "Autoframe geht hier, sobald das Ende dieses Shots gefunden ist."
+            }
+            return project.notice.say(words)
         }
         guard run == nil else { return project.notice.say("Autoframe läuft noch.") }
         let start = project.project.shots
-        let (shots, attention) = if case .shot(let frames) = wish {
-            ([frames], other ?? start.index(of: frames).map { self.attention(in: start[$0]) } ?? self.attention)
-        } else {
-            (start.forAutoframe, self.attention)
+        let (shots, attention) = switch wish {
+        case .all: (start.forAutoframe, self.attention)
+        case .picked(let shots): (shots, self.attention)
+        case .shot(let frames): ([frames], other ?? start.index(of: frames).map { self.attention(in: start[$0]) } ?? self.attention)
         }
-        guard !shots.isEmpty else { return end(.allChangedByHand) }
+        guard !shots.isEmpty else { return tell("Du hast jeden Shot einzeln geändert. Autoframe lässt sie, wie sie sind.") }
         cancel()
         let run = Run(wish: wish, count: shots.count, attention: attention, isSwitch: other != nil)
-        (self.run, done, note, isUntold, stopped) = (run, 0, nil, false, [])
+        (self.run, done, untold, stopped) = (run, 0, nil, [])
         let (last, autoframe) = (work, project.autoframe(attention))
         work = Task { [project] in
             await last?.value
@@ -114,7 +111,8 @@ final class Autoframing {
                 Logger.app.error("autoframe: \(error.logText, privacy: .public)")
                 self.run = nil
                 // `pause` may still be on its way.
-                end(error.isInterruption || UIApplication.shared.applicationState != .active ? .interrupted : .failed)
+                tell(error.isInterruption || UIApplication.shared.applicationState != .active
+                    ? Self.interrupted : "Autoframe hat nicht geklappt und nichts geändert. Versuch es noch einmal.")
             }
         }
     }
@@ -162,10 +160,10 @@ final class Autoframing {
     /// - Parameter shot: the one he looks at.
     func stopMovementSearch(unlessIn shot: Range<Int>? = nil) { if let movementSearch, movementSearch != shot { cancel() } }
 
-    /// The user wants something else for this Shot, so nobody needs what is looked for in it. A run for all leaves it out at
-    /// its end: a Shot that was moved and put back is as it was, so otherwise it would be set all the same.
+    /// The user wants something else for this Shot, so nobody needs what is looked for in it. A run for several leaves it out
+    /// at its end: a Shot that was moved and put back is as it was, so otherwise it would be set all the same.
     func stop(for shot: Range<Int>) {
-        if run?.wish == .all { stopped.insert(shot) } else if run?.wish == .shot(shot) || movementSearch == shot { cancel() }
+        if run?.wish == .shot(shot) || movementSearch == shot { cancel() } else if run != nil { stopped.insert(shot) }
     }
 
     /// Nothing has changed until then, so nothing has to be taken back.
@@ -180,7 +178,7 @@ final class Autoframing {
         let isRun = run != nil
         cancel()
         guard isRun else { return }
-        (note, isUntold) = (.interrupted, isLeaving)
+        if isLeaving { untold = Self.interrupted } else { project.overview.say(.words(Self.interrupted)) }
     }
 
     /// Returns when nothing reads the Proxy any more.
@@ -188,47 +186,46 @@ final class Autoframing {
 
     /// The app is back on screen.
     func returned() {
-        guard isUntold else { return }
-        isUntold = false
-        if let words = note?.words { tell(words) }
+        guard let words = untold else { return }
+        untold = nil
+        tell(words)
     }
 
-    /// The editor is opened: whoever goes on working knows that nothing has changed.
-    func goOn() { if note?.words != nil { note = nil } }
+    private static let interrupted = "Autoframe wurde unterbrochen und hat nichts geändert."
 
-    /// After undo: what the run said is no longer true.
-    func wasUndone() { if case .found(_, let before)? = note, before == project.project.shots { note = nil } }
-
-    private func end(_ note: Note) {
-        self.note = note
-        isUntold = UIApplication.shared.applicationState != .active
-        if !isUntold, let words = note.words { tell(words) }
-    }
-
-    /// What the overview says in its first words is only spoken there. While it moves the Crops, it has none.
+    /// Why nothing has changed. In the overview that stays until something else is done.
     private func tell(_ words: String) {
-        if case .shots = project.step, !project.isUnfinished, project.moving == nil { AccessibilityNotification.Announcement(words).post() } else { project.notice.say(words) }
+        guard UIApplication.shared.applicationState == .active else { return untold = words }
+        if isInOverview { project.overview.say(.words(words)) } else { project.notice.say(words) }
     }
+
+    /// With nothing picked. There a message lasts.
+    private var isInOverview: Bool { if case .shots = project.step { !project.overview.isActive } else { false } }
 
     private func finish(_ run: Run, _ found: AutoframeResult, since start: ShotList) {
         let before = project.project.shots
         self.run = nil
         switch run.wish {
-        case .all:
+        case .all, .picked:
             var found = found
             found.suggestions.removeAll { stopped.contains($0.shot) }
             found.withoutSubject.removeAll(where: stopped.contains)
-            _ = project.suggest(found, since: start)
-            note = .found(withoutSubject: found.withoutSubject, before: before)
+            let asked: [Range<Int>] = if case .picked(let picked) = run.wish { picked } else { [] }
+            let isStep = project.suggest(found, since: start, asked: asked)
             let shots = project.project.shots
             let set = found.suggestions.compactMap { shots.index(of: $0.shot) }.filter { shots[$0].mode == .autoframe }
-            tell(Texts.autoframe(set: set.count, unsure: set.count { shots[$0].isUnsure }, withoutSubject: shots.countWithoutSubject(found.withoutSubject)))
+            let unsure = set.count { shots[$0].isUnsure }, none = shots.countWithoutSubject(found.withoutSubject)
+            let step = Overview.Step.autoframe(set: set.count, unsure: unsure), words = Texts.autoframe(set: set.count, unsure: unsure, withoutSubject: none)
+            guard case .shots = project.step else { return project.notice.say(words) }
+            if isStep { project.overview.made(step, inWords: words) } else if isInOverview { project.overview.say(.words(words)) }
+            if !isInOverview { project.notice.say(words) }
         case .shot(let frames):
             // A Cut was found in it, or the user has split or joined it. The suggestion belongs to other pictures.
             guard let index = before.index(of: frames) else { return project.notice.say("Der Shot hat jetzt andere Schnitte. Autoframe hat dort nichts geändert.") }
             // What the user did meanwhile counts more, and he knows it.
-            guard start.index(of: frames).map({ start[$0] }) == before[index] else { return }
-            let isSeen = project.suggest(found, since: start, asked: frames, isSwitch: run.isSwitch)
+            guard let old = start.index(of: frames), start[old].isFramed(like: before[index]) else { return }
+            let isSeen = project.suggest(found, since: start, asked: [frames], isSwitch: run.isSwitch)
+            if isSeen { project.overview.made(nil) }
             if found.suggestions.isEmpty, run.attention == .people {
                 project.notice.say("In Shot \(index + 1) hat Autoframe kein Motiv gefunden. Er bleibt, wie er ist.")
             } else if found.suggestions.isEmpty {
@@ -242,18 +239,6 @@ final class Autoframing {
             } else {
                 AccessibilityNotification.Announcement("Autoframe hat den Ausschnitt gesetzt.").post()
             }
-        }
-    }
-}
-
-extension Autoframing.Note {
-    /// Nil if the Shots themselves tell it.
-    var words: String? {
-        switch self {
-        case .found: nil
-        case .allChangedByHand: "Du hast jeden Shot einzeln geändert. Autoframe lässt sie, wie sie sind."
-        case .interrupted: "Autoframe wurde unterbrochen und hat nichts geändert."
-        case .failed: "Autoframe hat nicht geklappt und nichts geändert. Versuch es noch einmal."
         }
     }
 }

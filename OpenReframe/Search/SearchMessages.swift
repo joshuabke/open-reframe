@@ -44,19 +44,16 @@ struct SearchProblemMessage: View {
     }
 }
 
-/// The first words of the overview as long as not all Shots are found.
-struct SearchWords: View {
+/// At the top of the overview: why the search has stopped, and how it goes on.
+struct SearchProblemWords: View {
     let project: OpenProject
+    let problem: Problem
 
     var body: some View {
-        if let problem = project.searchProblem {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: problem.title).lettering(.heading)
-                Text(verbatim: "\(problem.reason) \(problem.help) Die Shots bis hierher kannst du schon bearbeiten.").lettering(.small).foregroundStyle(.muted)
-                Button("Weitersuchen", action: project.tryAgain).buttonStyle(.wide(.plain))
-            }
-        } else {
-            Text("Die App sucht noch nach Schnitten, neue Shots kommen hinten dazu. Du kannst schon anfangen.").lettering(.body)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: problem.title).lettering(.heading)
+            Text(verbatim: "\(problem.reason) \(problem.help) Die Shots bis hierher kannst du schon bearbeiten.").lettering(.small).foregroundStyle(.muted)
+            Button("Weitersuchen", action: project.tryAgain).buttonStyle(.wide(.plain))
         }
     }
 }

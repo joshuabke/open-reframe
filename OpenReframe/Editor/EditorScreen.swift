@@ -133,10 +133,10 @@ struct EditorScreen: View {
             if let offer = project.notice.offer {
                 ActionMessage(name: offer.name, isLong: true, action: project.notice.accept) { Text(verbatim: notice) }
             } else {
-                bubble { Text(verbatim: notice) }
+                MessageBubble { Text(verbatim: notice) }
             }
         } else if let message = editing.message {
-            bubble {
+            MessageBubble {
                 switch message {
                 case .edge:
                     Icon(.iconEdge, size: 18)
@@ -159,18 +159,6 @@ struct EditorScreen: View {
                 }
             }
         }
-    }
-
-    private func bubble(@ViewBuilder _ words: () -> some View) -> some View {
-        HStack(spacing: 8) { words() }
-            .lettering(.message)
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .foregroundStyle(.overPicture)
-            .background(.message, in: .rect(cornerRadius: 10))
-            .padding(.horizontal, 12)
-            .allowsHitTesting(false)
-            .accessibilityElement(children: .combine)
     }
 
     private var broken: some View {
