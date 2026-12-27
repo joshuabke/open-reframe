@@ -42,6 +42,30 @@ jobs:
             echo "::error::A test was cancelled before its end."
             exit 1
           fi
+      # If the test process itself died: where. The system takes a while to write that down, 11 seconds were seen. Nothing in
+      # here may fail, so that the reason for the red job stays the one above.
+      - name: Crash reports
+        if: failure()
+        working-directory: .
+        run: |
+          mkdir -p .build/crashes
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          for _ in $(seq 30); do
+            if compgen -G "$reports/swiftpm-testing-helper*.ips" > /dev/null; then sleep 2; break; fi
+            sleep 2
+          done
+          cp "$reports"/*.ips .build/crashes/ || true
+          for report in .build/crashes/swiftpm-testing-helper*.ips; do
+            if [[ ! -e "$report" ]]; then echo "none of the test process"; break; fi
+            tail -n +2 "$report" | jq -r '.usedImages as $images | .exception, .termination, (.threads[] | select(.triggered) |
+              .queue, (.frames[] | "\($images[.imageIndex].name) \(.symbol) \(.sourceFile):\(.sourceLine)"))' || echo "cannot be read: $report"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: crashes
+          path: .build/crashes
+          if-no-files-found: ignore
       - name: Build for iOS
         run: xcodebuild build -quiet -scheme ReframeCore -destination generic/platform=iOS -derivedDataPath .build/ios
       # As it ships: optimised and without the switches for the tests. Here, because this job is done before the others.

@@ -48,9 +48,10 @@ enum Capability: String, CaseIterable, Sendable {
     private func canFindFaces() -> Bool {
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &buffer)
-        Painter(width: 320, height: 180, scenes: [Scene(length: 1)], isNumbered: false).draw(0, into: buffer!)
+        guard let buffer else { return false }
         do {
-            try VNImageRequestHandler(cvPixelBuffer: buffer!).perform([VNDetectFaceRectanglesRequest(), VNDetectHumanRectanglesRequest(), VNGenerateImageFeaturePrintRequest()])
+            try Painter(width: 320, height: 180, scenes: [Scene(length: 1)], isNumbered: false).draw(0, into: buffer)
+            try VNImageRequestHandler(cvPixelBuffer: buffer).perform([VNDetectFaceRectanglesRequest(), VNDetectHumanRectanglesRequest(), VNGenerateImageFeaturePrintRequest()])
             return true
         } catch {
             print("vision: \(error)")
