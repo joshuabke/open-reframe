@@ -62,9 +62,9 @@ jobs:
       matrix:
         include:
           - part: import
-            tests: -skip-testing:OpenReframeUITests/EditorTests -skip-testing:OpenReframeUITests/SearchTests -skip-testing:OpenReframeUITests/OverlayTests -skip-testing:OpenReframeUITests/AutoframeTests -skip-testing:OpenReframeUITests/MovementTests
+            tests: -skip-testing:OpenReframeUITests/EditorTests -skip-testing:OpenReframeUITests/SearchTests -skip-testing:OpenReframeUITests/OverlayTests -skip-testing:OpenReframeUITests/GroupTests -skip-testing:OpenReframeUITests/AutoframeTests -skip-testing:OpenReframeUITests/MovementTests
           - part: search
-            tests: -only-testing:OpenReframeUITests/SearchTests -only-testing:OpenReframeUITests/OverlayTests
+            tests: -only-testing:OpenReframeUITests/SearchTests -only-testing:OpenReframeUITests/OverlayTests -only-testing:OpenReframeUITests/GroupTests
           - part: movement
             tests: -only-testing:OpenReframeUITests/MovementTests -only-testing:OpenReframeUITests/AutoframeTests
           - part: editor

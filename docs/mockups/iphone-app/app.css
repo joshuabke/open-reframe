@@ -289,17 +289,6 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 
 
 /* ---- #51 Ähnliche Shots, #52 Bewegung, #55 Zurücksetzen ---- */
-/* Alle, Ähnliche, Einzeln: über die ganze Breite, wo der Daumen hinkommt */
-.auswahl{display:grid;grid-template-columns:repeat(3,1fr);height:44px;border-radius:var(--radius);background:var(--panel);margin:8px 16px 0}
-.auswahl button{border-radius:var(--radius);text-align:center;font-size:15px;font-weight:500;color:var(--muted)}
-.auswahl .an{background:var(--panel2);color:var(--text);font-weight:600}
-.auswahl.zwei{grid-template-columns:repeat(2,1fr)}
-/* Verschieben: Text links, Zurücksetzen rechts, immer an derselben Stelle */
-.stand{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:2px 16px 0;font-size:15.5px}
-.stand b{font-weight:600}
-.stand button{min-height:44px;font-weight:600;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:4px;white-space:nowrap}
-.textreihe{display:flex;align-items:center;gap:12px;min-height:60px;padding:4px 12px 6px 16px}
-.pult .textreihe p{flex:1;padding:0}
 :root{--start:#3ddc84;--ende:#ff6b60;--blass:.3;--ruhig:.42;--marke:grid}
 /* Ausschnitt aus dem ganzen Bild, die Lage steht im style */
 .thumb .bild>img.lage{position:absolute;top:0;height:100%;max-width:none}
@@ -419,3 +408,39 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
   .top:has(.kopfwahl) .pille span{padding:0 9px;font-size:14px}
   .fussknopf .btn{font-size:15.5px;gap:7px}.fussknopf .btn.schmal{padding:0 11px}
 }
+
+/* ---- Runde 3 am 26.12.: „Ähnliche“ ordnet dieselbe Liste nach Gruppen ---- */
+.gliste{display:grid;gap:10px}
+.gkopf{width:100%;height:44px;display:flex;align-items:center;gap:8px;font-size:15.5px;font-weight:600;margin:0}
+.gkopf small{font-size:14px;font-weight:400;color:var(--muted)}
+.gkopf .grp.frei{display:grid;width:22px;height:22px}
+.gkopf+.bogen{gap:12px 10px}
+.gkopf.alle .grp.frei,.gkopf.teil .grp.frei{background:var(--akz);color:var(--ink)}
+.kreis2{margin-left:auto;width:22px;height:22px;border-radius:50%;border:1.8px solid var(--muted);display:grid;place-items:center}
+.alle .kreis2,.teil .kreis2{background:var(--akz);border-color:var(--akz)}
+.alle .kreis2::after{content:"";width:10px;height:5px;border:solid var(--ink);border-width:0 0 2.2px 2.2px;transform:translateY(-1px) rotate(-45deg)}
+.teil .kreis2::after{content:"";width:10px;height:2.4px;border-radius:2px;background:var(--ink)}
+.gliste .sucht{margin-top:4px}
+.gliste{margin-top:-4px}
+.geteilt button[disabled]{opacity:.4}
+
+/* ---- Runde 4 am 26.12.: Kommentare 20 bis 26 ---- */
+/* Kopf mit Auswahl oder in Verschieben: Auswahl ganz links, dann Rückgängig, Wiederholen, Fertig */
+.top.gewaehlt{padding-left:16px}
+.top:has(.kopfwahl) .icon{margin:0}
+.top .kopfwahl+.weg+.pille{margin-left:6px}
+/* Gibt es im Bild nicht, bleibt für VoiceOver und für Kommentare */
+.weg{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%);pointer-events:none}
+/* Meldung für „Alle“: bleibt bis zur nächsten Aktion, dort steht Rückgängig */
+.meldung.bleibt4{width:auto;left:16px;right:16px;max-width:none;transform:none;padding:4px 4px 4px 14px;gap:4px;background:rgba(20,26,38,.96)}
+.bleibt4 p{flex:1;min-width:0}
+.bleibt4 button{flex:none;min-height:44px;padding:0 10px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.bleibt4 p button{position:relative;min-height:0;padding:0;white-space:nowrap}.bleibt4 p button::after{content:"";position:absolute;left:-10px;right:-10px;top:50%;height:44px;transform:translateY(-50%)}
+/* Die Liste rollt unter der Meldung und hat unten Platz für sie */
+.rollt4{flex:1;min-height:0;display:flex;position:relative}
+.rollt4>.bogen{flex:1;min-width:0;overflow-y:auto;scrollbar-width:none;align-content:start;padding:6px 16px 78px}
+.hier4 .bild{outline:2.5px solid var(--akz);outline-offset:2px;animation:hier4 1.6s linear forwards}@keyframes hier4{0%,75%{outline-color:var(--akz)}100%{outline-color:transparent}}
+.bleibt4 .danach,.zurueck4 .bleibt4 .davor{display:none}
+.zurueck4 .bleibt4 .danach{display:block}
+.zurueck4 .thumb .lage{left:-108.02%!important}.zurueck4 .thumb .m,.zurueck4 .thumb .stift{display:none}
+@media (max-width:350px){.top.gewaehlt{padding-left:12px}.top.gewaehlt .kopfwahl button span{font-size:13px;font-stretch:75%}}

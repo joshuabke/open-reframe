@@ -244,7 +244,7 @@ final class MovementTests: EditorCase {
             mode.tap()
             words("Sucht eine Bewegung, die passt")
             tap(way)
-            if way == "Alle Shots" { text("2 Shots") }
+            if way == "Alle Shots" { inOverview() }
             tap("Shot 2")
             XCTAssert(picture.waitForExistence(timeout: 20))
             XCTAssertFalse(message("Sucht eine Bewegung, die passt").waitForExistence(timeout: 2))

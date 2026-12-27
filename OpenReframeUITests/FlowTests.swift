@@ -28,7 +28,7 @@ final class FlowTests: EditorCase {
         text("Deine Videos")
         picture("start-wieder-eins")
         app.cells.buttons.firstMatch.tap()
-        text("5 Shots")
+        ready(5)
         tap("Zurück")
 
         for look in Look.allCases {
@@ -45,7 +45,7 @@ final class FlowTests: EditorCase {
             sleep(1)
             picture("start-wieder-\(look)")
             app.cells.buttons.firstMatch.tap()
-            text("5 Shots")
+            ready(5)
             sleep(1)
             picture("uebersicht-\(look)")
         }
@@ -185,7 +185,7 @@ final class FlowTests: EditorCase {
         app.terminate()
         launch()
         openFirstProject()
-        text("5 Shots")
+        ready(5)
     }
 
     /// There is no part of it, but it goes the same way.
@@ -326,8 +326,8 @@ final class FlowTests: EditorCase {
         tap("Noch einmal versuchen")
         tap("Weiter", timeout: 120)
         tap("Alle Shots", timeout: 180)
-        text("Der Ausschnitt sitzt überall in der Mitte. Tippe auf einen Shot, wenn er dort woanders hin soll.", timeout: 180)
-        XCTAssertEqual(try project()["state"] as? String, "ready")
+        wait("the end of the search", timeout: 180) { (try? project()["state"] as? String) == "ready" }
+        inOverview()
         picture("fotos-uebersicht")
     }
 }

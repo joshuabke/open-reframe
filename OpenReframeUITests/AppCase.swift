@@ -169,12 +169,22 @@ class AppCase: XCTestCase {
             lost("tipp")
             if button.exists { button.tap() }
         }
-        wait("the end of the search", timeout: 180, line: line) { app.staticTexts["\(count) Shots"].exists && !isSearching }
+        ready(count, timeout: 180, line: line)
+    }
+
+    /// The overview, with every Shot there is. Those further down may not be on screen.
+    func ready(_ count: Int, timeout: TimeInterval = 30, line: UInt = #line) {
+        wait("\(count) Shots", timeout: timeout, line: line) { app.buttons["Autoframe, Setzt ihn für dich in allen Shots"].exists && (try? starts.count) == count }
+    }
+
+    /// The overview, whether the search is over or not.
+    func inOverview(line: UInt = #line) {
+        guard !hasFailed else { return }
+        XCTAssert(app.buttons["Ähnliche"].waitForExistence(timeout: 30), "no overview", line: line)
     }
 
     /// Whether more Shots may come, by the tile behind the last one. In the overview it may be out of sight.
     var searchTile: XCUIElement { app.descendants(matching: .any)["search"].firstMatch }
-    private var isSearching: Bool { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'bisher'")).firstMatch.exists }
 
     /// Something with these words, also as a part of what VoiceOver reads.
     func words(_ words: String, timeout: TimeInterval = 30, line: UInt = #line) {

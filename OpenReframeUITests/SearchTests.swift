@@ -53,15 +53,15 @@ final class SearchTests: EditorCase {
         XCTAssertFalse(app.buttons["Exportieren"].exists)
         XCTAssert(picture.exists)
         tap("Alle Shots")
-        text("4 Shots")
-        words("bisher")
+        inOverview()
+        XCTAssert(tile(4).exists && searchTile.exists)
         tap("Export")
         words("Exportieren geht, sobald alle Schnitte gefunden sind.")
         XCTAssertFalse(app.buttons["Exportieren"].exists)
 
         try goOnSearching()
         wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
-        text("7 Shots")
+        ready(7)
         XCTAssertEqual(try starts, [0, 120, 220, 224, 360, 450, 560])
         let all = try placed
         XCTAssertEqual(all[1], second)
@@ -69,6 +69,7 @@ final class SearchTests: EditorCase {
         XCTAssertEqual(all.filter(\.isChangedByHand).count, 2)
 
         // The steps from before are still there.
+        tap("Shot 4")
         tap("Rückgängig")
         saved("undo afterwards") { $0[3].cx == 0.5 }
         tap("Export")
@@ -232,8 +233,8 @@ final class SearchTests: EditorCase {
         guard !hasFailed else { return }
         tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
-        tap("Fertig")
-        text("6 Shots")
+        stopMoving()
+        ready(6)
         XCTAssertEqual(try starts, [0, 120, 220, 360, 450, 560])
         XCTAssertEqual(try placed[1], second)
     }
@@ -254,8 +255,7 @@ final class SearchTests: EditorCase {
         guard !hasFailed else { return }
         try goOnSearching()
         tap("Weitersuchen")
-        wait("the end of the search") { (try? project()["state"] as? String) == "ready" }
-        text("6 Shots")
+        ready(6, timeout: 60)
     }
 
     /// Then there is nothing to edit yet.
@@ -305,7 +305,7 @@ final class SearchTests: EditorCase {
             picture("ganzes-video-suche-\(look)")
             app.buttons["bar-switch"].tap()
             tap("Alle Shots")
-            text("8 Shots")
+            inOverview()
             sleep(1)
             picture("uebersicht-suche-\(look)")
             if look == .dark { try audit() }
