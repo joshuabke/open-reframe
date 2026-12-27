@@ -11,14 +11,14 @@ struct CutSearchTests {
     static let rates = [FrameRate(24000, 1001), FrameRate(25), FrameRate(30), FrameRate(60), FrameRate(120)]
 
     /// The scenes as small pictures. `repeats` shows every picture that often, as one number or in turn.
-    func pictures(_ scenes: [Scene], repeats: [Int] = [1]) -> [SmallPicture] {
+    func pictures(_ scenes: [Scene], repeats: [Int] = [1]) throws -> [SmallPicture] {
         let (width, height) = (128, 72)
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
-        let painter = Painter(width: width, height: height, scenes: scenes, isNumbered: false)
-        return (0 ..< scenes.reduce(0) { $0 + $1.length }).flatMap { number in
-            try! painter.draw(number, into: buffer!)
-            return Array(repeating: SmallPicture(drawn: buffer!), count: repeats[number % repeats.count])
+        let canvas = try #require(buffer), painter = Painter(width: width, height: height, scenes: scenes, isNumbered: false)
+        return try (0 ..< scenes.reduce(0) { $0 + $1.length }).flatMap { number in
+            try painter.draw(number, into: canvas)
+            return Array(repeating: try SmallPicture(drawn: canvas), count: repeats[number % repeats.count])
         }
     }
 
@@ -43,54 +43,54 @@ struct CutSearchTests {
 
     func starts(_ lengths: [Int]) -> [Int] { lengths.dropLast().reduce(into: []) { $0.append(($0.last ?? 0) + $1) } }
 
-    @Test(arguments: rates, [Scene.Objects.none, .slow, .fast]) func hardCuts(_ rate: FrameRate, _ objects: Scene.Objects) {
+    @Test(arguments: rates, [Scene.Objects.none, .slow, .fast]) func hardCuts(_ rate: FrameRate, _ objects: Scene.Objects) throws {
         // Shots of a few frames in a row, and one frame at the beginning and at the end.
         let lengths = [1, 40, 9, 8, 7, 50, 6, 6, 30, 1]
-        #expect(cuts(pictures(scenes(lengths, objects)), rate) == starts(lengths))
-        #expect(cuts(pictures(scenes(lengths, objects)), rate, first: 1000) == starts(lengths).map { $0 + 1000 })
+        #expect(try cuts(pictures(scenes(lengths, objects)), rate) == starts(lengths))
+        #expect(try cuts(pictures(scenes(lengths, objects)), rate, first: 1000) == starts(lengths).map { $0 + 1000 })
     }
 
-    @Test func shotsOfThreeFrames() {
+    @Test func shotsOfThreeFrames() throws {
         let lengths = [20, 3, 3, 3, 20]
-        #expect(cuts(pictures(scenes(lengths))) == starts(lengths))
+        #expect(try cuts(pictures(scenes(lengths))) == starts(lengths))
     }
 
-    @Test(arguments: 1 ..< 30) func manyLooks(_ seed: Int) {
+    @Test(arguments: 1 ..< 30) func manyLooks(_ seed: Int) throws {
         let scenes = (0 ..< 6).map { Scene(length: 12, look: 100 * seed + $0, objects: .slow) }
-        #expect(cuts(pictures(scenes)) == [12, 24, 36, 48, 60])
+        #expect(try cuts(pictures(scenes)) == [12, 24, 36, 48, 60])
     }
 
-    @Test(arguments: rates) func whatOnlyLooksLikeACut(_ rate: FrameRate) {
+    @Test(arguments: rates) func whatOnlyLooksLikeACut(_ rate: FrameRate) throws {
         for look in 1 ... 6 {
             for disturbances in [[], [.flicker], [.noise], [.flicker, .noise]] as [Set<Scene.Disturbance>] {
-                #expect(cuts(pictures([Scene(length: 60, look: look, objects: .fast, disturbances: disturbances)]), rate) == [])
+                #expect(try cuts(pictures([Scene(length: 60, look: look, objects: .fast, disturbances: disturbances)]), rate) == [])
             }
         }
     }
 
-    @Test(arguments: rates) func flashes(_ rate: FrameRate) {
+    @Test(arguments: rates) func flashes(_ rate: FrameRate) throws {
         for lasting in [1, 2, 3, Int(rate.framesPerSecond / 5)] {
             for disturbance in [Scene.Disturbance.flash(at: 20, lasting: lasting), .blackout(at: 20, lasting: lasting)] {
                 let scenes = [Scene(length: 60, look: 1, objects: .none, disturbances: [disturbance]), Scene(length: 40, look: 2)]
-                #expect(cuts(pictures(scenes), rate) == [60], "\(disturbance)")
+                #expect(try cuts(pictures(scenes), rate) == [60], "\(disturbance)")
             }
         }
     }
 
     /// The picture from before is back as well, but in between there was no flash.
-    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)]) func aShortShotIsNoFlash(_ rate: FrameRate) {
+    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)]) func aShortShotIsNoFlash(_ rate: FrameRate) throws {
         for look in 1 ... 10 {
-            let around = pictures([Scene(length: 40, look: 100 * look)])
+            let around = try pictures([Scene(length: 40, look: 100 * look)])
             for length in 3 ... 6 {
-                let between = pictures([Scene(length: length, look: 100 * look + length)])
+                let between = try pictures([Scene(length: length, look: 100 * look + length)])
                 #expect(cuts(Array(around[..<20]) + between + around[20...], rate) == [20, 20 + length], "look \(look), \(length) frames")
             }
         }
     }
 
     /// Something passes close to the camera: half black, black, half black.
-    @Test func aBlackoutThatBeginsAtTheEdge() {
-        var pictures = pictures([Scene(length: 40, look: 1)])
+    @Test func aBlackoutThatBeginsAtTheEdge() throws {
+        var pictures = try pictures([Scene(length: 40, look: 1)])
         for number in [20, 22] { pictures[number] = pictures[number].barred(rows: 18, columns: 0, onlyFirst: true) }
         pictures[21] = pictures[21].barred(rows: 18, columns: 0)
         #expect(cuts(pictures) == [])
@@ -98,44 +98,44 @@ struct CutSearchTests {
 
     /// Above and below as in a film, or at the sides, and not always quite black.
     @Test(arguments: [(rows: 5, columns: 0), (rows: 8, columns: 0), (rows: 0, columns: 8), (rows: 0, columns: 18)], [UInt8(16), 34])
-    func blackBars(_ bars: (rows: Int, columns: Int), _ black: UInt8) {
+    func blackBars(_ bars: (rows: Int, columns: Int), _ black: UInt8) throws {
         for look in 1 ... 10 {
-            let pictures = pictures((0 ..< 6).map { Scene(length: 12, look: 100 * look + $0) }).map { $0.barred(rows: bars.rows, columns: bars.columns, black) }
+            let pictures = try pictures((0 ..< 6).map { Scene(length: 12, look: 100 * look + $0) }).map { $0.barred(rows: bars.rows, columns: bars.columns, black) }
             #expect(cuts(pictures) == [12, 24, 36, 48, 60], "look \(look)")
         }
-        let flash = pictures([Scene(length: 60, look: 1, objects: .none, disturbances: [.flash(at: 20, lasting: 3)])])
+        let flash = try pictures([Scene(length: 60, look: 1, objects: .none, disturbances: [.flash(at: 20, lasting: 3)])])
         #expect(cuts(flash.map { $0.barred(rows: bars.rows, columns: bars.columns, black) }) == [])
     }
 
-    @Test(arguments: rates) func softTransitionsAreNoHardCut(_ rate: FrameRate) {
+    @Test(arguments: rates) func softTransitionsAreNoHardCut(_ rate: FrameRate) throws {
         for over in [8, 12, 25] {
-            #expect(cuts(pictures([Scene(length: 40, look: 1), Scene(length: 60, look: 2, disturbances: [.dissolve(over: over)])]), rate) == [])
-            #expect(cuts(pictures([Scene(length: 80, look: 3, objects: .none, disturbances: [.pan(at: 20, lasting: over)])]), rate) == [])
+            #expect(try cuts(pictures([Scene(length: 40, look: 1), Scene(length: 60, look: 2, disturbances: [.dissolve(over: over)])]), rate) == [])
+            #expect(try cuts(pictures([Scene(length: 80, look: 3, objects: .none, disturbances: [.pan(at: 20, lasting: over)])]), rate) == [])
         }
     }
 
-    @Test func blackAtTheEndIsNoShot() {
+    @Test func blackAtTheEndIsNoShot() throws {
         let shot = Scene(length: 40, look: 1)
         let fade = Scene(length: 60, look: 2, disturbances: [.fadeOut(over: 12, black: 20)])
-        #expect(cuts(pictures([shot, fade])) == [40])
+        #expect(try cuts(pictures([shot, fade])) == [40])
         // Black at once.
-        #expect(cuts(pictures([shot, Scene(length: 60, look: 2, disturbances: [.fadeOut(over: 1, black: 20)])])) == [40])
-        #expect(cuts(pictures([shot, Scene(length: 41, look: 2, disturbances: [.fadeOut(over: 1, black: 1)])])) == [40])
+        #expect(try cuts(pictures([shot, Scene(length: 60, look: 2, disturbances: [.fadeOut(over: 1, black: 20)])])) == [40])
+        #expect(try cuts(pictures([shot, Scene(length: 41, look: 2, disturbances: [.fadeOut(over: 1, black: 1)])])) == [40])
         // A lighter black.
-        #expect(cuts(pictures(scenes([40, 40])) + pictures(scenes([20])).map { $0.barred(rows: 18, columns: 0, 34) }) == [40])
+        #expect(try cuts(pictures(scenes([40, 40])) + pictures(scenes([20])).map { $0.barred(rows: 18, columns: 0, 34) }) == [40])
         // In the middle it is one.
-        #expect(cuts(pictures([Scene(length: 60, look: 2, disturbances: [.fadeOut(over: 1, black: 20)]), shot])) == [39, 60])
+        #expect(try cuts(pictures([Scene(length: 60, look: 2, disturbances: [.fadeOut(over: 1, black: 20)]), shot])) == [39, 60])
         // Nothing but black.
-        #expect(cuts(pictures([Scene(length: 20, look: 2, disturbances: [.fadeOut(over: 1, black: 20)])])) == [])
+        #expect(try cuts(pictures([Scene(length: 20, look: 2, disturbances: [.fadeOut(over: 1, black: 20)])])) == [])
     }
 
     /// 24 pictures per second in a file with more frames.
-    @Test(arguments: [(FrameRate(60), [3, 2]), (FrameRate(30), [1, 1, 1, 2]), (FrameRate(120), [5])]) func repeatedPictures(_ rate: FrameRate, _ repeats: [Int]) {
-        #expect(cuts(pictures([Scene(length: 60, look: 1, objects: .fast)], repeats: repeats), rate) == [])
-        #expect(cuts(pictures([Scene(length: 60, look: 1, disturbances: [.pan(at: 20, lasting: 10)])], repeats: repeats), rate) == [])
+    @Test(arguments: [(FrameRate(60), [3, 2]), (FrameRate(30), [1, 1, 1, 2]), (FrameRate(120), [5])]) func repeatedPictures(_ rate: FrameRate, _ repeats: [Int]) throws {
+        #expect(try cuts(pictures([Scene(length: 60, look: 1, objects: .fast)], repeats: repeats), rate) == [])
+        #expect(try cuts(pictures([Scene(length: 60, look: 1, disturbances: [.pan(at: 20, lasting: 10)])], repeats: repeats), rate) == [])
         let scenes = [Scene(length: 20, look: 1, objects: .fast), Scene(length: 20, look: 2, objects: .fast)]
         let cut = (0 ..< 20).reduce(0) { $0 + repeats[$1 % repeats.count] }
-        #expect(cuts(pictures(scenes, repeats: repeats), rate) == [cut])
+        #expect(try cuts(pictures(scenes, repeats: repeats), rate) == [cut])
     }
 
     @Test func goesOnAfterEveryFrame() throws {
@@ -143,7 +143,7 @@ struct CutSearchTests {
             Scene(length: 20, look: 1, objects: .fast), Scene(length: 4, look: 2),
             Scene(length: 20, look: 3, disturbances: [.flash(at: 8, lasting: 3)]), Scene(length: 30, look: 4, disturbances: [.fadeOut(over: 5, black: 6)]),
         ]
-        let pictures = pictures(scenes)
+        let pictures = try pictures(scenes)
         var whole = CutSearch(first: 0, rate: FrameRate(25))
         pictures.forEach { whole.add($0) }
         #expect(whole.result == [20, 24, 44])
@@ -157,12 +157,12 @@ struct CutSearchTests {
     }
 
     /// Converted with blending: every picture is a mixture of two, and at a Cut one shows both Shots.
-    @Test(arguments: [(24, 25), (25, 30), (24, 30)], [Scene.Objects.none, .slow]) func blendedToAnotherRate(_ rates: (from: Int, to: Int), _ objects: Scene.Objects) {
+    @Test(arguments: [(24, 25), (25, 30), (24, 30)], [Scene.Objects.none, .slow]) func blendedToAnotherRate(_ rates: (from: Int, to: Int), _ objects: Scene.Objects) throws {
         let rate = FrameRate(Int32(rates.to))
         for look in 1 ... 4 {
             let lengths = [31, 24, 40, 37, 9, 28, 33, 12, 45, 30]
             let scenes = lengths.enumerated().map { Scene(length: $0.element, look: 100 * look + $0.offset, objects: objects) }
-            let found = cuts(converted(pictures(scenes), rates), rate)
+            let found = try cuts(converted(pictures(scenes), rates), rate)
             // Half and half may count as either.
             let halves = starts(lengths).map { Double(2 * $0 - 1) * Double(rates.to) / Double(2 * rates.from) }
             #expect(found.count == halves.count && zip(found, halves).allSatisfy { Double($0) >= $1 - 0.001 && Double($0) <= $1 + 1.001 }, "look \(look): \(found), \(halves)")
@@ -172,16 +172,16 @@ struct CutSearchTests {
             Scene(length: 80, look: 1, objects: .fast), Scene(length: 80, look: 3, objects: .none, disturbances: [.pan(at: 20, lasting: 12)]),
             Scene(length: 80, look: 2, objects: objects, disturbances: [.flash(at: 20, lasting: 2), .blackout(at: 50, lasting: 1)]),
         ] {
-            #expect(cuts(converted(pictures([scene]), rates), rate) == [], "\(scene)")
+            #expect(try cuts(converted(pictures([scene]), rates), rate) == [], "\(scene)")
         }
     }
 
     /// Up to two pictures between two Shots, each of them stored as often as the file repeats its pictures.
     @Test(arguments: [(FrameRate(24000, 1001), 1), (FrameRate(25), 1), (FrameRate(30), 1), (FrameRate(50), 2), (FrameRate(120), 5)], [UInt8(16), 34, 235])
-    func aGapBetweenTwoShots(_ file: (rate: FrameRate, repeats: Int), _ brightness: UInt8) {
+    func aGapBetweenTwoShots(_ file: (rate: FrameRate, repeats: Int), _ brightness: UInt8) throws {
         for count in 1 ... 2 {
             for look in 1 ... 2 {
-                let shots = [20, 24].enumerated().map { pictures([Scene(length: $0.element, look: 100 * look + $0.offset)], repeats: [file.repeats]) }
+                let shots = try [20, 24].enumerated().map { try pictures([Scene(length: $0.element, look: 100 * look + $0.offset)], repeats: [file.repeats]) }
                 let gap = Array(repeating: SmallPicture(even: brightness), count: count * file.repeats)
                 #expect(cuts(shots[0] + gap + shots[1], file.rate) == [(20 + count) * file.repeats], "look \(look), \(count)")
                 let barred = (shots[0] + gap + shots[1]).map { $0.barred(rows: 0, columns: 21) }
@@ -191,10 +191,10 @@ struct CutSearchTests {
     }
 
     /// The dark or white pictures after a Cut are no gap but the new Shot itself, in which something small happens soon.
-    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)], [1, 2, 4]) func aShotThatBeginsDarkOrWhite(_ rate: FrameRate, _ after: Int) {
+    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)], [1, 2, 4]) func aShotThatBeginsDarkOrWhite(_ rate: FrameRate, _ after: Int) throws {
         for look in 1 ... 6 {
-            let before = pictures([Scene(length: 40, look: 100 * look)])
-            let dark = pictures([Scene(length: 30, look: 100 * look + 1)]).map { $0.dark(0.1) }
+            let before = try pictures([Scene(length: 40, look: 100 * look)])
+            let dark = try pictures([Scene(length: 30, look: 100 * look + 1)]).map { $0.dark(0.1) }
             // A small lamp goes on.
             let lamp = dark.enumerated().map { $0.offset < after ? $0.element : $0.element.filled(rows: 8 ..< 12, columns: 40 ..< 46, 200) }
             #expect(cuts(before + lamp, rate) == [40], "look \(look), lamp")
@@ -204,28 +204,28 @@ struct CutSearchTests {
         }
     }
 
-    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)]) func aShortDissolveIsNoHardCut(_ rate: FrameRate) {
+    @Test(arguments: [FrameRate(24), FrameRate(25), FrameRate(30)]) func aShortDissolveIsNoHardCut(_ rate: FrameRate) throws {
         for look in 1 ... 4 {
             for over in 2 ... 4 {
                 let scenes = [Scene(length: 40, look: 100 * look), Scene(length: 40, look: 100 * look + 1, disturbances: [.dissolve(over: over)])]
-                #expect(cuts(pictures(scenes), rate) == [], "look \(look) over \(over)")
+                #expect(try cuts(pictures(scenes), rate) == [], "look \(look) over \(over)")
             }
         }
     }
 
     /// A mixture on the way into black that lasts to the end belongs to the Shot before it, as the black does.
-    @Test func blendedIntoBlackAtTheEnd() {
+    @Test func blendedIntoBlackAtTheEnd() throws {
         let black = Array(repeating: SmallPicture(even: 16), count: 20)
-        let shots = pictures(scenes([30, 30]))
+        let shots = try pictures(scenes([30, 30]))
         for share in [0.3, 0.7] {
             #expect(cuts(shots + [shots[59].mixed(with: black[0], share)] + black) == [30])
         }
     }
 
     /// A portrait video in a wide file, and a dark one at that.
-    @Test(arguments: [18, 21], [1, 0.25]) func aNarrowPictureBetweenBars(_ columns: Int, _ light: Double) {
+    @Test(arguments: [18, 21], [1, 0.25]) func aNarrowPictureBetweenBars(_ columns: Int, _ light: Double) throws {
         for look in 1 ... 4 {
-            let wide = pictures((0 ..< 6).map { Scene(length: 30, look: 100 * look + $0) }).map { $0.dark(light) }
+            let wide = try pictures((0 ..< 6).map { Scene(length: 30, look: 100 * look + $0) }).map { $0.dark(light) }
             let narrow = wide.map { $0.barred(rows: 0, columns: columns) }
             #expect(cuts(narrow) == cuts(narrow.map { $0.stretched(columns: columns) }), "look \(look)")
             // Bars that come and go.
@@ -235,15 +235,15 @@ struct CutSearchTests {
     }
 
     /// Black on all sides, but no bars: only what moves in the middle is lit. The same numbers as for any other picture.
-    @Test func aDarkStageHasNoBars() {
+    @Test func aDarkStageHasNoBars() throws {
         for look in 1 ... 3 {
-            let stage = pictures([Scene(length: 20, look: look, objects: .fast)]).map { $0.barred(rows: 10, columns: 20) }
+            let stage = try pictures([Scene(length: 20, look: look, objects: .fast)]).map { $0.barred(rows: 10, columns: 20) }
             for picture in stage { #expect(picture.share(without: picture.bars) == 1) }
         }
-        let text = pictures(scenes([40, 40])).map { $0.dark(0.5).barred(rows: 14, columns: 18, 16) }
+        let text = try pictures(scenes([40, 40])).map { $0.dark(0.5).barred(rows: 14, columns: 18, 16) }
         #expect(text.allSatisfy { $0.share(without: $0.bars) == 1 })
         // One side only, or not of one black.
-        let lit = pictures([Scene(length: 1, look: 1)])[0]
+        let lit = try pictures([Scene(length: 1, look: 1)])[0]
         #expect(lit.share(without: lit.barred(rows: 0, columns: 18, onlyFirst: true).bars) == 1)
         let uneven = lit.barred(rows: 0, columns: 18, 34).mixed(with: lit, 0.1)
         #expect(uneven.share(without: uneven.bars) == 1)
@@ -252,24 +252,24 @@ struct CutSearchTests {
         #expect(lit.barred(rows: 0, columns: 16).bars == .init(top: 0, bottom: 0, left: 16, right: 16))
     }
 
-    @Test func sensitivityIsOneNumber() {
-        let pictures = pictures(scenes([20, 20], .none)).map { $0.pale(0.06) }
+    @Test func sensitivityIsOneNumber() throws {
+        let pictures = try pictures(scenes([20, 20], .none)).map { $0.pale(0.06) }
         #expect(cuts(pictures) == [])
         #expect(cuts(pictures, sensitivity: 4) == [20])
     }
 
-    @Test func portrait() {
-        let pictures = pictures(scenes([15, 15])).map(\.turned)
+    @Test func portrait() throws {
+        let pictures = try pictures(scenes([15, 15])).map(\.turned)
         #expect(cuts(pictures) == [15])
     }
 }
 
 extension SmallPicture {
     /// Mean of the pixels in each cell, Rec.709 in video range.
-    init(drawn buffer: CVPixelBuffer) {
+    init(drawn buffer: CVPixelBuffer) throws {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        let pixels = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
+        let pixels = try #require(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
         let (stride, across, down) = (CVPixelBufferGetBytesPerRow(buffer), CVPixelBufferGetWidth(buffer) / Self.long, CVPixelBufferGetHeight(buffer) / Self.short)
         var (brightness, color) = ([UInt8](), [UInt8]())
         for cell in 0 ..< Self.long * Self.short {

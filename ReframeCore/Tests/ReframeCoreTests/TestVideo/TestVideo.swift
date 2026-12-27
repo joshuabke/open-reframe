@@ -102,7 +102,7 @@ struct TestVideo: Sendable {
         writer.startSession(atSourceTime: time(shown?.lowerBound ?? ticks[0]))
 
         let painter = Painter(width: width, height: height, scenes: scenes, isNumbered: isNumbered, rotation: rotation)
-        let light = hdr.map { Light($0, width, height) }
+        let light = try hdr.map { try Light($0, width, height) }
         for number in 0 ..< count {
             // The writer takes pictures only as long as the sound keeps up, and the other way round.
             try await writer.wait {
@@ -135,10 +135,11 @@ struct TestVideo: Sendable {
         private let tags: ColorTags
         private let context = CIContext(options: [.cacheIntermediates: false])
 
-        init(_ tags: ColorTags, _ width: Int, _ height: Int) {
+        init(_ tags: ColorTags, _ width: Int, _ height: Int) throws {
             var canvas: CVPixelBuffer?
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()] as CFDictionary, &canvas)
-            (self.canvas, self.tags) = (canvas!, tags)
+            guard let canvas else { throw Failure(description: "no canvas") }
+            (self.canvas, self.tags) = (canvas, tags)
         }
 
         func render(into buffer: CVPixelBuffer) {

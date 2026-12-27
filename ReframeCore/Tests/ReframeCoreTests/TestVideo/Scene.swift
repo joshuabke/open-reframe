@@ -71,7 +71,7 @@ struct Painter {
     /// Of the video. Only stills are turned against it.
     var rotation = 0
 
-    /// On a busy CI runner there was now and then nothing to draw into (issue 27). The error says what the buffer was like.
+    /// On a CI runner this failed now and then, and nobody knows why yet (issue 27). The error says what there was to draw into.
     func draw(_ number: Int, into buffer: CVPixelBuffer) throws {
         let locked = CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }

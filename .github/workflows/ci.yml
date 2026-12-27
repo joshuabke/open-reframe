@@ -42,22 +42,23 @@ jobs:
             echo "::error::A test was cancelled before its end."
             exit 1
           fi
-      # If the test process itself died: where, with all its threads. The system takes a moment to write that down.
+      # If the test process itself died: where. The system takes a while to write that down, 11 seconds were seen. Nothing in
+      # here may fail, so that the reason for the red job stays the one above.
       - name: Crash reports
         if: failure()
         working-directory: .
         run: |
           mkdir -p .build/crashes
-          for _ in $(seq 15); do
-            if compgen -G "$HOME/Library/Logs/DiagnosticReports/*.ips" > /dev/null; then break; fi
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          for _ in $(seq 30); do
+            if compgen -G "$reports/swiftpm-testing-helper*.ips" > /dev/null; then sleep 2; break; fi
             sleep 2
           done
-          sleep 5
-          find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -exec cp {} .build/crashes/ \;
+          cp "$reports"/*.ips .build/crashes/ || true
           for report in .build/crashes/swiftpm-testing-helper*.ips; do
             if [[ ! -e "$report" ]]; then echo "none of the test process"; break; fi
             tail -n +2 "$report" | jq -r '.usedImages as $images | .exception, .termination, (.threads[] | select(.triggered) |
-              .queue, (.frames[] | "\($images[.imageIndex].name) \(.symbol) \(.sourceFile):\(.sourceLine)"))'
+              .queue, (.frames[] | "\($images[.imageIndex].name) \(.symbol) \(.sourceFile):\(.sourceLine)"))' || echo "cannot be read: $report"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

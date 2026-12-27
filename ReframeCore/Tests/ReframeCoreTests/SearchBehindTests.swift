@@ -578,14 +578,14 @@ struct SearchBehindTests {
 
 extension CutSearchTests {
     /// After every frame: what is said to be certain is what comes out in the end.
-    @Test(arguments: rates) func whatIsCertainStays(_ rate: FrameRate) {
+    @Test(arguments: rates) func whatIsCertainStays(_ rate: FrameRate) throws {
         let scenes = [
             Scene(length: 30, look: 1, objects: .fast), Scene(length: 8, look: 2), Scene(length: 7, look: 3),
             Scene(length: 40, look: 4, disturbances: [.flash(at: 10, lasting: 3)]), Scene(length: 40, look: 5, disturbances: [.blackout(at: 10, lasting: 3)]),
             Scene(length: 60, look: 6, disturbances: [.fadeOut(over: 1, black: 20)]), Scene(length: 40, look: 7),
             Scene(length: 40, look: 8, disturbances: [.fadeOut(over: 1, black: 15)]),
         ]
-        let shots = self.pictures(scenes), gap = [SmallPicture(even: 16), SmallPicture(even: 235)]
+        let shots = try self.pictures(scenes), gap = [SmallPicture(even: 16), SmallPicture(even: 235)]
         // With a black and a white picture between two Shots, and once more as mixtures.
         let pictures = Array(shots[..<38]) + gap + shots[38...] + converted(shots, (24, 25)), whole = cuts(pictures, rate)
         #expect(whole.count >= 14)
