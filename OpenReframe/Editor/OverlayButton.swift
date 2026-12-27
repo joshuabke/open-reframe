@@ -7,11 +7,13 @@ import SwiftUI
 struct PictureButton: View {
     let icon: ImageResource
     var isOn = false
+    /// Behind the icon as long as it is off.
+    var ground: Color = .onFrame.opacity(0.6)
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        let fill: Color = isOn ? .frame : .onFrame.opacity(0.6)
+        let fill = isOn ? .frame : ground
         Button(action: action) {
             Icon(icon, size: 24)
                 .opacity(isEnabled ? 1 : 0.35)

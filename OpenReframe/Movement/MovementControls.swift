@@ -11,20 +11,27 @@ struct EndButton: View {
 
     var body: some View {
         let isPicked = editing.end == end
-        Button { editing.setTime(of: end) } label: {
-            Bracket().stroke(isPicked ? .onFrame : end.colour, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
-                .frame(width: 8, height: 19)
-                .scaleEffect(x: end == .start ? 1 : -1)
-                .frame(width: 36, height: 36)
-                .background(isPicked ? end.colour : .overPicture.opacity(0.1), in: .rect(cornerRadius: 10))
-                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.overPicture.opacity(isPicked ? 0 : 0.3)) }
-                .opacity(isEnabled ? 1 : 0.35)
-                .frame(width: 44, height: 44)
-        }
+        Button { editing.setTime(of: end) } label: { EndButtonFace(end: end, isPicked: isPicked).opacity(isEnabled ? 1 : 0.35) }
         .buttonStyle(.tap)
         .accessibilityLabel(end == .start ? "Start hierher setzen, jetzt bei \(editing.secondsOfEnd(end))" : "Ende hierher setzen, jetzt bei \(editing.secondsOfEnd(end))")
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .accessibilityIdentifier(end == .start ? "set-start" : "set-end")
+    }
+}
+
+/// How it looks, without a video.
+struct EndButtonFace: View {
+    let end: Framing.End
+    let isPicked: Bool
+
+    var body: some View {
+        Bracket().stroke(isPicked ? .onFrame : end.colour, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+            .frame(width: 8, height: 19)
+            .scaleEffect(x: end == .start ? 1 : -1)
+            .frame(width: 36, height: 36)
+            .background(isPicked ? end.colour : .overPicture.opacity(0.1), in: .rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.overPicture.opacity(isPicked ? 0 : 0.3)) }
+            .frame(width: 44, height: 44)
     }
 
     /// The left one.

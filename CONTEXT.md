@@ -26,4 +26,5 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Group | Gruppe | Shots that look alike, so probably from the same camera, or that the user has put together. At least two, shown with a letter: A, B, C. |
 | Finished View | Fertiges Bild | The editor's default: only the Crop, as large as possible, on black. |
 | Whole View | Ganzes Bild | The whole Source picture with the frame on it, dimmed outside. |
+| Tutorial | So geht’s | Six cards that show what the app can do. By itself it comes once, before the first video. |
 | Overlay | Oberfläche | The interface of TikTok, Instagram, Facebook or YouTube, laid over the Finished View to see what it will cover. Never part of the film. |

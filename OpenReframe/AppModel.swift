@@ -8,6 +8,7 @@ import SwiftUI
 @MainActor @Observable
 final class AppModel {
     enum Screen {
+        case tutorial
         case library
         case importing(Importing)
         case importProblem(Problem, Importing)
@@ -28,7 +29,11 @@ final class AppModel {
     init(library: Library) { self.library = library }
 
     func load() async {
-        do { entries = try await library.entries() } catch {
+        do {
+            let entries = try await library.entries()
+            self.entries = entries
+            showTutorialOnce(hasVideos: !entries.isEmpty)
+        } catch {
             Logger.app.error("library: \(error.logText, privacy: .public)")
             entries = entries ?? []
         }
@@ -39,8 +44,27 @@ final class AppModel {
         switch screen {
         case .importing: return true
         case .project(let project): return project.isWorking
-        case .library, .importProblem: return false
+        case .tutorial, .library, .importProblem: return false
         }
+    }
+
+    // MARK: Tutorial
+
+    /// Before the first video. Who has some knows the app already.
+    private func showTutorialOnce(hasVideos: Bool) {
+        #if DEBUG
+        guard TestHooks.showsTutorial else { return }
+        #endif
+        guard !Settings.hasSeenTutorial, case .library = screen else { return }
+        if hasVideos { Settings.hasSeenTutorial = true } else { screen = .tutorial }
+    }
+
+    func showTutorial() { screen = .tutorial }
+
+    /// At its end, or skipped.
+    func endTutorial() {
+        Settings.hasSeenTutorial = true
+        screen = .library
     }
 
     // MARK: Import

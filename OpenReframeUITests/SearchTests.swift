@@ -185,7 +185,7 @@ final class SearchTests: EditorCase {
         guard !hasFailed else { return }
         app.cells.buttons.firstMatch.swipeLeft()
         tap("Löschen")
-        text("Dein Video in einem anderen Format")
+        text("Lade ein Video")
         sleep(3)
         XCTAssertEqual(folders, [])
     }

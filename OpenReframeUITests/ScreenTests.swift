@@ -7,7 +7,7 @@ final class ScreenTests: AppCase {
     func testStart() {
         for look in Look.allCases {
             launch(look: look)
-            text("Dein Video in einem anderen Format")
+            text("Lade ein Video")
             picture("start-\(look)")
         }
     }
@@ -19,7 +19,7 @@ final class ScreenTests: AppCase {
             text("Video wird geladen")
             picture("laden-\(look)")
             tap("Abbrechen")
-            text("Dein Video in einem anderen Format")
+            text("Lade ein Video")
             XCTAssertEqual(folders, [])
         }
     }
@@ -45,7 +45,7 @@ final class ScreenTests: AppCase {
         tap("Aus Dateien wählen")
         text("Dein iPhone ist voll")
         tap("Zurück")
-        text("Dein Video in einem anderen Format")
+        text("Lade ein Video")
         XCTAssertEqual(folders, [])
     }
 
@@ -103,7 +103,7 @@ final class ScreenTests: AppCase {
     func testAccessibility() throws {
         let file = try video(TestVideo(scenes: [60, 60]))
         launch(file: file)
-        text("Dein Video in einem anderen Format")
+        text("Lade ein Video")
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])
         tap("Aus Dateien wählen")
         XCTAssert(app.buttons["Teil abspielen"].waitForExistence(timeout: 20))

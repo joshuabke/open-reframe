@@ -57,6 +57,16 @@ struct Lettering {
     static var shotNumber: Lettering { Lettering(size: 12, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }
     static var shotLength: Lettering { Lettering(size: 12, width: 80, lineHeight: 1, growsLike: .caption1) }
 
+    /// The tutorial. On a low screen less of it is letters.
+    static func tutorialTitle(isLow: Bool) -> Lettering { Lettering(size: isLow ? 21 : 25, weight: 600, width: 92, lineHeight: 1.15, tracking: -0.01, growsLike: .title2) }
+    static func tutorialText(isLow: Bool) -> Lettering { Lettering(size: isLow ? 15 : 16, lineHeight: 1.38) }
+    static var tutorialStart: Lettering { Lettering(size: 17) }
+    static var credit: Lettering { Lettering(size: 11, lineHeight: 1.25, growsLike: .caption2) }
+    static var callout: Lettering { Lettering(size: 14, weight: 600, lineHeight: 1.2, growsLike: .footnote) }
+    static var clipName: Lettering { Lettering(size: 11, weight: 500, lineHeight: 1, growsLike: .caption2) }
+    static var timecode: Lettering { Lettering(size: 10.5, weight: 500, width: 85, lineHeight: 1, growsLike: .caption2) }
+    static var help: Lettering { Lettering(size: 14.5, weight: 500, growsLike: .subheadline) }
+
     fileprivate func scaled(for size: DynamicTypeSize) -> CGFloat {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
         return UIFontMetrics(forTextStyle: growsLike).scaledValue(for: self.size, compatibleWith: traits)

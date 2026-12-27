@@ -24,6 +24,8 @@ extension ShapeStyle where Self == Color {
     /// The two ends of a Movement.
     static var movementStart: Color { Color(dark: 0x3DDC84, light: 0x3DDC84) }
     static var movementEnd: Color { Color(dark: 0xFF6B60, light: 0xFF6B60) }
+    /// The name on a clip in the tutorial, as in programs for editing.
+    static var clip: Color { Color(dark: 0x3F6FA8, light: 0x3F6FA8) }
     static var stage: Color { Color(dark: 0x000000, light: 0x000000) }
     /// Behind a message on top of a picture.
     static var message: Color { Color(dark: 0x141A26, light: 0x141A26).opacity(0.88) }

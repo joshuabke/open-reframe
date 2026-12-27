@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Open Reframe · Tutorial 4</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="tweaks.css">
+<style>
+[data-dc-id=gruppe-a] .lage{animation:l4 8s linear infinite}@keyframes l4{0%{transform:translateX(-17.73%)}32.5%{transform:translateX(-17.73%);animation-timing-function:cubic-bezier(.4,0,.2,1)}52.5%{transform:translateX(0)}91.25%{transform:translateX(0);animation-timing-function:cubic-bezier(.4,0,.2,1)}98.75%{transform:translateX(-17.73%)}100%{transform:translateX(-17.73%)}}
+[data-dc-id=gruppe-a] .gew .bild{animation:o4 8s linear infinite}@keyframes o4{0%{outline-color:transparent}15%{outline-color:transparent}18.75%{outline-color:var(--akz)}90%{outline-color:var(--akz)}93.75%{outline-color:transparent}100%{outline-color:transparent}}
+[data-dc-id=gruppe-a] .stift,[data-dc-id=gruppe-a] .kreis2::after{animation:c4 8s linear infinite}@keyframes c4{0%{opacity:0}15%{opacity:0}18.75%{opacity:1}90%{opacity:1}93.75%{opacity:0}100%{opacity:0}}
+[data-dc-id=gruppe-a] .kreis2{animation:k4 8s linear infinite}@keyframes k4{0%{background:transparent;border-color:var(--muted)}15%{background:transparent;border-color:var(--muted)}18.75%{background:var(--akz);border-color:var(--akz)}90%{background:var(--akz);border-color:var(--akz)}93.75%{background:transparent;border-color:var(--muted)}100%{background:transparent;border-color:var(--muted)}}
+.blattbild>.fing{left:calc((100cqw - 58px)*.375 + 24px);top:176px}
+.blattbild>.fing{animation:f4 8s linear infinite}@keyframes f4{0%,7.5%{opacity:0;transform:scale(1.4)}12.5%{opacity:1;transform:scale(1.05)}14.37%{opacity:1;transform:scale(.82)}16.88%{opacity:1;transform:scale(1)}32.5%{opacity:1;transform:translateX(0);animation-timing-function:cubic-bezier(.4,0,.2,1)}52.5%{opacity:1;transform:translateX(44px)}57.5%{opacity:0;transform:translateX(44px) scale(1.4)}100%{opacity:0;transform:translateX(44px)}}
+[data-dc-id=gruppe-a] .grp.frei{animation:m4 8s linear infinite}@keyframes m4{0%,15%{background:rgba(0,0,0,.64);color:#fff}18.75%,90%{background:var(--akz);color:var(--ink)}93.75%,100%{background:rgba(0,0,0,.64);color:#fff}}
+</style>
+</head>
+<body>
+<div class="phone">
+<div class="ios-top" aria-hidden="true"><span>9:41</span><i></i></div>
+<main class="tut">
+<header class="top"><span aria-hidden="true"></span><button data-dc-id="ueberspringen">Überspringen</button></header>
+<div class="tutbild hell" data-dc-id="bild"><div class="blattbild"><div class="kopfwahl" role="group" aria-label="Welche Shots" data-dc-id="auswahl"><button data-dc-id="auswahl-alle"><span>Alle</span></button><button data-dc-id="auswahl-aehnliche" class="an" aria-pressed="true"><span>Ähnliche</span></button><button data-dc-id="auswahl-einzeln"><span>Einzeln</span></button></div><div class="gliste"><section data-dc-id="gruppe-a"><button class="gkopf alle" data-dc-id="waehlen-a" aria-label="Gruppe A, 8 Shots, alle gewählt"><span class="grp frei">A</span>Gruppe A <small>8 Shots</small><i class="kreis2"></i></button><div class="bogen">
+<button class="thumb gew" data-dc-id="shot-1" aria-label="Shot 1, Gruppe A, gewählt" aria-pressed="true"><span class="bild"><img class="lage" src="img/b01.jpg" alt="" style="left:-52%;width:316.05%"><svg class="stift" viewBox="0 0 26 26" aria-hidden="true"><path class="h" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/><path class="v" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/></svg></span><span class="nr"><b>1</b><span>2,1 s</span></span></button>
+<button class="thumb gew" data-dc-id="shot-3" aria-label="Shot 3, Gruppe A, gewählt" aria-pressed="true"><span class="bild"><img class="lage" src="img/b02.jpg" alt="" style="left:-52%;width:316.05%"><svg class="stift" viewBox="0 0 26 26" aria-hidden="true"><path class="h" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/><path class="v" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/></svg></span><span class="nr"><b>3</b><span>3,4 s</span></span></button>
+<button class="thumb gew" data-dc-id="shot-4" aria-label="Shot 4, Gruppe A, gewählt" aria-pressed="true"><span class="bild"><img class="lage" src="img/b03.jpg" alt="" style="left:-52%;width:316.05%"><svg class="stift" viewBox="0 0 26 26" aria-hidden="true"><path class="h" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/><path class="v" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/></svg></span><span class="nr"><b>4</b><span>1,8 s</span></span></button>
+<button class="thumb gew" data-dc-id="shot-6" aria-label="Shot 6, Gruppe A, gewählt" aria-pressed="true"><span class="bild"><img class="lage" src="img/b04.jpg" alt="" style="left:-52%;width:316.05%"><svg class="stift" viewBox="0 0 26 26" aria-hidden="true"><path class="h" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/><path class="v" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/></svg></span><span class="nr"><b>6</b><span>2,6 s</span></span></button>
+<button class="thumb gew" data-dc-id="shot-8" aria-label="Shot 8, Gruppe A, gewählt" aria-pressed="true"><span class="bild"><img class="lage" src="img/b05.jpg" alt="" style="left:-52%;width:316.05%"><svg class="stift" viewBox="0 0 26 26" aria-hidden="true"><path class="h" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/><path class="v" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/></svg></span><span class="nr"><b>8</b><span>4,2 s</span></span></button>
+<button class="thumb gew" data-dc-id="shot-9" aria-label="Shot 9, Gruppe A, gewählt" aria-pressed="true"><span class="bild"><img class="lage" src="img/b06.jpg" alt="" style="left:-52%;width:316.05%"><svg class="stift" viewBox="0 0 26 26" aria-hidden="true"><path class="h" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/><path class="v" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/></svg></span><span class="nr"><b>9</b><span>2,2 s</span></span></button>
+<button class="thumb gew" data-dc-id="shot-11" aria-label="Shot 11, Gruppe A, gewählt" aria-pressed="true"><span class="bild"><img class="lage" src="img/b07.jpg" alt="" style="left:-52%;width:316.05%"><svg class="stift" viewBox="0 0 26 26" aria-hidden="true"><path class="h" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/><path class="v" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/></svg></span><span class="nr"><b>11</b><span>3,1 s</span></span></button>
+<button class="thumb gew" data-dc-id="shot-13" aria-label="Shot 13, Gruppe A, gewählt" aria-pressed="true"><span class="bild"><img class="lage" src="img/b08.jpg" alt="" style="left:-52%;width:316.05%"><svg class="stift" viewBox="0 0 26 26" aria-hidden="true"><path class="h" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/><path class="v" d="M5 13.5c2 1.7 3.5 3.6 4.6 6C12.3 13.5 16 8 21.5 3.8"/></svg></span><span class="nr"><b>13</b><span>1,9 s</span></span></button></div></section>
+<section data-dc-id="gruppe-b"><button class="gkopf keine" data-dc-id="waehlen-b" aria-label="Gruppe B, 3 Shots"><span class="grp frei">B</span>Gruppe B <small>3 Shots</small><i class="kreis2"></i></button><div class="bogen">
+<button class="thumb" data-dc-id="shot-4" aria-label="Shot 4, Gruppe D"><span class="bild"><img class="lage" src="img/g04.jpg" alt="" style="left:-108.02%;width:316.05%"></span><span class="nr"><b>4</b><span>2,3 s</span></span></button>
+<button class="thumb" data-dc-id="shot-11" aria-label="Shot 11, Gruppe D"><span class="bild"><img class="lage" src="img/g11.jpg" alt="" style="left:-108.02%;width:316.05%"></span><span class="nr"><b>11</b><span>2,0 s</span></span></button>
+<button class="thumb" data-dc-id="shot-16" aria-label="Shot 16, Gruppe D"><span class="bild"><img class="lage" src="img/g16.jpg" alt="" style="left:-108.02%;width:316.05%"></span><span class="nr"><b>16</b><span>2,4 s</span></span></button></div></section></div><i class="fing"></i></div></div>
+<div class="tuttext"><h1 data-dc-id="titel">Shot-Übersicht</h1><p data-dc-id="text">Du kannst auch mehrere Shots auf einmal ändern und dabei die automatische Gruppierung nutzen und bei Bedarf korrigieren.</p></div>
+<div class="punkte" role="img" aria-label="Folie 4 von 6" data-dc-id="punkte"><i></i><i></i><i></i><i class="an"></i><i></i><i></i></div>
+<div class="tutfuss"><button class="btn primary" data-dc-id="weiter">Weiter</button></div>
+</main>
+<div class="ios-bar" aria-hidden="true"><span></span></div>
+</div>
+</body>
+</html>

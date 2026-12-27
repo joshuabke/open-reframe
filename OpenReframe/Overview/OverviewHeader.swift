@@ -12,7 +12,9 @@ struct OverviewHeader: View {
         let overview = project.overview
         HeaderLine {
             if !overview.isActive { HeaderButton(icon: .iconLeft, name: "Zurück", action: close) }
-            KindChoice(overview: overview).padding(.leading, overview.isActive ? 10 : 0)
+            KindChoice(kind: overview.kind, choose: overview.choose)
+                .accessibilityLabel(overview.isMoving ? "Verschieben, welche Shots" : "Welche Shots")
+                .padding(.leading, overview.isActive ? 10 : 0)
         } buttons: {
             if overview.isActive {
                 HeaderButton(icon: .iconUndo, name: "Rückgängig", action: overview.undo).disabled(!project.canUndo)
@@ -28,8 +30,9 @@ struct OverviewHeader: View {
 }
 
 /// "Alle", "Ähnliche", "Einzeln".
-private struct KindChoice: View {
-    let overview: Overview
+struct KindChoice: View {
+    let kind: Overview.Kind
+    let choose: (Overview.Kind) -> Void
 
     var body: some View {
         GeometryReader { space in
@@ -44,12 +47,11 @@ private struct KindChoice: View {
         .frame(minHeight: 44, maxHeight: 44)
         .background { RoundedRectangle(cornerRadius: 11).fill(.panel).padding(.vertical, 4) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(overview.isMoving ? "Verschieben, welche Shots" : "Welche Shots")
     }
 
-    private func button(_ kind: Overview.Kind, _ name: LocalizedStringKey, _ isNarrow: Bool) -> some View {
-        let isOn = overview.kind == kind
-        return Button { overview.choose(kind) } label: {
+    private func button(_ own: Overview.Kind, _ name: LocalizedStringKey, _ isNarrow: Bool) -> some View {
+        let isOn = kind == own
+        return Button { choose(own) } label: {
             Text(name).lettering(.kind(isOn: isOn, isNarrow: isNarrow))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)

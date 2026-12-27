@@ -544,7 +544,7 @@ final class AutoframeTests: EditorCase {
         app.cells.buttons.firstMatch.swipeLeft()
         tap("Löschen")
         wait("deleting") { folders.isEmpty }
-        text("Dein Video in einem anderen Format")
+        text("Lade ein Video")
     }
 
     private func text(_ text: String, after button: String) {

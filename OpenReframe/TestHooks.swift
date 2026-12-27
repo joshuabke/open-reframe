@@ -25,6 +25,12 @@ enum TestHooks {
         return value("SMALL").flatMap(Double.init).map { CGSize(width: $0, height: height) }
     }
 
+    /// No test begins with the tutorial, except those that ask for it: it would lie over the first screen of all of them.
+    static var showsTutorial: Bool { library == nil || value("TUTORIAL") != nil }
+
+    /// Its cards as they are with "Reduce Motion", which a test cannot set.
+    static var isTutorialStill: Bool { value("STILL") != nil }
+
     /// Dark or light, whatever the simulator is set to.
     static var look: ColorScheme? { value("LOOK").map { $0 == "light" ? .light : .dark } }
 

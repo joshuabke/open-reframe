@@ -18,6 +18,12 @@ enum Settings {
         set { store.set(newValue?.rawValue, forKey: "overlay") }
     }
 
+    /// Seen to the end or skipped. After that it only comes when somebody asks for it.
+    static var hasSeenTutorial: Bool {
+        get { store.bool(forKey: "hasSeenTutorial") }
+        set { store.set(newValue, forKey: "hasSeenTutorial") }
+    }
+
     /// What Autoframe looks at. A Shot that Autoframe has looked at keeps its own choice, see `Shot.attention`.
     static var attention: Attention {
         get { store.string(forKey: "attention") == Attention.people.rawValue ? .people : .movement }

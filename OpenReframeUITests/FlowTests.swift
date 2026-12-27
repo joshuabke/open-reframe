@@ -56,7 +56,7 @@ final class FlowTests: EditorCase {
             tap("Löschen")
             wait("deleting") { folders.count == left }
         }
-        text("Dein Video in einem anderen Format")
+        text("Lade ein Video")
         XCTAssert(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
     }
 

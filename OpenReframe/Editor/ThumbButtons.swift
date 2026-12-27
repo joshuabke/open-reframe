@@ -42,26 +42,34 @@ struct ThumbButtons: View {
 /// it changes with every picture.
 private struct BarButton: View {
     let editing: Editing
-    @ScaledMetric(relativeTo: .caption) private var width: CGFloat = 38
 
     var body: some View {
         let isWhole = editing.showsWholeVideo, seconds = editing.project.project.timeline.rate.seconds(of: editing.player.frame - editing.stretch.frames.lowerBound)
         let time = isWhole ? Texts.clock(seconds) : Texts.length(seconds)
-        Button(action: editing.switchBar) {
-            VStack(spacing: 0) {
-                Text(verbatim: time).lettering(.buttonTime).lineLimit(1).minimumScaleFactor(0.6)
-                Icon(.iconSwitch, size: 15)
-            }
-            .frame(width: width)
-            .frame(minHeight: 40)
-            .foregroundStyle(.overPicture)
-            .background(.onFrame.opacity(0.6), in: .rect(cornerRadius: 10))
-            .frame(minWidth: 44, minHeight: 44)
-        }
+        Button(action: editing.switchBar) { BarButtonFace(time: time) }
         .buttonStyle(.tap)
         .accessibilityLabel(isWhole ? "Leiste zeigt das ganze Video, auf den Shot umschalten" : "Leiste zeigt den Shot, auf das ganze Video umschalten")
         .accessibilityValue(time)
         .accessibilityIdentifier("bar-switch")
+    }
+}
+
+/// How it looks, without a video.
+struct BarButtonFace: View {
+    let time: String
+    var ground: Color = .onFrame.opacity(0.6)
+    @ScaledMetric(relativeTo: .caption) private var width: CGFloat = 38
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(verbatim: time).lettering(.buttonTime).lineLimit(1).minimumScaleFactor(0.6)
+            Icon(.iconSwitch, size: 15)
+        }
+        .frame(width: width)
+        .frame(minHeight: 40)
+        .foregroundStyle(.overPicture)
+        .background(ground, in: .rect(cornerRadius: 10))
+        .frame(minWidth: 44, minHeight: 44)
     }
 }
 

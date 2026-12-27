@@ -7,6 +7,8 @@ public struct ShotGroup: Equatable, Sendable, Identifiable {
     /// The first frames of its Shots, in order.
     public let shots: [Int]
 
+    public init(number: Int, shots: [Int]) { (self.number, self.shots) = (number, shots) }
+
     public var id: Int { number }
 
     /// "A" to "Z", then "AA".
