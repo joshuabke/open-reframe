@@ -178,7 +178,11 @@ final class Moving {
     }
 
     /// So that a tile comes to this place below the top. A list aligns a point of the tile with the same point of itself.
-    func anchor(at place: CGFloat) -> UnitPoint { UnitPoint(x: 0, y: seen.height > tile ? place / (seen.height - tile) : 0) }
+    /// That point is above both if the tile is higher than the list, as in large text.
+    func anchor(at place: CGFloat) -> UnitPoint {
+        let rest = seen.height - tile
+        return UnitPoint(x: 0, y: abs(rest) < 1 ? 0 : place / rest)
+    }
 
     /// Whether the heading and all pictures of a Group are seen.
     func isSeen(_ group: ShotGroup) -> Bool {
