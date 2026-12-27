@@ -314,7 +314,12 @@ final class FlowTests: EditorCase {
         let videos = app.scrollViews.images.matching(NSPredicate(format: "label CONTAINS[c] 'Video'"))
         XCTAssert(videos.firstMatch.waitForExistence(timeout: 60), "no video in Photos")
         // The picker is another app, which does not say whether its pictures can be tapped.
-        videos.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let tapVideo = { videos.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        tapVideo()
+        if !videos.firstMatch.waitForNonExistence(timeout: 10) {
+            lost("fotos")
+            if videos.firstMatch.exists { tapVideo() }
+        }
         // iOS took the decoder away. The video is fine and need not be picked again.
         text("Das Video ließ sich nicht prüfen", timeout: 120)
         picture("nicht-geprueft")
