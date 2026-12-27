@@ -48,7 +48,8 @@ public struct ProxyPass: Sendable {
         self.folder = folder
         plan = ProxyPlan(
             sourceBytes: try source.asset.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0,
-            rate: source.timeline.rate, first: range.lowerBound, end: range.upperBound, sensitivity: sensitivity
+            rate: source.timeline.rate, first: range.lowerBound, end: range.upperBound, sensitivity: sensitivity,
+            isHDR: source.facts.isHDR ? true : nil
         )
     }
 

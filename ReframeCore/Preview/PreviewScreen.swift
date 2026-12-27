@@ -29,6 +29,14 @@ import QuartzCore
         // The picture appears together with everything else that changes on the screen.
         layer.presentsWithTransaction = true
         layer.colorspace = drawing.tags.colorSpace
+        if drawing.tags.isHDR {
+            // The numbers stay those of the film. The system knows the curve from the colour space and fits the light to the
+            // screen, as in its own player. The white of the interface stays as it is, and light shines above it.
+            layer.pixelFormat = .bgr10a2Unorm
+            layer.wantsExtendedDynamicRangeContent = true
+            // 10,000 cd/m² is the end of PQ. On which display a film was made its Proxy does not say, and neither does the export.
+            layer.edrMetadata = drawing.tags.isPQ ? .hdr10(displayInfo: nil, contentInfo: nil, opticalOutputScale: 10000) : .hlg
+        }
         layer.isOpaque = true
         painter = Painter(drawing)
     }
