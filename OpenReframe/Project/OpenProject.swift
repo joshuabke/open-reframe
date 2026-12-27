@@ -130,6 +130,7 @@ final class OpenProject {
     func suggest(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> Bool {
         var isSeen = false
         saving { isSeen = $0.suggest(found, since: start, asked: asked) }
+        editing?.suggested()
         return isSeen
     }
 

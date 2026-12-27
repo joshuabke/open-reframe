@@ -19,7 +19,7 @@ jobs:
     # A feat/ branch of this repo was already run when it was pushed.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'feat/')
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ReframeCore
@@ -105,6 +105,16 @@ jobs:
             while IFS=$'\t' read -r file name; do
               if [[ "$file" == *.png ]]; then cp ".build/attachments/$file" ".build/screens/${name%%_0_*}.png"; fi
             done
+          # Touches that a test had to repeat.
+          for lost in .build/screens/verloren-*; do
+            if [[ -e "$lost" ]]; then echo "::warning title=Lost touch::$(basename "$lost" .png)"; fi
+          done
+          # Those that the simulator broke off, by the time in the pictures. A lost touch not in here is probably the app's fault.
+          xcrun simctl spawn "$SIMULATOR" log show --last 2h --style compact --predicate 'process == "backboardd"' > .build/backboardd.log || true
+          {
+            echo "$(wc -l < .build/backboardd.log) lines read"
+            grep -E 'unknown digitizer|canceling paths contacts: \[pathIndex' .build/backboardd.log || true
+          } | tee .build/screens/touches.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

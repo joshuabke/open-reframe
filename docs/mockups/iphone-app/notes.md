@@ -1,6 +1,6 @@
 # Mockups: the iPhone app
 
-State of 2026-12-25, fourth round, and #55 and #56 of 2026-12-26, copied from the design canvas. Open the HTML files in a browser at 390x844, `kleines-iphone` at 375x667; `prototyp.html` can be used. The texts are the ones for the app. Where a mockup and a decision in an issue differ, the decision counts.
+State of 2026-12-25, fourth round, and #52, #55 and #56 of 2026-12-26, copied from the design canvas. Open the HTML files in a browser at 390x844, `kleines-iphone` at 375x667; `prototyp.html` can be used. The texts are the ones for the app. Where a mockup and a decision in an issue differ, the decision counts.
 
 ![Start, overview, editor, moving all Shots, Movement and the finished export](screenshots/overview.jpg)
 
@@ -11,6 +11,7 @@ State of 2026-12-25, fourth round, and #55 and #56 of 2026-12-26, copied from th
 | [#30](https://github.com/joshuabke/open-reframe/issues/30) Within reach of the thumb | `editor-b` (strip and scissors at the bottom), `editor-ganzes-video` (the bar runs over the whole video), `alle-verschieben-raster` (all Shots, right in the pictures), `alle-verschieben` (one Shot after the other) |
 | [#5](https://github.com/joshuabke/open-reframe/issues/5) Autoframe | `uebersicht-autoframe`, `hinweis-unsicher`, `blatt-aehnliche` |
 | [#6](https://github.com/joshuabke/open-reframe/issues/6) Movement | `modus-schwenk` (both boxes can be dragged), `modus-schwenk-rand`, `modus-zoom` (one end selected) |
+| [#52](https://github.com/joshuabke/open-reframe/issues/52) Times, curve and colours of a Movement | `bewegung-start`, `bewegung-ende` (each picked, the end just set), `bewegung-spielt`, `bewegung-fertig` (Finished View, linear), `bewegung-mehr`, `bewegung-320` |
 | [#23](https://github.com/joshuabke/open-reframe/issues/23) Editing during the search for Cuts | `editor-suche` (the last tile shows how far the search is), `editor-suche-ende` (playing has caught up with the search), `uebersicht-suche` |
 | [#32](https://github.com/joshuabke/open-reframe/issues/32) Preview with the buttons of other apps | `vergleich-auswahl`, `vergleich-tiktok`, `vergleich-instagram`, `vergleich-facebook`, `vergleich-youtube` |
 | [#33](https://github.com/joshuabke/open-reframe/issues/33) A part of every video | `teil-kurz` |
@@ -18,13 +19,15 @@ State of 2026-12-25, fourth round, and #55 and #56 of 2026-12-26, copied from th
 | [#55](https://github.com/joshuabke/open-reframe/issues/55) Crop back to the centre, buttons at the lower right | `editor-daumen`, `editor-daumen-ganz` (nothing to put back), `editor-daumen-zieht` (no buttons during a drag), `editor-daumen-app`, `editor-daumen-auswahl`, `editor-daumen-320`, `verschieben-alle-zurueck`, `verschieben-einzeln-zurueck` |
 | [#56](https://github.com/joshuabke/open-reframe/issues/56) What Autoframe looks at | `autoframe-bewegung` (the default), `autoframe-sucht` (just switched to people), `autoframe-personen`, `autoframe-nichts` (nothing moves), `autoframe-alle`, `autoframe-alle-wahl` (for all Shots) |
 
-From #55 on the buttons over the picture are at the lower right. The other screens of the editor still show them at the upper right, and `alle-verschieben*` without the button; there `editor-daumen*` and `verschieben-*-zurueck` count. From the bottom: the view, the reset, in Autoframe what it looks at, the interface of an app. So the lower two stay where they are when the view changes. The choice of an app opens up and to the left, messages are beside the buttons. On a screen 320 points wide the title leaves out "von 18". These eight and the six of #56 are not in `design.json`: the canvas takes 48 screens at most, so there they are a design of their own.
+From #55 on the buttons over the picture are at the lower right. The other screens of the editor still show them at the upper right, and `alle-verschieben*` without the button; there `editor-daumen*` and `verschieben-*-zurueck` count. From the bottom: Shot or whole video with the time, the view, the reset, the button of the Mode, the interface of an app. So the others stay where they are when the view or the Mode changes. The bar reaches to the right edge. The choice of an app opens up and to the left, messages are beside the buttons. On a screen 320 points wide the title leaves out "von 18". These screens, `bewegung-*` and `autoframe-*` are not in `design.json`: the canvas takes 48 screens at most, so there they are a design of their own.
 
-In `autoframe-*` the button with the time at the lower right belongs to #52, and "Alle | Ähnliche | Einzeln" and "Zurücksetzen" in the overview to #51 and #55. Autoframe has a new icon without a person in it, in all screens. In `uebersicht*` its card is still the old one; there `autoframe-alle` counts. The reasons for a "?" speak of a "Motiv" and not of a person, because it can be anything that moves: `hinweis-unsicher` shows the old words.
+In `autoframe-*` "Alle | Ähnliche | Einzeln" and "Zurücksetzen" in the overview belong to #51. Autoframe has a new icon without a person in it, in all screens. In `uebersicht*` its card is still the old one; there `autoframe-alle` counts. The reasons for a "?" speak of a "Motiv" and not of a person, because it can be anything that moves: `hinweis-unsicher` shows the old words.
 
 Not drawn: a search that has stopped. The tile then says "Weiter", and a message with "Weitersuchen" is over the picture and at the top of the overview.
 
 "Mehr" in the header of the overview is left out, it has nothing to open yet.
+
+For Movement `bewegung-*` count and no longer `modus-schwenk*` and `modus-zoom`: green is the start, red and dashed the end, the picked box is pale, and there is no line between them. "[" and "]" at the ends of the bar set the time to what is seen and pick that end; filled means picked. The marks on the bar are no buttons, the finger snaps to them. To look at an end without setting it, tap its box. In the Whole View the picture lies above the middle and the buttons below it, in pairs on a low screen. There the app fills them from the lower right corner, also when there are three (`editor-daumen-ganz` at 320 points shows another order), so that none changes its place with the Mode.
 
 Not drawn for Movement: the words for one that is too fast ("Gekürzt, damit es nicht zu schnell wird"), for a Shot that is too short ("Dieser Shot ist zu kurz für eine Bewegung") and while a better one is looked for ("Sucht eine Bewegung, die passt"). No Shot is marked "Bewegung möglich": decided on 2026-12-25 in #6.
 

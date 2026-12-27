@@ -26,11 +26,16 @@ public struct ShotPictures: Sendable {
     public func make(for shots: [Range<Int>], proxy: URL, range: Range<Int>, rate: FrameRate) async throws {
         let films = ProxyFolder(url: proxy)
         var open: (index: Int, generator: AVAssetImageGenerator)?
+        var inHDR = ProxyPictures(proxy: proxy, range: range, rate: rate)
         for shot in shots {
             try Task.checkCancellation()
             let (target, frame) = (file(for: shot), shot.lowerBound + shot.count / 2 - range.lowerBound)
             let (index, position) = frame.quotientAndRemainder(dividingBy: ProxyFolder.pieceLength)
             guard frame >= 0, !target.isThere, films.film(index).isThere else { continue }
+            if films.plan(index)?.isHDR == true {
+                try write(await inHDR.image(of: range.lowerBound + frame, longSide: Self.longSide), to: target)
+                continue
+            }
             if open?.index != index {
                 let generator = AVURLAsset(url: films.film(index)).pictureGenerator(longSide: Self.longSide)
                 (generator.requestedTimeToleranceBefore, generator.requestedTimeToleranceAfter) = (.zero, .zero)

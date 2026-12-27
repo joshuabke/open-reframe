@@ -135,6 +135,7 @@ final class Moving {
 
     /// What is picked goes back to the centre: all Shots but those that were changed alone, or the one.
     func reset() {
+        if kind == .one { project.autoframing.stop(for: shots[picked].frames) }
         change({ $0.allCentred() }, { $0.centred($1) })
         project.notice.say(kind == .all ? "Ausschnitte zurückgesetzt" : "Ausschnitt zurückgesetzt")
     }

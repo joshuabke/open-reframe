@@ -160,6 +160,9 @@ final class Autoframing {
     /// - Parameter shot: the one he looks at.
     func stopMovementSearch(unlessIn shot: Range<Int>? = nil) { if let movementSearch, movementSearch != shot { cancel() } }
 
+    /// The user wants something else for this Shot, so nobody needs what is looked for in it alone.
+    func stop(for shot: Range<Int>) { if run?.wish == .shot(shot) || movementSearch == shot { cancel() } }
+
     /// Nothing has changed until then, so nothing has to be taken back.
     func cancel() {
         work?.cancel()

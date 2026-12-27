@@ -240,6 +240,33 @@ struct SuggestionTests {
         #expect(try Project(json: Data(old.utf8)).shots.map(\.attention) == [.people, .people, nil])
     }
 
+    /// Format 3 has a time for a Movement, but no choice.
+    @Test func aFileOfFormat3() throws {
+        var project = Project.sample(length: 200)
+        project.finishSearch(cuts: [30])
+        let formula = project.formula
+        project.shots = project.shots.withSuggestions([suggestion(0 ..< 30)], since: project.shots)
+            .withMovement(at: 1, with: formula).timed(1, .start, at: 80, with: formula).withCurve(.linear, at: 1)
+        let now = String(decoding: try project.json(), as: UTF8.self)
+        #expect(now.contains(#""version":4"#))
+        let old = now.replacingOccurrences(of: #""version":4"#, with: #""version":3"#).replacingOccurrences(of: #""attention":"movement","#, with: "")
+        let read = try Project(json: Data(old.utf8))
+        #expect(read.shots.map(\.attention) == [.people, nil] && read.shots[0].framing == project.shots[0].framing && read.shots[1] == project.shots[1])
+        // From then on it says so.
+        #expect(try String(decoding: read.json(), as: UTF8.self) == now.replacingOccurrences(of: #""attention":"movement""#, with: #""attention":"people""#))
+    }
+
+    /// Back in the centre there is no "?". The suggestion waits in its Mode, with what Autoframe looked at.
+    @Test func backToTheCentre() throws {
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        let framed = project.shots.withSuggestions([suggestion(0 ..< 30), suggestion(30 ..< 60)], since: project.shots)
+        #expect(framed.map(\.isUnsure) == [true, true, false])
+        #expect(framed.centred(0).map(\.isUnsure) == [false, true, false] && framed.allCentred().allSatisfy { !$0.isUnsure })
+        let again = framed.centred(0).withMode(.autoframe, at: 0)[0]
+        #expect(again.isUnsure && again.attention == .movement && again.framing == framed[0].framing)
+    }
+
     @Test func theFileKeepsThem() throws {
         var project = Project.sample(length: 100)
         project.finishSearch(cuts: [30, 60])

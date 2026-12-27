@@ -21,6 +21,9 @@ extension ShapeStyle where Self == Color {
     /// Around what is picked in a picture, and signs on it.
     static var frame: Color { Color(dark: 0xFFFFFF, light: 0xFFFFFF) }
     static var onFrame: Color { Color(dark: 0x0A0D14, light: 0x0A0D14) }
+    /// The two ends of a Movement.
+    static var movementStart: Color { Color(dark: 0x3DDC84, light: 0x3DDC84) }
+    static var movementEnd: Color { Color(dark: 0xFF6B60, light: 0xFF6B60) }
     static var stage: Color { Color(dark: 0x000000, light: 0x000000) }
     /// Behind a message on top of a picture.
     static var message: Color { Color(dark: 0x141A26, light: 0x141A26).opacity(0.88) }

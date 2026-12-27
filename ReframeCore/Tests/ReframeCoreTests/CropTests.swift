@@ -22,6 +22,12 @@ struct Case: Sendable, CustomTestStringConvertible {
     }
 }
 
+/// A soft Movement over all of `n` frames.
+extension CropFormula {
+    func crop(_ path: CropPath, zoom: Double, at k: Int, of n: Int) -> Crop { crop(Framing(path: path, zoom: zoom), at: k, in: 0 ..< n) }
+    func ends(_ path: CropPath, zoom: Double, of n: Int) -> (start: Crop, end: Crop) { ends(Framing(path: path, zoom: zoom), in: 0 ..< n) }
+}
+
 func isClose(_ a: Crop, _ b: Crop, _ tolerance: Double = 1e-10) -> Bool {
     zip([a.cx, a.cy, a.w, a.h], [b.cx, b.cy, b.w, b.h]).allSatisfy { abs($0 - $1) < tolerance }
 }
@@ -55,6 +61,40 @@ struct CropTests {
     @Test(arguments: cases) func table(_ row: Case) {
         let crop = row.formula.crop(row.path, zoom: row.zoom, at: row.k, of: row.n)
         #expect(isClose(crop, row.expected), "\(crop)")
+    }
+
+    /// When a Movement starts and ends, in frames of its Shot, and how.
+    struct Timed: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        var frame: Int
+        var first: Int?
+        var last: Int?
+        var curve: MovementTiming.Curve
+        var isFar = false
+        var expected: [Double]
+    }
+
+    /// A Shot of 241 frames, 24 a second, that begins at frame 1000. The expected values come from the second program too.
+    static let timed = [
+        Timed(testDescription: "before the start", frame: 20, first: 30, last: 200, curve: .soft, expected: [0.3, 0.5, 0.284765625, 0.9]),
+        Timed(testDescription: "a quarter of its time", frame: 75, first: 30, last: 210, curve: .soft, expected: [0.34140625, 0.49482421875, 0.278215026855, 0.879296875]),
+        Timed(testDescription: "after the end", frame: 240, first: 30, last: 200, curve: .soft, expected: [0.7, 0.45, 0.221484375, 0.7]),
+        Timed(testDescription: "linear, a quarter", frame: 75, first: 30, last: 210, curve: .linear, expected: [0.4, 0.4875, 0.2689453125, 0.85]),
+        Timed(testDescription: "linear, too fast", frame: 0, first: nil, last: 24, curve: .linear, isFar: true, expected: [0.43671875, 0.5, 0.253125, 0.8]),
+        Timed(testDescription: "soft, too fast in its time", frame: 30, first: 30, last: 54, curve: .soft, isFar: true, expected: [0.46625, 0.5, 0.253125, 0.8]),
+        Timed(testDescription: "too short to count", frame: 60, first: 100, last: 113, curve: .soft, expected: [0.34140625, 0.49482421875, 0.278215026855, 0.879296875]),
+        Timed(testDescription: "the shortest", frame: 100, first: 100, last: 114, curve: .soft, expected: [0.4827734375, 0.477153320312, 0.255850296021, 0.80861328125]),
+        Timed(testDescription: "from before the Shot", frame: 5, first: -40, last: 120, curve: .soft, expected: [0.35254424413, 0.493431969484, 0.276452961378, 0.873727877935]),
+        Timed(testDescription: "in another Shot", frame: 60, first: 400, last: 500, curve: .linear, expected: [0.4, 0.4875, 0.2689453125, 0.85]),
+    ]
+
+    @Test(arguments: timed) func timing(_ row: Timed) {
+        let formula = CropFormula(sourceRatio: 16.0 / 9, targetRatio: 9.0 / 16, rate: FrameRate(24))
+        let path = row.isFar ? CropPath(start: KeyCrop(cx: 0.2, cy: 0.5, s: 0.8), end: KeyCrop(cx: 0.8, cy: 0.5, s: 0.8))
+            : CropPath(start: KeyCrop(cx: 0.3, cy: 0.5, s: 0.9), end: KeyCrop(cx: 0.7, cy: 0.45, s: 0.7))
+        let timing = MovementTiming(first: row.first.map { 1000 + $0 }, last: row.last.map { 1000 + $0 }, curve: row.curve)
+        let crop = formula.crop(Framing(path: path, timing: timing), at: 1000 + row.frame, in: 1000 ..< 1241)
+        #expect(isClose(crop, Crop(cx: row.expected[0], cy: row.expected[1], w: row.expected[2], h: row.expected[3])), "\(crop)")
     }
 
     let formula = CropFormula(sourceRatio: 16.0 / 9, targetRatio: 9.0 / 16, rate: FrameRate(25))

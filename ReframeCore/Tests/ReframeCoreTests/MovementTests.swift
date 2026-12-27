@@ -155,6 +155,177 @@ struct MovementTests {
         #expect(editor.project.shots.count == 2 && editor.project.shots[0].framing == before)
     }
 
+    // MARK: Its time
+
+    /// Shot 0 has 150 frames, 25 a second, and 16 are the fewest a Movement gets.
+    private func times(_ list: ShotList, _ index: Int = 0) -> ClosedRange<Int> { list[index].time(with: formula) }
+
+    private func moving(_ first: Int, _ last: Int) -> ShotList {
+        list.withFraming(own, in: .movement, at: 0).timed(0, .start, at: first, with: formula).timed(0, .end, at: last, with: formula)
+    }
+
+    @Test(arguments: [MovementTiming.Curve.soft, .linear]) func beforeAndAfterItTheCropStandsStill(_ curve: MovementTiming.Curve) {
+        let list = moving(30, 120).withCurve(curve, at: 0)
+        let (shot, ends) = (list[0], list[0].ends(with: formula)), crops = shot.frames.map { shot.crop(at: $0, with: formula) }
+        #expect(times(list) == 30 ... 120 && shot.framing.path == own.path && shot.framing.timing.curve == curve)
+        #expect(Set(crops[...30]) == [ends.start] && Set(crops[120...]).count == 1 && isClose(crops[120], ends.end))
+        let steps = (31 ... 120).map { crops[$0].cx - crops[$0 - 1].cx }
+        #expect(steps.allSatisfy { $0 > 0 } && (steps.max()! - steps.min()! < 1e-12) == (curve == .linear))
+    }
+
+    /// The highest speed counts over the new, shorter time, and a linear Movement gets further in it than a soft one.
+    @Test func theHighestSpeedInItsTime() {
+        let across = { (a: Double, b: Double) in list.withFraming(Framing(path: CropPath(start: KeyCrop(cx: a, cy: 0.5, s: 1), end: KeyCrop(cx: b, cy: 0.5, s: 1))), in: .movement, at: 0) }
+        let way = { (list: ShotList) in
+            let ends = list[0].ends(with: formula)
+            return (ends.end.cx - ends.start.cx) / ends.end.w
+        }
+        let far = across(0.2, 0.8), short = far.timed(0, .start, at: 50, with: formula).timed(0, .end, at: 100, with: formula), linear = short.withCurve(.linear, at: 0)
+        #expect(abs(way(far) - 0.5 * 149 / 25 / 1.875) < 1e-12 && far[0].movementLimit(with: formula) == .tooFast)
+        #expect(abs(way(short) - 0.5 * 50 / 25 / 1.875) < 1e-12 && abs(way(linear) - 0.5 * 50 / 25) < 1e-12)
+        for list in [far, short, linear, far.withCurve(.linear, at: 0)] {
+            for frame in 1 ..< 150 {
+                let step = list[0].crop(at: frame, with: formula).cx - list[0].crop(at: frame - 1, with: formula).cx
+                #expect(step / formula.w * 25 <= 0.5 + 1e-9)
+            }
+        }
+        // In the whole Shot there was time for this one.
+        let near = across(0.4, 0.6)
+        #expect(near[0].movementLimit(with: formula) == nil && near.timed(0, .end, at: 40, with: formula)[0].movementLimit(with: formula) == .tooFast)
+    }
+
+    @Test func settingAnEnd() {
+        let (whole, set) = (list.withFraming(own, in: .movement, at: 0), moving(30, 120))
+        let after = { (end: Framing.End, frame: Int) in times(set.timed(0, end, at: frame, with: formula)) }
+        #expect(times(whole) == 0 ... 149 && times(set) == 30 ... 120)
+        // Behind the other one, or too close to it: that one goes to the edge of the Shot.
+        for frame in [106, 120, 130, 134] { #expect(after(.start, frame) == frame ... 149) }
+        for frame in [15, 20, 30, 44] { #expect(after(.end, frame) == 0 ... frame) }
+        #expect(after(.start, 105) == 105 ... 120 && after(.end, 45) == 30 ... 45)
+        // Too close to the edge as well: it stops before it. Outside of the Shot is the edge.
+        #expect(after(.start, 149) == 134 ... 149 && after(.end, 0) == 0 ... 15)
+        #expect(after(.start, -9) == 0 ... 120 && after(.end, 900) == 30 ... 149)
+        // Nothing changes if it is there already, in a short Shot, in another Mode and without a Shot.
+        #expect(whole.timed(0, .start, at: 0, with: formula) == whole && whole.timed(0, .end, at: 149, with: formula) == whole)
+        #expect(set.timed(0, .start, at: 30, with: formula) == set && set.withCurve(.soft, at: 0) == set)
+        let short = list.withFraming(own, in: .movement, at: 1)
+        #expect(short.timed(1, .start, at: 152, with: formula) == short && short.timed(1, .end, at: 152, with: formula) == short)
+        #expect(list.timed(0, .start, at: 30, with: formula) == list && list.withCurve(.linear, at: 0) == list && list.timed(9, .start, at: 30, with: formula) == list)
+    }
+
+    /// A finger on the bar that comes close to a mark goes there.
+    @Test func snapping() {
+        let rate = FrameRate(25)
+        #expect([26, 27, 30, 33, 34].map { (30 ... 120).snapped($0, within: 3, at: rate) } == [26, 30, 30, 30, 34])
+        #expect([75, 117, 118, 122, 149].map { (30 ... 120).snapped($0, within: 2.5, at: rate) } == [75, 117, 120, 120, 149])
+        #expect((30 ... 40).snapped(36, within: 6, at: rate) == 40 && (30 ... 40).snapped(35, within: 6, at: rate) == 30 && (30 ... 45).snapped(31, within: 0, at: rate) == 31)
+        // On the bar of a long Shot it has more than a second to both sides, and still only a quarter of one counts.
+        #expect([1493, 1494, 1506, 1507].map { (1500 ... 2900).snapped($0, within: 32, at: rate) } == [1493, 1500, 1500, 1507])
+        #expect([1484, 1485].map { (1500 ... 2900).snapped($0, within: 32, at: FrameRate(60)) } == [1484, 1500])
+    }
+
+    @Test func eachIsOneStep() {
+        var project = Project.sample(length: 400)
+        project.finishSearch(cuts: [150, 155])
+        var editor = ProjectEditor(project)
+        editor.edit { [formula] in $0.withMovement(at: 0, with: formula) }
+        var steps = [editor.project.shots]
+        editor.edit { [formula] in $0.timed(0, .start, at: 60, with: formula) }
+        steps.append(editor.project.shots)
+        // Both ends change with this one.
+        editor.edit { [formula] in $0.timed(0, .end, at: 40, with: formula) }
+        steps.append(editor.project.shots)
+        editor.edit { $0.withCurve(.linear, at: 0) }
+        steps.append(editor.project.shots)
+        editor.edit { $0.reversed(0) }
+        #expect(times(steps[1]) == 60 ... 149 && times(steps[2]) == 0 ... 40)
+        #expect(editor.project.shots[0].framing.timing == steps[3][0].framing.timing && editor.project.shots != steps[3])
+        for shots in steps.reversed() {
+            editor.undo()
+            #expect(editor.project.shots == shots)
+        }
+        for shots in steps.dropFirst() {
+            editor.redo()
+            #expect(editor.project.shots == shots)
+        }
+    }
+
+    /// Each part goes the whole way in what a Cut leaves of the time, or in all of its Shot if that is too little.
+    @Test(arguments: [
+        (70, 30 ... 69, 70 ... 120), (20, 0 ... 19, 30 ... 120), (40, 0 ... 39, 40 ... 120), (46, 30 ... 45, 46 ... 120), (110, 30 ... 109, 110 ... 149), (130, 30 ... 120, 130 ... 149),
+    ]) func aCutInItsTime(_ cut: Int, _ first: ClosedRange<Int>, _ second: ClosedRange<Int>) {
+        let moving = self.moving(30, 120), split = moving.split(at: cut)
+        #expect(times(split, 0) == first && times(split, 1) == second)
+        for shot in split.prefix(2) {
+            let ends = shot.ends(with: formula)
+            #expect(isClose(shot.crop(at: shot.start, with: formula), ends.start) && isClose(shot.crop(at: shot.end - 1, with: formula), ends.end))
+        }
+        #expect(split.joinedWithNext(0) == moving)
+        // Whoever sets one end keeps the other where he saw it, whatever is stored from before the Cut.
+        if first.count > 16 { #expect(times(split.timed(0, .start, at: first.lowerBound + 1, with: formula)) == first.lowerBound + 1 ... first.upperBound) }
+        if second.count > 16 { #expect(times(split.timed(1, .end, at: second.upperBound - 1, with: formula), 1) == second.lowerBound ... second.upperBound - 1) }
+    }
+
+    @Test func itsTimeInALongerOrShorterShot() {
+        let set = moving(30, 120), whole = list.withFraming(own, in: .movement, at: 0)
+        // Its end stays. Without a time of its own it goes on to the new one.
+        #expect(times(set.joinedWithNext(0)) == 30 ... 120 && times(whole.joinedWithNext(0)) == 0 ... 154)
+        // By another Range.
+        #expect(times(set.fitted(to: 50 ..< 400)) == 50 ... 120 && times(set.fitted(to: 0 ..< 100)) == 30 ... 99 && times(set.fitted(to: 125 ..< 400)) == 125 ... 149)
+    }
+
+    /// As long as the search is running, the last Shot grows and gets Cuts.
+    @Test func itsTimeWhileCutsAreSearched() {
+        var project = Project.sample(length: 900)
+        project.add(FoundShots(range: 0 ..< 900, cuts: [], settled: 250, done: 300))
+        var editor = ProjectEditor(project)
+        editor.edit { [formula] in $0.withMovement(at: 0, with: formula) }
+        editor.edit { [formula] in $0.timed(0, .start, at: 200, with: formula) }
+        #expect(times(editor.project.shots) == 200 ... 299)
+        editor.add(FoundShots(range: 0 ..< 900, cuts: [], settled: 550, done: 600))
+        #expect(times(editor.project.shots) == 200 ... 599)
+        // The last frame there is now is not the last of the Shot, so the end stays there.
+        editor.edit { [formula] in $0.timed(0, .end, at: 599, with: formula) }
+        editor.add(FoundShots(range: 0 ..< 900, cuts: [], settled: 850, done: 890))
+        #expect(times(editor.project.shots) == 200 ... 599)
+        editor.undo()
+        #expect(times(editor.project.shots) == 200 ... 889)
+        editor.redo()
+        editor.add(FoundShots(range: 0 ..< 900, cuts: [870], settled: 900, done: 900))
+        #expect(times(editor.project.shots) == 200 ... 599 && editor.project.shots.count == 2 && editor.project.shots[1].mode == .manual)
+        // A Cut in front of its time leaves nothing of it.
+        project.add(FoundShots(range: 0 ..< 900, cuts: [], settled: 250, done: 300))
+        editor = ProjectEditor(project)
+        editor.edit { [formula] in $0.withMovement(at: 0, with: formula) }
+        editor.edit { [formula] in $0.timed(0, .start, at: 280, with: formula) }
+        editor.add(FoundShots(range: 0 ..< 900, cuts: [270], settled: 550, done: 600))
+        #expect(times(editor.project.shots) == 0 ... 269)
+    }
+
+    /// As long after the first frame, as far as there are frames.
+    @Test func othersGetItsTime() {
+        let start = list.withFraming(own, in: .movement, at: 0).timed(0, .start, at: 30, with: formula).withCurve(.linear, at: 0)
+        #expect(times(start.like(0, for: [155 ..< 400], with: formula), 2) == 185 ... 399)
+        let both = start.timed(0, .end, at: 120, with: formula), other = both.like(0, for: [155 ..< 400], with: formula)
+        #expect(times(other, 2) == 185 ... 275 && other[2].framing.timing.curve == .linear && other[2].framing.path == own.path)
+        #expect(isClose(other[2].crop(at: 200, with: formula), both[0].crop(at: 45, with: formula)))
+        #expect(times(both.likePrevious(1, with: formula), 1) == 150 ... 154)
+        // What counts is what the Shot shows, not what is stored from before a Cut.
+        let split = both.split(at: 70)
+        #expect(times(split.like(0, for: [155 ..< 400], with: formula), 3) == 185 ... 399 && times(split.like(1, for: [155 ..< 400], with: formula), 3) == 155 ... 205)
+    }
+
+    @Test func onlyAMovementHasATime() {
+        let set = moving(30, 120), start = list.withMovement(at: 0, with: formula), mine = start.timed(0, .end, at: 80, with: formula)
+        #expect(set.withFraming(set[0].framing, in: .manual, at: 0)[0].framing == Framing(path: CropPath(still: own.path.start)))
+        // It waits with the ends, and fingers leave it alone.
+        #expect(set.withMode(.manual, at: 0).withMovement(at: 0, with: formula) == set)
+        #expect(times(set.dragged(0, x: 0.05, y: 0, of: .end, with: formula).zoomed(0, to: 1.4).pinched(0, by: 1.1, of: .start)) == 30 ... 120)
+        // What is found is for the whole Shot, and too late for whoever has set a time.
+        #expect(times(start.withMovement(found, for: 0 ..< 150, since: start)) == 0 ... 149)
+        #expect(mine != start && mine.withMovement(found, for: 0 ..< 150, since: start) == mine)
+    }
+
     // MARK: Limits
 
     @Test func whatHoldsItBack() {
@@ -231,7 +402,7 @@ struct MovementTests {
     @Test func amongOthers() {
         let moving = list.withFraming(own, in: .movement, at: 0)
         // Others get both ends and go that way in their own time. For the short one it is less.
-        let result = moving.like(0, for: [150 ..< 155, 155 ..< 400])
+        let result = moving.like(0, for: [150 ..< 155, 155 ..< 400], with: formula)
         #expect([1, 2].allSatisfy { result[$0].mode == .movement && result[$0].framing == own })
         #expect(result[1].movementLimit(with: formula) == .tooShort && result[2].movementLimit(with: formula) == nil)
         // Whoever has chosen a Movement has changed the Shot, so "All Shots" leaves it alone.

@@ -197,7 +197,7 @@ final class AutoframeTests: EditorCase {
     /// Movement if nobody says otherwise. One Shot is switched in the editor and searched at once, all of them only for the
     /// next run.
     func testWhatItLooksAt() throws {
-        launch(file: try video(TestVideo(scenes: [50, 50], pictures: [0: .filmAndDisc("schnitt-a"), 1: .film("schnitt-b")]), named: "Grachtenfilm_final.mov"), holdAutoframe: 1)
+        launch(file: try video(TestVideo(scenes: [50, 150], pictures: [0: .filmAndDisc("schnitt-a"), 1: .film("schnitt-b")]), named: "Grachtenfilm_final.mov"), holdAutoframe: 1)
         try letAutoframeGoOn()
         importVideo()
         overview(2)
@@ -220,6 +220,25 @@ final class AutoframeTests: EditorCase {
         XCTAssert(progress.waitForNonExistence(timeout: 5))
         XCTAssertEqual(attention.label, Self.looksAtMovement)
         XCTAssertEqual(try framed, moving)
+
+        // Back in the centre nobody needs it any more, and the button goes with the Mode.
+        attention.tap()
+        words("Sucht nach Personen")
+        tap("Ausschnitt zurücksetzen")
+        kept("the centre") { $0[0].mode == "manual" && $0[0].cx == 0.5 }
+        XCTAssert(progress.waitForNonExistence(timeout: 5) && attention.waitForNonExistence(timeout: 5))
+        tap("Rückgängig")
+        kept("the disc after undo") { $0 == moving }
+        XCTAssertEqual(attention.label, Self.looksAtMovement)
+
+        // While the video runs on into a Shot in another Mode, the button stays and is dimmed.
+        tap("Abspielen")
+        wait("the next Shot", timeout: 20) { app.buttons["Shot 2"].isSelected }
+        XCTAssert(attention.exists && !attention.isEnabled)
+        tap("Pause")
+        XCTAssert(attention.waitForNonExistence(timeout: 5))
+        tap("Shot 1")
+        XCTAssert(attention.waitForExistence(timeout: 5) && attention.isEnabled)
 
         try letAutoframeGoOn()
         attention.tap()
@@ -536,6 +555,22 @@ final class AutoframeTests: EditorCase {
             if look == .large { app.swipeUp() }
             picture("uebersicht-laeuft-\(look)")
         }
+
+        // The message about it on the narrowest screen, in large text.
+        launch(file: file, holdAutoframe: 2, look: .large, width: 320)
+        openFirstProject()
+        XCTAssert(app.buttons["Shot 1"].waitForExistence(timeout: 20))
+        app.swipeUp()
+        card.tap()
+        wait("the third Shot on a narrow screen", timeout: 60) { progress.label == "Autoframe: Shot 3 von 6" }
+        app.swipeDown()
+        tap("Shot 1")
+        let cancel = app.buttons["Autoframe abbrechen"].firstMatch
+        XCTAssert(cancel.waitForExistence(timeout: 20) && picture.exists)
+        sleep(1)
+        XCTAssertLessThan(cancel.frame.height, 50)
+        XCTAssertLessThanOrEqual(max(cancel.frame.maxX, progress.frame.maxX), app.buttons["bar-switch"].frame.minX)
+        picture("editor-autoframe-laeuft-320")
     }
 
     private func audit() throws {

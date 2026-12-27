@@ -19,8 +19,11 @@ enum TestHooks {
     /// Instead of the picker of Files.
     static var file: URL? { value("FILE").map { URL(filePath: $0, directoryHint: .notDirectory) } }
 
-    /// The smallest iPhone, on a larger one. The value is its width.
-    static var size: CGSize? { value("SMALL").flatMap(Double.init).map { CGSize(width: $0, height: 647) } }
+    /// The smallest iPhone, on a larger one. The value is its width, and "HEIGHT" its height without the bar with the time.
+    static var size: CGSize? {
+        let height = value("HEIGHT").flatMap(Double.init) ?? 647
+        return value("SMALL").flatMap(Double.init).map { CGSize(width: $0, height: height) }
+    }
 
     /// Dark or light, whatever the simulator is set to.
     static var look: ColorScheme? { value("LOOK").map { $0 == "light" ? .light : .dark } }

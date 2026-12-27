@@ -3,12 +3,13 @@
 import ReframeCore
 import SwiftUI
 
-/// At the edge of the picture, only in Autoframe: what it looks at in this Shot. A tap switches and searches at once.
+/// Among the buttons over the picture, only in Autoframe: what it looks at in this Shot. A tap switches and searches at once.
 struct AttentionButton: View {
     let editing: Editing
 
     var body: some View {
         PictureButton(icon: editing.attention.icon) { editing.project.autoframing.switchAttention(in: editing.shot) }
+            .disabled(editing.mode != .autoframe)
             .modifier(AttentionByVoice(attention: editing.attention))
     }
 }

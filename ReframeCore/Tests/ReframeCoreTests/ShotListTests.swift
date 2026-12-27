@@ -154,24 +154,24 @@ struct ShotListTests {
     }
 
     @Test func likeThePreviousShot() {
-        let moving = list.withFraming(movement, in: .movement, at: 0).likePrevious(1)
+        let moving = list.withFraming(movement, in: .movement, at: 0).likePrevious(1, with: formula)
         #expect(moving[1].mode == .movement && moving[1].framing == movement && moving[1].isChangedByHand)
         #expect(moving[1].frames == list[1].frames && moving[1].framing(in: .manual) == .centred)
-        let suggested = list.suggested(still(0.6), at: 0).likePrevious(1)
+        let suggested = list.suggested(still(0.6), at: 0).likePrevious(1, with: formula)
         #expect(suggested[1].mode == .manual && suggested[1].framing == still(0.6))
         #expect(suggested[1].framing(in: .autoframe) == nil)
-        #expect(list.likePrevious(0) == list && list.likePrevious(4) == list)
+        #expect(list.likePrevious(0, with: formula) == list && list.likePrevious(4, with: formula) == list)
     }
 
     @Test func likeAnotherShot() {
         let edited = list.suggested(still(0.7, zoom: 1.5), at: 0).withFraming(movement, in: .movement, at: 1).dragged(3, x: 0.1, y: 0, with: formula)
         #expect(edited.map(\.frames) == [10 ..< 30, 30 ..< 31, 31 ..< 60, 60 ..< 100])
         // The last one no longer exists, and nobody can be like himself.
-        let result = edited.like(0, for: [60 ..< 100, 31 ..< 60, 10 ..< 30, 30 ..< 40])
+        let result = edited.like(0, for: [60 ..< 100, 31 ..< 60, 10 ..< 30, 30 ..< 40], with: formula)
         #expect(result[0] == edited[0] && result[1] == edited[1])
         for index in [2, 3] { #expect(result[index].mode == .manual && result[index].framing == edited[0].framing && result[index].isChangedByHand) }
-        #expect(edited.like(1, for: [31 ..< 60])[2].framing == edited[1].framing)
-        #expect(edited.like(4, for: [31 ..< 60]) == edited && edited.like(0, for: []) == edited)
+        #expect(edited.like(1, for: [31 ..< 60], with: formula)[2].framing == edited[1].framing)
+        #expect(edited.like(4, for: [31 ..< 60], with: formula) == edited && edited.like(0, for: [], with: formula) == edited)
     }
 
     @Test func backToTheCentre() {

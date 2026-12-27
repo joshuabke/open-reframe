@@ -7,9 +7,6 @@ import SwiftUI
 extension Editing {
     var mode: Mode { shot.mode }
 
-    /// Autoframe is looking at this Shot.
-    private var isBeingFramed: Bool { project.autoframing.run?.wish == wish || isMovementSearched }
-
     /// The Shot has just been switched to Movement, and a better one is looked for.
     var isMovementSearched: Bool { project.autoframing.movementSearch == shot.frames }
 
@@ -20,7 +17,7 @@ extension Editing {
 
     func choose(_ mode: Mode) {
         // Who chooses another Mode does not want the suggestion any more.
-        if mode != .autoframe, mode != self.mode, isBeingFramed { project.autoframing.cancel() }
+        if mode != .autoframe, mode != self.mode { project.autoframing.stop(for: shot.frames) }
         switch mode {
         case .autoframe where shot.hasSuggestion: change { [index] in $0.withMode(.autoframe, at: index) }
         case .autoframe: project.autoframing.start(wish)
@@ -37,7 +34,7 @@ extension Editing {
 
     /// - Parameter start: the first frame of the Shot whose Crop the others get.
     func apply(from start: Int, to others: [Range<Int>]) {
-        change { shots in shots.index(at: start).map { shots.like($0, for: others) } ?? shots }
+        change { [formula = project.project.formula] shots in shots.index(at: start).map { shots.like($0, for: others, with: formula) } ?? shots }
         say("Auf \(Texts.shots(others.count)) angewendet.")
     }
 }

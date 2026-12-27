@@ -61,9 +61,10 @@ class AppCase: XCTestCase {
     /// - Parameter holdSaving: Photos gets the film only when there is a file here.
     /// - Parameter holdAutoframe: Shots after which Autoframe stands still until it is cancelled or `autoframeGoOn` exists.
     /// - Parameter width: of the screen, in points. Otherwise the look decides.
+    /// - Parameter height: of a screen with a width, without the bar with the time.
     func launch(
         file: URL? = nil, stall: String? = nil, hold: Int? = nil, breakSearch: Int? = nil, brake: Bool = false, holdExport: Int? = nil,
-        holdSaving: URL? = nil, holdAutoframe: Int? = nil, look: Look = .dark, width: Int? = nil
+        holdSaving: URL? = nil, holdAutoframe: Int? = nil, look: Look = .dark, width: Int? = nil, height: Int? = nil
     ) {
         guard !hasFailed else { return }
         app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
@@ -79,6 +80,7 @@ class AppCase: XCTestCase {
         app.launchEnvironment["REFRAME_HOLD_AUTOFRAME"] = holdAutoframe.map(String.init)
         app.launchEnvironment["REFRAME_AUTOFRAME_GO_ON"] = autoframeGoOn.path(percentEncoded: false)
         app.launchEnvironment["REFRAME_SMALL"] = (width ?? (look == .small ? 375 : nil)).map(String.init)
+        app.launchEnvironment["REFRAME_HEIGHT"] = height.map(String.init)
         if look == .large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] }
         app.launchEnvironment["REFRAME_LOOK"] = look == .light ? "light" : "dark"
         app.launch()
@@ -127,6 +129,11 @@ class AppCase: XCTestCase {
     func importVideo(line: UInt = #line) {
         tap("Aus Dateien wählen", line: line)
         tap("Weiter", timeout: Self.firstVideo, line: line)
+        let other = app.buttons["Anderes Video"].firstMatch
+        if !hasFailed, !other.waitForNonExistence(timeout: 5) {
+            lost("weiter")
+            if other.exists { tap("Weiter", line: line) }
+        }
     }
 
     /// The video at the top of the Library.
@@ -137,14 +144,20 @@ class AppCase: XCTestCase {
         card.tap()
     }
 
+    /// Whether the condition holds before the time is up. That is no failure.
+    func happens(within timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let end = Date.now + timeout
+        while !condition() {
+            if Date.now > end { return false }
+            RunLoop.current.run(until: .now + 0.2)
+        }
+        return true
+    }
+
     /// Waits until the condition holds.
     func wait(_ what: String, timeout: TimeInterval = 60, line: UInt = #line, until condition: () -> Bool) {
         guard !hasFailed else { return }
-        let end = Date.now + timeout
-        while !condition() {
-            if Date.now > end { return XCTFail("\(what) did not happen", line: line) }
-            RunLoop.current.run(until: .now + 0.2)
-        }
+        if !happens(within: timeout, condition) { XCTFail("\(what) did not happen", line: line) }
     }
 
     /// The first piece is there, so the editor has opened by itself. From there to the overview once the search is over.
@@ -153,8 +166,8 @@ class AppCase: XCTestCase {
         // Right after the app is back on screen the simulator may lose a tap. The picture tells when that happened.
         let button = app.buttons["Alle Shots"].firstMatch
         if !hasFailed, !button.waitForNonExistence(timeout: 5) {
-            picture("tipp-verloren")
-            button.tap()
+            lost("tipp")
+            if button.exists { button.tap() }
         }
         wait("the end of the search", timeout: 180, line: line) { app.staticTexts["\(count) Shots"].exists && !isSearching }
     }
@@ -171,6 +184,16 @@ class AppCase: XCTestCase {
     }
 
     func picture(_ name: String) { if !hasFailed { attach(name) } }
+
+    /// The simulator sometimes loses a touch (#41), and the test repeats it. The picture says which one, and CI warns. If the
+    /// simulator did not break it off (`touches.log`), or it is always the same touch, the app is probably at fault.
+    func lost(_ touch: String) {
+        guard !hasFailed else { return }
+        lostTouches += 1
+        attach("verloren-\(touch)-\(lostTouches)-\(name)")
+    }
+
+    private var lostTouches = 0
 
     /// Of the whole screen: the app may not be running any more, and asking it then never ends.
     private func attach(_ name: String) {
