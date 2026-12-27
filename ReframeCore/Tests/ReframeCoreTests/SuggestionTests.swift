@@ -231,7 +231,7 @@ struct SuggestionTests {
 
         // Nothing was found: the Crop stays, but that is what he asked for.
         editor = ProjectEditor(project)
-        editor.suggest(AutoframeResult(attention: .people, withoutSubject: [0 ..< 30]), since: project.shots, asked: 0 ..< 30)
+        _ = editor.suggest(AutoframeResult(attention: .people, withoutSubject: [0 ..< 30]), since: project.shots, asked: 0 ..< 30)
         #expect(editor.project.shots[0].attention == .people && editor.project.shots[0].framing == project.shots[0].framing && editor.canUndo)
 
         // In a file from before there was a choice people came first.
