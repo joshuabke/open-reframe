@@ -56,11 +56,18 @@ final class TutorialTests: AppCase {
         launch(tutorial: true, still: true)
         text("Deine Videos")
         XCTAssertFalse(app.buttons["Überspringen"].exists)
+        XCTAssertFalse(app.cells.buttons[Self.help].exists)
         picture("tutorial-start-wieder")
         tap(Self.help)
         card(1)
         tap("Überspringen")
         text("Deine Videos")
+        // Very large text needs the room, so the way to the tutorial scrolls with the videos.
+        launch(tutorial: true, still: true, look: .large)
+        XCTAssert(app.cells.buttons[Self.help].waitForExistence(timeout: 20))
+        picture("tutorial-start-wieder-large")
+        openFirstProject()
+        inOverview()
     }
 
     /// Every card as it is with "Reduce Motion", and once as they move.

@@ -69,9 +69,11 @@ private struct VideoList<Bottom: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             // Stays in reach, however many videos there are.
-            Brand(openTutorial: openTutorial).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.margin).padding(.top, 6)
+            if !typeSize.isAccessibilitySize { brand.padding(.horizontal, Look.margin) }
             List {
                 Group {
+                    // Very large text would leave no room for the list, so there everything scrolls.
+                    if typeSize.isAccessibilitySize { brand }
                     Title("Deine Videos").padding(EdgeInsets(top: 18, leading: 0, bottom: 13, trailing: 0))
                     ForEach(entries) { entry in
                         VideoCard(entry: entry, open: { open(entry) })
@@ -80,7 +82,6 @@ private struct VideoList<Bottom: View>: View {
                                 Button("Löschen", role: .destructive) { delete(entry) }
                             }
                     }
-                    // Very large text would leave no room for the list.
                     if typeSize.isAccessibilitySize { buttons.padding(.top, 13) }
                 }
                 .listRowInsets(EdgeInsets(top: 0, leading: Look.margin, bottom: 0, trailing: Look.margin))
@@ -94,6 +95,10 @@ private struct VideoList<Bottom: View>: View {
         }
         .foregroundStyle(.text)
         .background(.ground)
+    }
+
+    private var brand: some View {
+        Brand(openTutorial: openTutorial).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
     }
 
     private var buttons: some View {
@@ -110,6 +115,7 @@ private struct VideoCard: View {
         case .project(let project):
             Button(action: open) { card(name: project.name, Self.state(of: project, isExported: entry.hasExport), isOpenable: true) }
                 .buttonStyle(.tap)
+                .accessibilityIdentifier("video")
         case .unreadable(let name, let isNewer):
             card(
                 name: name ?? "Unbekanntes Video",

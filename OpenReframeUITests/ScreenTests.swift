@@ -68,7 +68,7 @@ final class ScreenTests: AppCase {
         )
         for look in Look.allCases {
             launch(file: file, look: look)
-            if folders.isEmpty { tap("Aus Dateien wählen") } else { app.cells.buttons.firstMatch.tap() }
+            if folders.isEmpty { tap("Aus Dateien wählen") } else { firstCard.tap() }
             text("Welchen Teil brauchst du?")
             XCTAssert(app.buttons["Teil abspielen"].waitForExistence(timeout: 20))
             sleep(2)
@@ -83,7 +83,7 @@ final class ScreenTests: AppCase {
         let file = try video(TestVideo(scenes: Array(repeating: 140, count: 15)), named: "Grachtenfilm_final.mov")
         for look in Look.allCases {
             launch(file: file, look: look)
-            if folders.isEmpty { tap("Aus Dateien wählen") } else { app.cells.buttons.firstMatch.tap() }
+            if folders.isEmpty { tap("Aus Dateien wählen") } else { firstCard.tap() }
             text("Alles oder nur ein Teil?")
             XCTAssert(app.buttons["Teil abspielen"].waitForExistence(timeout: 20))
             sleep(2)
@@ -92,7 +92,7 @@ final class ScreenTests: AppCase {
             text("Deine Videos")
         }
         launch(stall: "video", hold: 100)
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         text("Ausgewählt: das ganze Video")
         picture("teil-kurz-noch-nicht-offen")
         XCTAssertFalse(app.buttons["Teil abspielen"].exists)

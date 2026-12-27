@@ -25,7 +25,7 @@ From #55 on the buttons over the picture are at the lower right. The other scree
 
 From #51 on "Alle | Ähnliche | Einzeln" is in the header of the overview, also while Crops are moved. `uebersicht`, `uebersicht-autoframe`, `uebersicht-suche` and `alle-verschieben*` are from before; there `uebersicht-a-*` and `verschieben-*-zurueck` count. In "Ähnliche" the app does what `gruppen-direkt` shows. The names of the Shots in one Group and the picture of "Wohin gehört …?" are examples.
 
-The six cards of the tutorial move, with the times at the top of each file. The app draws them from the same times, see `OpenReframe/Tutorial`; with "Reduce Motion" both show one still picture. For the first screen `tutorial-start` and `tutorial-start-wieder` count, `start` and `start-wieder` have the old words and no way to the tutorial. In the app the name and that button stay at the top while the videos scroll. The line about the pictures on the first card is only in the app.
+The six cards of the tutorial move, with the times at the top of each file. The app draws them from the same times, see `OpenReframe/Tutorial`; with "Reduce Motion" both show one still picture. For the first screen `tutorial-start` and `tutorial-start-wieder` count, `start` and `start-wieder` have the old words and no way to the tutorial. In the app the name and that button stay at the top while the videos scroll, except with very large text. The line about the pictures on the first card is only in the app.
 
 Autoframe has a new icon without a person in it, in all screens. The reasons for a "?" speak of a "Motiv" and not of a person, because it can be anything that moves: `hinweis-unsicher` shows the old words.
 

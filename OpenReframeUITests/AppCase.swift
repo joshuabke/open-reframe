@@ -141,10 +141,13 @@ class AppCase: XCTestCase {
         }
     }
 
+    /// Not just the first button of the list: with very large text the way to the tutorial is in it too, above the videos.
+    var firstCard: XCUIElement { app.cells.buttons.matching(identifier: "video").firstMatch }
+
     /// The video at the top of the Library.
     func openFirstProject(line: UInt = #line) {
         guard !hasFailed else { return }
-        let card = app.cells.buttons.firstMatch
+        let card = firstCard
         XCTAssert(card.waitForExistence(timeout: 20), "no video in the Library", line: line)
         card.tap()
     }

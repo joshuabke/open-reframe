@@ -183,7 +183,7 @@ final class SearchTests: EditorCase {
         tap("Zurück")
         text("Deine Videos")
         guard !hasFailed else { return }
-        app.cells.buttons.firstMatch.swipeLeft()
+        firstCard.swipeLeft()
         tap("Löschen")
         text("Lade ein Video")
         sleep(3)
