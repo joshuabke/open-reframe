@@ -10,6 +10,8 @@ struct EditorScreen: View {
     let editing: Editing
     @State private var sheet: Sheet?
     @State private var isChoosingOverlay = false
+    /// Of the black area with the picture.
+    @State private var stage = CGSize.zero
 
     private enum Sheet: String, Identifiable {
         case more, cut, similar
@@ -62,21 +64,37 @@ struct EditorScreen: View {
                     name: editing.nameOfCrop, zoom: editing.zoom, crop: editing.cropToMove,
                     move: editing.move, zoomBy: editing.zoom(by:), reset: editing.resetZoom
                 ))
+                // Like a tap on a box, which sets nothing.
+                .accessibilityActions {
+                    if editing.isMovementOpen {
+                        Button("Start wählen") { editing.pick(.start) }
+                        Button("Ende wählen") { editing.pick(.end) }
+                        Button("Start und Ende zusammen wählen") { editing.pick(nil) }
+                    }
+                }
                 .accessibilityIdentifier("picture")
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { stage = $0 }
         .overlay(alignment: .top) { EndTag(editing: editing) }
         .overlay(alignment: .topLeading) { zoomChip }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
                 // Beside each other, so that no message covers the buttons or moves them away from the thumb.
                 HStack(alignment: .bottom, spacing: 0) {
-                    messages.frame(maxWidth: .infinity)
-                    buttons.padding(.trailing, 4).modifier(HiddenWhileDragging(editing: editing))
+                    messages.frame(maxWidth: .infinity, alignment: .leading)
+                    ThumbButtons(editing: editing, isInPairs: isLow, isChoosingOverlay: $isChoosingOverlay)
+                        .anchorPreference(key: OverlayChoosing.Place.self, value: .bounds) { $0 }
+                        .padding(.trailing, 4).modifier(HiddenWhileDragging(editing: editing))
                 }
                 PlayBar(editing: editing).modifier(HiddenWhileDragging(editing: editing))
             }
         }
         .overlay { if editing.player.isBroken { broken } }
+    }
+
+    /// One above the other the buttons would reach into the whole picture. One that leaves room at its sides is not reached.
+    private var isLow: Bool {
+        editing.look == .whole && stage.height <= 460 && project.project.source.aspectRatio * stage.height > stage.width
     }
 
     /// The zoom in numbers, as soon as there is some. A tap sets it back.
@@ -98,7 +116,7 @@ struct EditorScreen: View {
     }
 
     private var messages: some View {
-        VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
             words
             if let problem = project.searchProblem {
                 SearchProblemMessage(project: project, problem: problem).modifier(HiddenWhileDragging(editing: editing))
@@ -110,27 +128,11 @@ struct EditorScreen: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
-    /// For the thumb, right above the bar. The one that is not always there is at the top, so the others stay where they are.
-    private var buttons: some View {
-        VStack(spacing: 2) {
-            if editing.canShowOverlay { OverlayButton(editing: editing, isChoosing: $isChoosingOverlay) }
-            PictureButton(icon: .iconReset, action: editing.centre).disabled(!editing.canCentre).accessibilityLabel("Ausschnitt zurücksetzen")
-            lookButton
-        }
-        .anchorPreference(key: OverlayChoosing.Place.self, value: .bounds) { $0 }
-    }
-
-    private var lookButton: some View {
-        let isWhole = editing.look == .whole
-        return PictureButton(icon: isWhole ? .iconFinished : .iconWhole) { editing.look = isWhole ? .finished : .whole }
-            .accessibilityLabel(isWhole ? "Fertiges Bild zeigen" : "Ganzes Bild zeigen")
-    }
-
     @ViewBuilder private var words: some View {
         if let notice = project.notice.text {
-            NoticeLabel(text: notice)
+            bubble { Text(verbatim: notice) }
         } else if let message = editing.message {
-            HStack(spacing: 8) {
+            bubble {
                 switch message {
                 case .edge:
                     Icon(.iconEdge, size: 18)
@@ -152,15 +154,19 @@ struct EditorScreen: View {
                     WaitingWords(project: project)
                 }
             }
+        }
+    }
+
+    private func bubble(@ViewBuilder _ words: () -> some View) -> some View {
+        HStack(spacing: 8) { words() }
             .lettering(.message)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, 12).padding(.vertical, 7)
             .foregroundStyle(.overPicture)
             .background(.message, in: .rect(cornerRadius: 10))
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
-        }
     }
 
     private var broken: some View {

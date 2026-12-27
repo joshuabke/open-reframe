@@ -253,19 +253,21 @@ extension ShotList {
     }
 
     /// Mode and Crop of the Shot before.
-    public func likePrevious(_ index: Int) -> ShotList {
-        shots.indices.contains(index) ? like(index - 1, for: [shots[index].frames]) : self
+    public func likePrevious(_ index: Int, with formula: CropFormula) -> ShotList {
+        shots.indices.contains(index) ? like(index - 1, for: [shots[index].frames], with: formula) : self
     }
 
     /// Gives other Shots Mode and Crop of this one, as if each had been changed by hand. Its suggestion belongs to its own
-    /// pictures, so Autoframe becomes Manual.
+    /// pictures, so Autoframe becomes Manual. A Movement starts and ends as long after the first frame as in this one.
     /// - Parameter others: their frames. Those that no longer exist do not count.
-    public func like(_ index: Int, for others: [Range<Int>]) -> ShotList {
+    public func like(_ index: Int, for others: [Range<Int>], with formula: CropFormula) -> ShotList {
         guard shots.indices.contains(index) else { return self }
         let one = shots[index]
         return others.reduce(self) { list, frames in
             guard let other = list.index(of: frames), other != index else { return list }
-            return list.changed(other) { $0.set(one.framing, in: one.mode == .autoframe ? .manual : one.mode, unknown: one.unknown(in: one.mode)) }
+            var framing = one.framing
+            framing.timing = framing.timing.moved(from: one.frames, to: frames, with: formula)
+            return list.changed(other) { $0.set(framing, in: one.mode == .autoframe ? .manual : one.mode, unknown: one.unknown(in: one.mode)) }
         }
     }
 
@@ -298,9 +300,27 @@ extension ShotList {
         return changed(index) { $0.set(Framing(path: found), in: .movement, unknown: nil) }
     }
 
-    /// Start and end change places.
-    public func reversed(_ index: Int) -> ShotList {
-        changed(index) { if $0.mode == .movement { $0.set($0.framing.reversed, in: .movement, unknown: $0.unknown(in: .movement)) } }
+    /// Start and end change places. Their times stay.
+    public func reversed(_ index: Int) -> ShotList { moved(index) { $0.reversed } }
+
+    /// The Movement starts or ends at this frame, see `Framing.timed`.
+    public func timed(_ index: Int, _ end: Framing.End, at frame: Int, with formula: CropFormula) -> ShotList {
+        guard shots.indices.contains(index) else { return self }
+        let (frames, isOpen) = (shots[index].frames, index == shots.count - 1 && !rest.isEmpty)
+        return moved(index) { $0.timed(end, at: frame, in: frames, isOpen: isOpen, with: formula) }
+    }
+
+    public func withCurve(_ curve: MovementTiming.Curve, at index: Int) -> ShotList {
+        moved(index) {
+            var framing = $0
+            framing.timing.curve = curve
+            return framing
+        }
+    }
+
+    /// Changes the Movement of a Shot, if that is its Mode.
+    private func moved(_ index: Int, _ change: (Framing) -> Framing) -> ShotList {
+        changed(index) { if $0.mode == .movement { $0.set(change($0.framing), in: .movement, unknown: $0.unknown(in: .movement)) } }
     }
 }
 

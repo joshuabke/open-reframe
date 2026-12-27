@@ -283,7 +283,7 @@ struct CropChoice {
     }
 
     private func place(_ path: CropPath, at frame: Int) -> (centre: Double, size: Double) {
-        let crop = formula.crop(path, zoom: 1, at: frame, of: count)
+        let crop = formula.crop(Framing(path: path), at: frame, in: 0 ..< count)
         return axis == .x ? (crop.cx, crop.w) : (crop.cy, crop.h)
     }
 

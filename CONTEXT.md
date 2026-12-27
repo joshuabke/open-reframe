@@ -14,11 +14,11 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Cut | Schnitt | The first frame of a new Shot, as a frame number. Never seconds. |
 | Crop | Ausschnitt | The part of the Source that is visible in one frame, in the target ratio. |
 | Key Crop | Start, Ende | A stored Crop: centre `cx`, `cy`, 0 to 1, and size `s`. `s` is the share of the largest Crop that fits. In a Movement it can be above 1 at each end, see the formula. |
-| Path | | Start and end Key Crop plus the easing curve. A still Shot has equal ends. `CropPath` in code, because SwiftUI has a `Path`. |
+| Path | | Start and end Key Crop. A still Shot has equal ends. `CropPath` in code, because SwiftUI has a `Path`. |
 | Zoom Factor | Zoom | One number per Mode of a Shot that scales the Path without changing what is stored. |
 | Framing | | Path and Zoom Factor of one Mode of a Shot. What the fingers change. |
 | Mode | Bildmodus | Manual (Manuell), Autoframe or Movement (Bewegung). Each Mode keeps its own Path. A new Shot starts in Manual. |
-| Movement | Bewegung | The Mode with two different Key Crops. Moving and zooming are one thing, not two Modes. |
+| Movement | Bewegung | The Mode with two different Key Crops. Moving and zooming are one thing, not two Modes. It has a time, the frames in which it goes from one to the other, and a curve: soft (Weich) or linear (Linear). |
 | Confidence | ? | How sure a suggestion is, 0 to 1. Low means a still Crop and a "?": there is probably a better place. |
 | Subject | Motiv | Who or what a suggestion keeps inside: a face, else a person, else something that moves. A Shot without one keeps its Mode and its Crop. |
 | Doubt | | A reason why the Confidence is not higher, such as "only one of two people fits". |

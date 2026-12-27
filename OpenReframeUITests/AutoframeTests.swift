@@ -470,7 +470,7 @@ final class AutoframeTests: EditorCase {
         XCTAssert(cancel.waitForExistence(timeout: 20) && picture.exists)
         sleep(1)
         XCTAssertLessThan(cancel.frame.height, 50)
-        XCTAssertLessThanOrEqual(max(cancel.frame.maxX, progress.frame.maxX), app.buttons["Ganzes Bild zeigen"].frame.minX)
+        XCTAssertLessThanOrEqual(max(cancel.frame.maxX, progress.frame.maxX), app.buttons["bar-switch"].frame.minX)
         picture("editor-autoframe-laeuft-320")
     }
 

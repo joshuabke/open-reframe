@@ -5,10 +5,30 @@
 public struct Framing: Codable, Hashable, Sendable {
     public var path: CropPath
     public var zoom: Double
+    /// Only a Movement has one that is not the default.
+    public var timing: MovementTiming
 
-    public init(path: CropPath, zoom: Double = 1) {
+    public init(path: CropPath, zoom: Double = 1, timing: MovementTiming = MovementTiming()) {
         self.path = path
         self.zoom = zoom
+        self.timing = timing
+    }
+
+    private enum CodingKeys: CodingKey { case path, zoom, timing }
+
+    /// Files from before a Movement had a time do not name one: it goes over the whole Shot, with a soft start and stop.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        path = try values.decode(CropPath.self, forKey: .path)
+        zoom = try values.decode(Double.self, forKey: .zoom)
+        timing = try values.decodeIfPresent(MovementTiming.self, forKey: .timing) ?? MovementTiming()
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(path, forKey: .path)
+        try values.encode(zoom, forKey: .zoom)
+        if timing != MovementTiming() { try values.encode(timing, forKey: .timing) }
     }
 
     public enum End: Sendable { case start, end }

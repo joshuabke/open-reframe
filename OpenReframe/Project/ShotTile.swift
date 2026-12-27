@@ -74,7 +74,7 @@ struct ShotPicture: View {
         // The whole picture lies behind, moved and sized so that the Crop fills the tile.
         GeometryReader { tile in
             let formula = project.project.formula
-            let crop = formula.crop(framing.path, zoom: framing.zoom, at: frames.count / 2, of: frames.count)
+            let crop = formula.crop(framing, at: frames.lowerBound + frames.count / 2, in: frames)
             let (width, height) = (tile.size.width / crop.w, tile.size.height / crop.h)
             StoredPicture(file: project.pictures.file(for: project.framesOfPicture(frames)), version: project.picturesVersion, longSide: longSide)
                 // Another Shot never shows the picture of this one.

@@ -34,7 +34,7 @@ extension Editing {
 
     /// - Parameter start: the first frame of the Shot whose Crop the others get.
     func apply(from start: Int, to others: [Range<Int>]) {
-        change { shots in shots.index(at: start).map { shots.like($0, for: others) } ?? shots }
+        change { [formula = project.project.formula] shots in shots.index(at: start).map { shots.like($0, for: others, with: formula) } ?? shots }
         say("Auf \(Texts.shots(others.count)) angewendet.")
     }
 }
