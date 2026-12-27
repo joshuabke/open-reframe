@@ -42,6 +42,29 @@ jobs:
             echo "::error::A test was cancelled before its end."
             exit 1
           fi
+      # If the test process itself died: where, with all its threads. The system takes a moment to write that down.
+      - name: Crash reports
+        if: failure()
+        working-directory: .
+        run: |
+          mkdir -p .build/crashes
+          for _ in $(seq 15); do
+            if compgen -G "$HOME/Library/Logs/DiagnosticReports/*.ips" > /dev/null; then break; fi
+            sleep 2
+          done
+          sleep 5
+          find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -exec cp {} .build/crashes/ \;
+          for report in .build/crashes/swiftpm-testing-helper*.ips; do
+            if [[ ! -e "$report" ]]; then echo "none of the test process"; break; fi
+            tail -n +2 "$report" | jq -r '.usedImages as $images | .exception, .termination, (.threads[] | select(.triggered) |
+              .queue, (.frames[] | "\($images[.imageIndex].name) \(.symbol) \(.sourceFile):\(.sourceLine)"))'
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: crashes
+          path: .build/crashes
+          if-no-files-found: ignore
       - name: Build for iOS
         run: xcodebuild build -quiet -scheme ReframeCore -destination generic/platform=iOS -derivedDataPath .build/ios
       # As it ships: optimised and without the switches for the tests. Here, because this job is done before the others.

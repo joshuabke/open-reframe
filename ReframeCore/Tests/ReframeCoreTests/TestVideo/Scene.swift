@@ -71,14 +71,23 @@ struct Painter {
     /// Of the video. Only stills are turned against it.
     var rotation = 0
 
-    func draw(_ number: Int, into buffer: CVPixelBuffer) {
-        CVPixelBufferLockBaseAddress(buffer, [])
+    /// On a busy CI runner there was now and then nothing to draw into (issue 27). The error says what the buffer was like.
+    func draw(_ number: Int, into buffer: CVPixelBuffer) throws {
+        let locked = CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        let context = CGContext(
-            data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.itur_709)!,
+        let (base, space) = (CVPixelBufferGetBaseAddress(buffer), CGColorSpace(name: CGColorSpace.itur_709))
+        // Without an address the context would draw into memory of its own, and the video would be wrong.
+        guard let base, let space, let context = CGContext(
+            data: base, width: width, height: height, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: space,
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        )!
+        ) else {
+            throw TestVideo.Failure(description: """
+            cannot draw picture \(number) with \(width)x\(height): lock \(locked), address \(base.map { "\($0)" } ?? "none"), \
+            buffer \(CVPixelBufferGetWidth(buffer))x\(CVPixelBufferGetHeight(buffer)) format \(CVPixelBufferGetPixelFormatType(buffer)), \
+            \(CVPixelBufferGetBytesPerRow(buffer)) bytes per row, \(CVPixelBufferGetDataSize(buffer)) in all, \
+            \(space == nil ? "no colour space" : "colour space there"), \(ProcessState())
+            """)
+        }
         // Origin at the upper left, in units of the picture.
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: CGFloat(width), y: -CGFloat(height))

@@ -17,7 +17,7 @@ struct CutSearchTests {
         CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
         let painter = Painter(width: width, height: height, scenes: scenes, isNumbered: false)
         return (0 ..< scenes.reduce(0) { $0 + $1.length }).flatMap { number in
-            painter.draw(number, into: buffer!)
+            try! painter.draw(number, into: buffer!)
             return Array(repeating: SmallPicture(drawn: buffer!), count: repeats[number % repeats.count])
         }
     }

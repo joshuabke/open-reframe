@@ -106,6 +106,19 @@ private func change(_ before: CVPixelBuffer, _ now: CVPixelBuffer) throws -> Pic
     }
 }
 
+/// A picture whose pixels are not in memory is an error, not the end of the app.
+@Test func aPictureWithoutMemoryIsAnError() throws {
+    var (planes, sides, strides) = ([UnsafeMutableRawPointer?](repeating: nil, count: 2), [64, 32], [64, 64])
+    var (heights, made) = (sides, CVPixelBuffer?.none)
+    CVPixelBufferCreateWithPlanarBytes(
+        nil, 64, 64, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, 0, 2, &planes, &sides, &heights, &strides, nil, nil, nil, &made
+    )
+    let picture = try #require(made)
+    #expect(throws: CocoaError.self) { try GrayPicture.lock(picture, .readOnly) }
+    #expect(throws: CocoaError.self) { try GrayPicture(picture, turn: upright) }
+    #expect(throws: CocoaError.self) { try SmallPicture(picture) }
+}
+
 /// The same way as the transform with which the Proxy is stored.
 @Test(arguments: [0, 90, 180, 270], [false, true]) func turningMatchesTheProxy(_ rotation: Int, _ isMirrored: Bool) {
     var facts = Project.sample().source

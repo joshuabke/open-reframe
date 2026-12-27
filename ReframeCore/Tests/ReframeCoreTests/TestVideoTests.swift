@@ -11,13 +11,23 @@ struct TestVideoTests {
         let pictures = [a, b].map { number -> [UInt8] in
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, 160, 90, kCVPixelFormatType_32BGRA, nil, &buffer)
-            Painter(width: 160, height: 90, scenes: scenes, isNumbered: false).draw(number, into: buffer!)
+            try! Painter(width: 160, height: 90, scenes: scenes, isNumbered: false).draw(number, into: buffer!)
             CVPixelBufferLockBaseAddress(buffer!, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(buffer!, .readOnly) }
             let base = CVPixelBufferGetBaseAddress(buffer!)!, stride = CVPixelBufferGetBytesPerRow(buffer!)
             return (0 ..< 90).flatMap { y in (0 ..< 160).map { base.load(fromByteOffset: y * stride + 4 * $0 + 1, as: UInt8.self) } }
         }
         return zip(pictures[0], pictures[1]).reduce(0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(160 * 90)
+    }
+
+    /// A picture that cannot be drawn is an error of one test and says why. It must not end all the others.
+    @Test func whatCannotBeDrawnSaysWhy() throws {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 160, 90, kCVPixelFormatType_32BGRA, nil, &buffer)
+        let small = try #require(buffer), painter = Painter(width: 320, height: 180, scenes: [Scene(length: 1)], isNumbered: false)
+        let error = #expect(throws: TestVideo.Failure.self) { try painter.draw(0, into: small) }
+        let text = try #require(error).description
+        #expect(text.contains("320x180: lock 0, address 0x") && text.contains("buffer 160x90") && text.contains(" MB, "), "\(text)")
     }
 
     @Test func scenesChangeOnTheirFrame() {

@@ -114,7 +114,7 @@ struct TestVideo: Sendable {
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
             guard let buffer else { throw Failure(description: "no buffer") }
-            painter.draw(number, into: light?.canvas ?? buffer)
+            try painter.draw(number, into: light?.canvas ?? buffer)
             light?.render(into: buffer)
             guard adaptor.append(buffer, withPresentationTime: time(ticks[number])) else {
                 throw writer.error ?? Failure(description: "picture \(number) not taken")

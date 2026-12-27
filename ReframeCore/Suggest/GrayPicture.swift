@@ -73,11 +73,10 @@ struct GrayPicture: @unchecked Sendable {
 
         let (shownWidth, shownHeight) = turn.rotation % 180 == 0 ? (storedWidth, storedHeight) : (storedHeight, storedWidth)
         let made = try Self.empty(shownWidth, shownHeight)
-        CVPixelBufferLockBaseAddress(made, [])
+        let pixels = try Self.lock(made, []).assumingMemoryBound(to: UInt8.self), stride = CVPixelBufferGetBytesPerRow(made)
         defer { CVPixelBufferUnlockBaseAddress(made, []) }
         let (width, height) = (shownWidth / 2, shownHeight / 2)
         var values = [Float](repeating: 0, count: width * height)
-        let (pixels, stride) = (CVPixelBufferGetBaseAddress(made)!.assumingMemoryBound(to: UInt8.self), CVPixelBufferGetBytesPerRow(made))
         stored.withUnsafeBufferPointer { stored in
             values.withUnsafeMutableBufferPointer { values in
                 for y in 0 ..< shownHeight {
@@ -115,19 +114,29 @@ struct GrayPicture: @unchecked Sendable {
     func part(_ origin: SIMD2<Int>, _ size: SIMD2<Int>) throws -> CVPixelBuffer {
         if origin == SIMD2(0, 0), size == SIMD2(CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer)) { return buffer }
         let part = try Self.empty(size.x, size.y)
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        CVPixelBufferLockBaseAddress(part, [])
-        defer {
-            CVPixelBufferUnlockBaseAddress(part, [])
-            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-        }
+        let from = try Self.lock(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let to = try Self.lock(part, [])
+        defer { CVPixelBufferUnlockBaseAddress(part, []) }
         for row in 0 ..< size.y {
             memcpy(
-                CVPixelBufferGetBaseAddress(part)! + row * CVPixelBufferGetBytesPerRow(part),
-                CVPixelBufferGetBaseAddress(buffer)! + (origin.y + row) * CVPixelBufferGetBytesPerRow(buffer) + origin.x, size.x
+                to + row * CVPixelBufferGetBytesPerRow(part),
+                from + (origin.y + row) * CVPixelBufferGetBytesPerRow(buffer) + origin.x, size.x
             )
         }
         return part
+    }
+
+    /// Where the pixels of a picture without planes begin. To be unlocked afterwards. If the system has no room for it,
+    /// Autoframe fails and can be tried again, and the app goes on.
+    static func lock(_ picture: CVPixelBuffer, _ flags: CVPixelBufferLockFlags) throws -> UnsafeMutableRawPointer {
+        let status = CVPixelBufferLockBaseAddress(picture, flags)
+        guard status == kCVReturnSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        guard let pixels = CVPixelBufferGetBaseAddress(picture) else {
+            CVPixelBufferUnlockBaseAddress(picture, flags)
+            throw CocoaError(.featureUnsupported)
+        }
+        return pixels
     }
 
     private static func empty(_ width: Int, _ height: Int) throws -> CVPixelBuffer {
