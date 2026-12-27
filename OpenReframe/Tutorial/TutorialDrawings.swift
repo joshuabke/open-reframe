@@ -171,6 +171,8 @@ struct EditorDrawing: View {
                     two.finger.position(x: 14 + two.x * width, y: two.y * height)
                 }
             }
+            // On a high card the picture is wider than the card.
+            .frame(width: space.size.width, alignment: .leading)
             .overlay(alignment: .bottom) { bar }
             .overlay(alignment: .bottomTrailing) { buttons.padding(EdgeInsets(top: 0, leading: 8, bottom: 60, trailing: 8)) }
         }
@@ -319,7 +321,7 @@ struct AutoframeDrawing: View {
                 Text("Personen zuerst").opacity(people)
             }
             .lettering(.pill)
-            .lineLimit(1)
+            .lineLimit(2)
             .minimumScaleFactor(0.7)
         }
         .foregroundStyle(.overPicture)
@@ -515,7 +517,10 @@ struct MovementDrawing: View {
         EndButtonFace(end: end, isPicked: false)
             .overlay { EndButtonFace(end: end, isPicked: true).opacity(moment.value([tap: 0, tap + 0.1: 1, tap + 0.7: 1, tap + 1: 0])) }
             .overlay { Finger.tap(tap, at: moment) }
-            .overlay(alignment: .top) { Callout(name: end.name, side: .above, ground: end.colour).fixedSize().offset(y: -34) }
+            .overlay(alignment: end == .start ? .top : .topTrailing) {
+                Callout(name: end.name, side: end == .start ? .above : .aboveAtTheEdge, ground: end.colour).fixedSize()
+                    .offset(x: end == .start ? 0 : -4, y: -34)
+            }
     }
 }
 
@@ -538,6 +543,7 @@ struct ExportDrawing: View {
                     .frame(width: space.size.height * 9 / 16)
                     .padding(.leading, 14)
             }
+            .frame(width: space.size.width, alignment: .leading)
             .overlay(alignment: .topTrailing) {
                 VStack(alignment: .trailing, spacing: 10) {
                     Pill(name: "Export", isMain: true) {}
@@ -570,7 +576,7 @@ struct ExportDrawing: View {
             ProgressBar(fraction: moment.value([4.7: 0, 6.2: 1]), height: 5)
         }
         .padding(EdgeInsets(top: 11, leading: 14, bottom: 13, trailing: 14))
-        .background(.message, in: .rect(cornerRadius: 12))
+        .background(.panel.opacity(0.95), in: .rect(cornerRadius: 12))
         .opacity(moment.value([4.4: 0, 4.7: 1, 7.5: 1, 7.8: 0]))
         .offset(y: moment.value([4.4: 10, 4.7: 0]))
     }

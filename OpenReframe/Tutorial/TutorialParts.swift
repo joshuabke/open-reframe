@@ -62,7 +62,7 @@ struct Finger: View {
 
 /// The name of a button beside it or above it.
 struct Callout: View {
-    enum Side { case left, above }
+    enum Side { case left, above, aboveAtTheEdge }
 
     let name: LocalizedStringKey
     var side = Side.left
@@ -73,9 +73,9 @@ struct Callout: View {
             .padding(.horizontal, 10).padding(.vertical, 7)
             .foregroundStyle(.onFrame)
             .background(ground, in: .rect(cornerRadius: 9))
-            .overlay(alignment: side == .left ? .trailing : .bottom) {
+            .overlay(alignment: side == .left ? .trailing : side == .above ? .bottom : .bottomTrailing) {
                 Tip().fill(ground).frame(width: 10, height: 5).rotationEffect(.degrees(side == .left ? -90 : 0))
-                    .offset(x: side == .left ? 7.5 : 0, y: side == .left ? 0 : 5)
+                    .offset(x: side == .left ? 7.5 : side == .above ? 0 : -13, y: side == .left ? 0 : 5)
             }
     }
 
