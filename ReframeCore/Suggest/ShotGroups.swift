@@ -51,27 +51,27 @@ public enum GroupTarget: Hashable, Sendable {
 }
 
 extension ShotList {
-    /// Puts Shots into another Group. Nothing about their Crops changes.
+    /// Puts Shots into another Group. Nothing about their Crops changes, and no other Shot changes its Group.
     ///
-    /// The user corrects what he sees, so what he sees in the Groups he touches is written down in all their Shots. Otherwise
-    /// one that is taken out could take others with it that were only there because of it.
+    /// The user corrects what he sees, so all of that is written down, also in the Groups he does not touch and in Shots that are
+    /// alone. What was left to the looks would be worked out anew, and one Shot less or more can turn a whole Group.
     /// - Parameter picked: the first frames of the Shots.
-    /// - Parameter groups: as they are now, see `groups`.
-    public func regrouped(_ picked: Set<Int>, to target: GroupTarget, in groups: [[Int]]) -> ShotList {
+    public func regrouped(_ picked: Set<Int>, to target: GroupTarget, _ distances: LookDistances) -> ShotList {
+        let parts = parts(distances)
         var goal: [Int]?
         if case .group(let start) = target {
-            guard let group = groups.first(where: { $0.contains(start) }), !picked.isSubset(of: group) else { return self }
-            goal = group
+            goal = parts.first { $0.count > 1 && $0.contains { self[$0].start == start } }
+            guard let goal, !picked.isSubset(of: goal.map { self[$0].start }) else { return self }
         }
         var placed: [Int: Int] = [:]
-        var free = (compactMap(\.group).max() ?? Shot.noGroup) + 1
-        var place = target == .none ? Shot.noGroup : free
-        if target == .new { free += 1 }
-        for group in groups where group == goal || !picked.isDisjoint(with: group) {
-            let own = group.lazy.compactMap { self.index(at: $0) }.compactMap { self[$0].group }.first { $0 != Shot.noGroup }
-            for shot in group { placed[shot] = own ?? free }
-            if group == goal { place = own ?? free }
-            if own == nil { free += 1 }
+        var free = freeGroup
+        var place = Shot.noGroup
+        if target == .new { (place, free) = (free, free + 1) }
+        for part in parts {
+            let key = self[part[0]].group ?? free
+            if key == free { free += 1 }
+            for index in part { placed[self[index].start] = key }
+            if part == goal { place = key }
         }
         for shot in picked { placed[shot] = place }
         return placing(placed)

@@ -20,10 +20,14 @@ public struct Suggestion: Equatable, Sendable {
 public struct AutoframeResult: Equatable, Sendable {
     /// What it looked at.
     public var attention = Attention.movement
+    /// Shots with a choice of their own, see `ShotList.ownAttention`.
+    public var own: [Range<Int>: Attention] = [:]
     public var suggestions: [Suggestion] = []
     /// Nothing moves, and nobody is there or nobody was asked for. These Shots keep their Mode and their Crop, and the app
     /// tells how many there are.
     public var withoutSubject: [Range<Int>] = []
+
+    func attention(in shot: Range<Int>) -> Attention { own[shot] ?? attention }
 }
 
 /// A reason for a low Confidence. Stored as text, so one from a newer version does no harm.

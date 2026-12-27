@@ -202,6 +202,11 @@ extension TestVideo {
             let people = Autoframe(proxy: autoframe.proxy, range: autoframe.range, formula: autoframe.formula, sourceRatio: autoframe.sourceRatio, attention: .people)
             let faces = try await people.run([0 ..< 50, 50 ..< 100]).suggestions
             #expect(faces.count == 2 && faces.allSatisfy { (0.45 ... 0.7).contains($0.crop.cx) }, "\(faces)")
+
+            // One of them in another way than the rest, in one run.
+            let done = Mutex<[Int]>([])
+            let both = try await autoframe.run([0 ..< 50, 50 ..< 100], own: [50 ..< 100: .people]) { number in done.withLock { $0.append(number) } }
+            #expect(both.suggestions == [hands, faces[1]] && both.attention == .movement && both.own == [50 ..< 100: .people] && done.withLock { $0 } == [1, 2])
         }
     }
 

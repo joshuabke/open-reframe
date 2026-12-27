@@ -7,17 +7,19 @@ import SwiftUI
 struct MovingByVoice: ViewModifier {
     /// Nil if it cannot be moved right now.
     let moving: Moving?
+    /// The first frame of the Shot in the picture.
+    let shot: Int
 
     func body(content: Content) -> some View {
         content.accessibilityActions {
             if let moving {
-                Button("Nach links") { moving.move(x: -0.05, y: 0) }
-                Button("Nach rechts") { moving.move(x: 0.05, y: 0) }
-                Button("Nach oben") { moving.move(x: 0, y: -0.05) }
-                Button("Nach unten") { moving.move(x: 0, y: 0.05) }
-                Button("Vergrößern") { moving.zoom(by: 0.1) }
-                Button("Verkleinern") { moving.zoom(by: -0.1) }
-                Button("Zoom zurücksetzen", action: moving.resetZoom)
+                Button("Nach links") { moving.at(shot).move(x: -0.05, y: 0) }
+                Button("Nach rechts") { moving.at(shot).move(x: 0.05, y: 0) }
+                Button("Nach oben") { moving.at(shot).move(x: 0, y: -0.05) }
+                Button("Nach unten") { moving.at(shot).move(x: 0, y: 0.05) }
+                Button("Vergrößern") { moving.at(shot).zoom(by: 0.1) }
+                Button("Verkleinern") { moving.at(shot).zoom(by: -0.1) }
+                Button("Zoom zurücksetzen") { moving.at(shot).resetZoom() }
             }
         }
     }

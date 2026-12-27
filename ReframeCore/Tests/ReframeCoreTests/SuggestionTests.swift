@@ -268,6 +268,35 @@ struct SuggestionTests {
         #expect(list.withSuggestions(nobody, since: list, asked: [0 ..< 30], isSwitch: true) == list)
     }
 
+    /// The user picks several Shots and wants Autoframe there. The one he has switched alone is set again, but keeps its choice.
+    @Test func aRunForPickedShotsKeepsASwitch() throws {
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        project.shots = project.shots.withSuggestions(list.map { suggestion($0.frames) }, since: project.shots)
+        var editor = ProjectEditor(project)
+        _ = editor.suggest(AutoframeResult(attention: .people, suggestions: [suggestion(0 ..< 30, 0.2)]), since: project.shots, asked: [0 ..< 30], isSwitch: true)
+        // The second one is by hand and in Autoframe as well, but nobody has chosen there what to look at.
+        editor.edit { [formula] in $0.dragged(1, x: 0.1, y: 0, with: formula).withMode(.autoframe, at: 1) }
+        let start = try Project(json: editor.project.json()).shots, picked = start.map(\.frames)
+        #expect(start.map(\.isChangedByHand) == [true, true, false] && start.ownAttention(of: picked) == [0 ..< 30: .people])
+        #expect(start.ownAttention(of: [30 ..< 60]).isEmpty)
+        // A finger does not take the choice away, going back to the centre does.
+        #expect(start.dragged(0, x: 0.1, y: 0, with: formula).ownAttention(of: picked) == [0 ..< 30: .people])
+        #expect(start.centred(0).ownAttention(of: picked).isEmpty)
+
+        let found = AutoframeResult(own: start.ownAttention(of: picked), suggestions: picked.map { suggestion($0, 0.4) })
+        let isSeen = editor.suggest(found, since: start, asked: picked)
+        #expect(isSeen && editor.project.shots.map(\.framing.path.start.cx) == [0.4, 0.4, 0.4])
+        #expect(editor.project.shots.map(\.attention) == [.people, .movement, .movement])
+        // Also the next time, and without a Subject.
+        #expect(editor.project.shots.ownAttention(of: picked) == [0 ..< 30: .people])
+        let nobody = AutoframeResult(own: start.ownAttention(of: picked), withoutSubject: picked)
+        #expect(start.withSuggestions(nobody, since: start, asked: picked).map(\.attention) == [.people, .movement, .movement])
+        // It was one step.
+        editor.undo()
+        #expect(editor.project.shots == start)
+    }
+
     /// Format 3 has a time for a Movement, but no choice.
     @Test func aFileOfFormat3() throws {
         var project = Project.sample(length: 200)

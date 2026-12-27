@@ -84,12 +84,14 @@ extension ShotList {
     /// A Shot cannot be split where it starts.
     public func canSplit(at frame: Int) -> Bool { index(at: frame).map { shots[$0].start < frame && !shots[$0].isUnsearched } ?? false }
 
-    /// A new Shot begins at `frame`. Both keep the Framing.
+    /// A new Shot begins at `frame`. Both keep the Framing and the Group. If it was alone there, only the first one does: whether
+    /// they belong together is for their looks to say.
     public func split(at frame: Int) -> ShotList {
         guard canSplit(at: frame), let index = index(at: frame) else { return self }
         var result = self
         var second = shots[index]
         second.start = frame
+        if let group = second.group, group != Shot.noGroup, all.count(where: { $0.group == group }) == 1 { second.group = nil }
         result.shots[index].end = frame
         result.shots.insert(second, at: index + 1)
         return result
@@ -339,6 +341,9 @@ extension ShotList {
         shots.indices.filter { picked.contains(shots[$0].start) }.reduce(self, edit)
     }
 
+    /// A number no Shot has, not even one from an earlier search that is out of sight.
+    var freeGroup: Int { (all.compactMap(\.group).max() ?? Shot.noGroup) + 1 }
+
     /// Writes down which Group they are in, and nothing else.
     /// - Parameter groups: by the first frame of the Shot.
     func placing(_ groups: [Int: Int]) -> ShotList {
@@ -410,6 +415,12 @@ extension ShotList {
     /// The Shots Autoframe may change when it runs for all.
     public var forAutoframe: [Range<Int>] { filter { !$0.isChangedByHand && !$0.isUnsearched }.map(\.frames) }
 
+    /// What Autoframe looks at in those of these Shots that the user has switched alone, for a run for several.
+    public func ownAttention(of shots: [Range<Int>]) -> [Range<Int>: Attention] {
+        let own = filter { $0.isAttentionOwn && shots.contains($0.frames) }
+        return Dictionary(uniqueKeysWithValues: own.compactMap { shot in shot.attention.map { (shot.frames, $0) } })
+    }
+
     /// Switches the Shots to Autoframe, in one step. Whatever the user does while Autoframe is at work comes first: a Shot
     /// that is no longer as it was stays, and so does one that was changed by hand before.
     /// A Shot without a Subject keeps its Mode and its Crop, and loses what an earlier suggestion said about it.
@@ -423,10 +434,10 @@ extension ShotList {
             guard let index = index(of: frames), !shots[index].isUnsearched, let before = start.index(of: frames), start[before].isFramed(like: shots[index]),
                   !shots[index].isChangedByHand || asked.contains(frames) else { return }
             change(&result.shots[index])
-            if isSwitch, result.shots[index].mode == .autoframe { result.shots[index].isChangedByHand = true }
+            if isSwitch, result.shots[index].mode == .autoframe { (result.shots[index].isChangedByHand, result.shots[index].isAttentionOwn) = (true, true) }
         }
-        for suggestion in found.suggestions { change(suggestion.shot) { $0.attention = found.attention; $0.suggest(suggestion) } }
-        for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion(found.attention) } }
+        for suggestion in found.suggestions { change(suggestion.shot) { $0.attention = found.attention(in: suggestion.shot); $0.suggest(suggestion) } }
+        for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion(found.attention(in: shot)) } }
         return result
     }
 
@@ -440,7 +451,7 @@ extension ShotList {
 extension Shot {
     fileprivate mutating func centre() {
         set(.centred, in: .manual, unknown: nil)
-        isChangedByHand = false
+        (isChangedByHand, isAttentionOwn) = (false, false)
     }
 
     /// What fingers do. A still Shot has no ends to select.

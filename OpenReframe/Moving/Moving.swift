@@ -88,6 +88,7 @@ final class Moving {
             isDropped = true
             return project.notice.say("Du hast jeden Shot einzeln geändert. Mit „Einzeln“ kannst du sie weiter verschieben.")
         }
+        if !hasMoved, start.isOnPicture, start.picked != nil { overview.moves(at: start.frame) }
         hasMoved = true
         #if DEBUG
         TestHooks.count("steps")
@@ -135,6 +136,12 @@ final class Moving {
     }
 
     // MARK: Without fingers
+
+    /// Of one Shot in the list, for VoiceOver.
+    func at(_ shot: Int) -> Moving {
+        overview.moves(at: shot)
+        return self
+    }
 
     var zoom: Double { leader?.framing.zoom ?? 1 }
 

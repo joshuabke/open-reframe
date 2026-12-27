@@ -38,16 +38,16 @@ struct ShotGroupsTests {
     }
 
     @Test func moving() {
-        let (seen, groups) = (distances(list, looks), [[0, 20, 50], [10, 30, 60]])
+        let seen = distances(list, looks)
         // Into another one, into a new one and into none.
-        #expect(list.regrouped([20], to: .group(of: 30), in: groups).groups(seen) == [[0, 50], [10, 20, 30, 60]])
-        #expect(list.regrouped([40, 70], to: .new, in: groups).groups(seen) == [[0, 20, 50], [10, 30, 60], [40, 70]])
-        #expect(list.regrouped([20], to: .none, in: groups).groups(seen) == [[0, 50], [10, 30, 60]])
-        #expect(list.regrouped([20, 30], to: .new, in: groups).groups(seen) == [[0, 50], [10, 60], [20, 30]])
+        #expect(list.regrouped([20], to: .group(of: 30), seen).groups(seen) == [[0, 50], [10, 20, 30, 60]])
+        #expect(list.regrouped([40, 70], to: .new, seen).groups(seen) == [[0, 20, 50], [10, 30, 60], [40, 70]])
+        #expect(list.regrouped([20], to: .none, seen).groups(seen) == [[0, 50], [10, 30, 60]])
+        #expect(list.regrouped([20, 30], to: .new, seen).groups(seen) == [[0, 50], [10, 60], [20, 30]])
         // Where it is already, or into one that is gone.
-        #expect(list.regrouped([20], to: .group(of: 0), in: groups) == list && list.regrouped([20], to: .group(of: 40), in: groups) == list)
+        #expect(list.regrouped([20], to: .group(of: 0), seen) == list && list.regrouped([20], to: .group(of: 40), seen) == list)
         // The Crop is as before, and nothing counts as changed by hand.
-        let moved = list.regrouped([20], to: .group(of: 30), in: groups)
+        let moved = list.regrouped([20], to: .group(of: 30), seen)
         #expect(zip(moved, list).allSatisfy { $0.isFramed(like: $1) } && moved != list)
         // "Similar Shots" are the same ones.
         #expect(moved.similar(to: 2, seen).map(\.shot.lowerBound).sorted() == [10, 30, 60] && moved.similar(to: 0, seen).map(\.shot.lowerBound) == [50])
@@ -57,11 +57,72 @@ struct ShotGroupsTests {
     /// Two in a Group, and one goes. It must not take the other one along, although they look alike.
     @Test func whoStaysBehindDoesNotFollow() {
         let pair = ShotList(range: 0 ..< 40, cuts: [10, 20, 30]), seen = distances(pair, [0, 0.1, 9, 9.1])
-        #expect(pair.regrouped([10], to: .group(of: 20), in: [[0, 10], [20, 30]]).groups(seen) == [[10, 20, 30]])
+        #expect(pair.regrouped([10], to: .group(of: 20), seen).groups(seen) == [[10, 20, 30]])
         // One that held the others together.
         let bridge = ShotList(range: 0 ..< 40, cuts: [10, 20, 30]), between = distances(bridge, [0, 0.5, 1, 9])
         #expect(bridge.groups(between) == [[0, 10, 20]])
-        #expect(bridge.regrouped([10], to: .none, in: [[0, 10, 20]]).groups(between) == [[0, 20]])
+        #expect(bridge.regrouped([10], to: .none, between).groups(between) == [[0, 20]])
+    }
+
+    /// Each look is close to the one before it, so the Groups are only as they are because of all of them.
+    @Test func onlyTheTouchedOnesChange() throws {
+        var project = Project.sample(length: 80)
+        project.finishSearch(cuts: Array(stride(from: 10, to: 80, by: 10)))
+        // The last two are pictures of their own.
+        let looks: [Float] = [0, 0.5, 1, 1.5, 2, 2.5, 20, 40], seen = distances(project.shots, looks)
+        var editor = ProjectEditor(project)
+        var steps = [editor.project.shots.groups(seen)]
+        #expect(steps == [[[0, 10, 20], [30, 40, 50]]])
+        let corrections: [(Set<Int>, GroupTarget, [[Int]])] = [
+            ([40], .none, [[0, 10, 20], [30, 50]]),
+            ([10], .none, [[0, 20], [30, 50]]),
+            ([20], .group(of: 30), [[20, 30, 50]]),
+            ([0, 60], .new, [[0, 60], [20, 30, 50]]),
+            ([30], .none, [[0, 60], [20, 50]]),
+            ([10, 40], .new, [[0, 60], [10, 40], [20, 50]]),
+            ([50], .group(of: 0), [[0, 50, 60], [10, 40]]),
+        ]
+        for (picked, target, groups) in corrections {
+            editor.edit { $0.regrouped(picked, to: target, seen) }
+            #expect(editor.project.shots.groups(seen) == groups, "\(picked) to \(target)")
+            // The same after it was stored and read again.
+            #expect(try Project(json: editor.project.json()).shots.groups(seen) == groups)
+            steps.append(groups)
+        }
+        for groups in steps.dropLast().reversed() {
+            editor.undo()
+            #expect(editor.project.shots.groups(seen) == groups)
+        }
+        #expect(!editor.canUndo && editor.project == project)
+        for groups in steps.dropFirst() {
+            editor.redo()
+            #expect(editor.project.shots.groups(seen) == groups)
+        }
+    }
+
+    /// The search goes on behind a correction. What it finds joins by its look, and all others stay where they were.
+    @Test func whatIsFoundLaterMovesNobody() {
+        var project = Project.sample(length: 100)
+        project.add(FoundShots(range: 0 ..< 100, cuts: [10, 20, 30, 40, 50, 60], settled: 70, done: 70))
+        var editor = ProjectEditor(project)
+        let looks: [Float] = [0, 0.5, 1, 1.5, 2, 2.5]
+        // The last one is still open, so nobody has looked at it.
+        editor.edit { $0.regrouped([40], to: .none, distances($0, looks)) }
+        editor.finishSearch(cuts: [10, 20, 30, 40, 50, 60, 70, 80, 90])
+        let seen = distances(editor.project.shots, looks + [2.6, 2.1, 0.9, 30])
+        #expect(editor.project.shots.groups(seen) == [[0, 10, 20, 80], [30, 50, 60, 70]])
+        editor.edit { $0.regrouped([50], to: .none, seen) }
+        #expect(editor.project.shots.groups(seen) == [[0, 10, 20, 80], [30, 60, 70]])
+    }
+
+    /// A Shot without a Group is written down as well, but its parts belong together only if they look like it.
+    @Test func aSplitShotThatWasAlone() {
+        let placed = list.regrouped([20], to: .none, distances(list, looks))
+        // The one at 40 has nobody, the one at 10 has two others.
+        let split = placed.split(at: 45).split(at: 15)
+        #expect(split.groups(LookDistances()) == [[0, 50], [10, 15, 30, 60]])
+        let alike = LookDistances([ShotLook(shot: 40 ..< 45, values: [9]), ShotLook(shot: 45 ..< 50, values: [9.1])])
+        #expect(split.groups(alike).contains([40, 45]))
     }
 
     /// Split, joined, and a Cut that the search finds later, also in the steps for undo.
@@ -69,8 +130,8 @@ struct ShotGroupsTests {
         var project = Project.sample(length: 80)
         project.add(FoundShots(range: 0 ..< 80, cuts: [10, 20, 30, 40, 50], settled: 60, done: 60))
         var editor = ProjectEditor(project)
-        let groups = [[0, 20], [10, 30]]
-        #expect(editor.edit { $0.regrouped([20], to: .group(of: 10), in: groups) })
+        let early = distances(editor.project.shots, [0, 5, 0.1, 5.1])
+        #expect(editor.edit { $0.regrouped([20], to: .group(of: 10), early) })
         let key = try #require(editor.project.shots[2].group)
         #expect(editor.project.shots.map(\.group) == [editor.project.shots[0].group, key, key, key, nil, nil] && editor.project.shots[0].group != key)
 
@@ -98,7 +159,7 @@ struct ShotGroupsTests {
         let old = String(decoding: try project.json(), as: UTF8.self)
         #expect(!old.contains("group"))
         #expect(try Project(json: Data(old.utf8)) == project)
-        project.shots = project.shots.regrouped([0, 10], to: .new, in: []).regrouped([20], to: .none, in: [])
+        project.shots = project.shots.regrouped([0, 10], to: .new, LookDistances()).regrouped([20], to: .none, LookDistances())
         #expect(try Project(json: project.json()).shots.map(\.group) == [1, 1, 0])
     }
 
@@ -106,11 +167,11 @@ struct ShotGroupsTests {
     @Test func aRunDoesNotCareAboutGroups() {
         let path = CropPath(start: KeyCrop(cx: 0.2, cy: 0.5, s: 1), end: KeyCrop(cx: 0.8, cy: 0.5, s: 1))
         let found = AutoframeResult(suggestions: [Suggestion(shot: 0 ..< 10, crop: KeyCrop(cx: 0.7, cy: 0.5, s: 1), confidence: 0.9, doubts: [], movement: nil)])
-        #expect(list.regrouped([0, 10], to: .new, in: []).withSuggestions(found, since: list)[0].mode == .autoframe)
+        #expect(list.regrouped([0, 10], to: .new, LookDistances()).withSuggestions(found, since: list)[0].mode == .autoframe)
         let moving = list.withMovement(at: 0, with: formula)
-        #expect(moving.regrouped([0, 10], to: .new, in: []).withMovement(path, for: 0 ..< 10, since: moving)[0].framing.path == path)
+        #expect(moving.regrouped([0, 10], to: .new, LookDistances()).withMovement(path, for: 0 ..< 10, since: moving)[0].framing.path == path)
         // Nor does undo in the editor go to a Shot where nothing is seen.
-        #expect(list.regrouped([20], to: .none, in: []).changedShot(since: list, near: 0) == nil)
+        #expect(list.regrouped([20], to: .none, LookDistances()).changedShot(since: list, near: 0) == nil)
     }
 
     @Test func theirNamesStay() {

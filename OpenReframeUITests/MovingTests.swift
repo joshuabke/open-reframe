@@ -73,8 +73,20 @@ final class MovingTests: EditorCase {
         XCTAssertEqual(try placed.map(\.isChangedByHand), [true, false, false])
         let first = try placed[0]
 
+        // Nobody has picked that one, not even by moving it: elsewhere nothing is picked, and the first tap is for the tapped one alone.
+        tap("Ähnliche")
+        XCTAssertFalse(app.buttons["Shot 1"].isSelected)
+        tap("Einzeln")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 1")
+        tap("Rückgängig")
+        saved("undo of the suggested one") { $0[0].cx == 0.5 }
+        tap("Wiederholen")
+        saved("redo of the suggested one") { $0[0] == first }
         tap("Shot 3")
-        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3 und 1 weiteren")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3")
+        // From then on taps add up.
+        tap("Shot 1")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 1 und 1 weiteren")
         tap("Shot 1")
         XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3")
         XCTAssert(app.buttons["Shot 3"].isSelected && !app.buttons["Shot 1"].isSelected)
@@ -140,6 +152,11 @@ final class MovingTests: EditorCase {
         XCTAssertFalse(reset.isEnabled)
         tap("Rückgängig")
         saved("undo of the one") { $0 == moved }
+        // A tap on the suggested one means it.
+        tap("Shot 2")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 2")
+        tap("Shot 3")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3 und 1 weiteren")
 
         // The narrowest screen, in large text too.
         for look in [Look.dark, .large] {
