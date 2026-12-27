@@ -12,10 +12,10 @@ struct EndButton: View {
     var body: some View {
         let isPicked = editing.end == end
         Button { editing.setTime(of: end) } label: { EndButtonFace(end: end, isPicked: isPicked).opacity(isEnabled ? 1 : 0.35) }
-        .buttonStyle(.tap)
-        .accessibilityLabel(end == .start ? "Start hierher setzen, jetzt bei \(editing.secondsOfEnd(end))" : "Ende hierher setzen, jetzt bei \(editing.secondsOfEnd(end))")
-        .accessibilityAddTraits(isPicked ? .isSelected : [])
-        .accessibilityIdentifier(end == .start ? "set-start" : "set-end")
+            .buttonStyle(.tap)
+            .accessibilityLabel(end == .start ? "Start hierher setzen, jetzt bei \(editing.secondsOfEnd(end))" : "Ende hierher setzen, jetzt bei \(editing.secondsOfEnd(end))")
+            .accessibilityAddTraits(isPicked ? .isSelected : [])
+            .accessibilityIdentifier(end == .start ? "set-start" : "set-end")
     }
 }
 

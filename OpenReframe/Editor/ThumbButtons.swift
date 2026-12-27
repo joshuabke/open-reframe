@@ -47,10 +47,10 @@ private struct BarButton: View {
         let isWhole = editing.showsWholeVideo, seconds = editing.project.project.timeline.rate.seconds(of: editing.player.frame - editing.stretch.frames.lowerBound)
         let time = isWhole ? Texts.clock(seconds) : Texts.length(seconds)
         Button(action: editing.switchBar) { BarButtonFace(time: time) }
-        .buttonStyle(.tap)
-        .accessibilityLabel(isWhole ? "Leiste zeigt das ganze Video, auf den Shot umschalten" : "Leiste zeigt den Shot, auf das ganze Video umschalten")
-        .accessibilityValue(time)
-        .accessibilityIdentifier("bar-switch")
+            .buttonStyle(.tap)
+            .accessibilityLabel(isWhole ? "Leiste zeigt das ganze Video, auf den Shot umschalten" : "Leiste zeigt den Shot, auf das ganze Video umschalten")
+            .accessibilityValue(time)
+            .accessibilityIdentifier("bar-switch")
     }
 }
 
