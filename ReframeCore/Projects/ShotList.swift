@@ -338,9 +338,8 @@ extension ShotList {
     public func each(_ picked: Set<Int>, _ edit: (ShotList, Int) -> ShotList) -> ShotList {
         shots.indices.filter { picked.contains(shots[$0].start) }.reduce(self, edit)
     }
-}
 
-extension ShotList {
+    /// Writes down which Group they are in, and nothing else.
     /// - Parameter groups: by the first frame of the Shot.
     func placing(_ groups: [Int: Int]) -> ShotList {
         var result = self

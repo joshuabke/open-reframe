@@ -444,3 +444,4 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .zurueck4 .bleibt4 .danach{display:block}
 .zurueck4 .thumb .lage{left:-108.02%!important}.zurueck4 .thumb .m,.zurueck4 .thumb .stift{display:none}
 @media (max-width:350px){.top.gewaehlt{padding-left:12px}.top.gewaehlt .kopfwahl button span{font-size:13px;font-stretch:75%}}
+@media (max-height:600px){.ios-bar{height:22px}}

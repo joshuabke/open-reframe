@@ -1,6 +1,6 @@
 # Mockups: the iPhone app
 
-State of 2026-12-25, fourth round, and #52, #55 and #56 of 2026-12-26, copied from the design canvas. Open the HTML files in a browser at 390x844, `kleines-iphone` at 375x667; `prototyp.html` can be used. The texts are the ones for the app. Where a mockup and a decision in an issue differ, the decision counts.
+State of 2026-12-25, fourth round, and #51, #52, #55 and #56 of 2026-12-26, copied from the design canvas. Open the HTML files in a browser at 390x844, `kleines-iphone` at 375x667; `prototyp.html` can be used. The texts are the ones for the app. Where a mockup and a decision in an issue differ, the decision counts.
 
 ![Start, overview, editor, moving all Shots, Movement and the finished export](screenshots/overview.jpg)
 
@@ -17,11 +17,14 @@ State of 2026-12-25, fourth round, and #52, #55 and #56 of 2026-12-26, copied fr
 | [#33](https://github.com/joshuabke/open-reframe/issues/33) A part of every video | `teil-kurz` |
 | [#34](https://github.com/joshuabke/open-reframe/issues/34) HDR in the export | `export-hdr` |
 | [#55](https://github.com/joshuabke/open-reframe/issues/55) Crop back to the centre, buttons at the lower right | `editor-daumen`, `editor-daumen-ganz` (nothing to put back), `editor-daumen-zieht` (no buttons during a drag), `editor-daumen-app`, `editor-daumen-auswahl`, `editor-daumen-320`, `verschieben-alle-zurueck`, `verschieben-einzeln-zurueck` |
+| [#51](https://github.com/joshuabke/open-reframe/issues/51) Similar Shots as Groups in the overview | `uebersicht-a-alle`, `uebersicht-a-aehnliche`, `uebersicht-a-einzeln`, `uebersicht-320`, `aehnliche-gruppe`, `aehnliche-abgewaehlt` (one taken out), `aehnliche-allein` (one left), `aehnliche-leer`, `gruppen`, `gruppen-direkt` (a finger moves the Group right away), `gruppen-gross*` (a Group of 12), `gruppen-zuordnen`, `gruppen-neu` (into another Group or a new one), `gruppen-suche`, `einzeln-mehrere`, `autoframe-alle-fertig` (the message that stays), `autoframe-gewaehlte` |
 | [#56](https://github.com/joshuabke/open-reframe/issues/56) What Autoframe looks at | `autoframe-bewegung` (the default), `autoframe-sucht` (just switched to people), `autoframe-personen`, `autoframe-nichts` (nothing moves), `autoframe-alle`, `autoframe-alle-wahl` (for all Shots) |
 
-From #55 on the buttons over the picture are at the lower right. The other screens of the editor still show them at the upper right, and `alle-verschieben*` without the button; there `editor-daumen*` and `verschieben-*-zurueck` count. From the bottom: Shot or whole video with the time, the view, the reset, the button of the Mode, the interface of an app. So the others stay where they are when the view or the Mode changes. The bar reaches to the right edge. The choice of an app opens up and to the left, messages are beside the buttons. On a screen 320 points wide the title leaves out "von 18". These screens, `bewegung-*` and `autoframe-*` are not in `design.json`: the canvas takes 48 screens at most, so there they are a design of their own.
+From #55 on the buttons over the picture are at the lower right. The other screens of the editor still show them at the upper right, and `alle-verschieben*` without the button; there `editor-daumen*` and `verschieben-*-zurueck` count. From the bottom: Shot or whole video with the time, the view, the reset, the button of the Mode, the interface of an app. So the others stay where they are when the view or the Mode changes. The bar reaches to the right edge. The choice of an app opens up and to the left, messages are beside the buttons. On a screen 320 points wide the title leaves out "von 18". These screens, `bewegung-*`, `autoframe-*` and those of #51 are not in `design.json`: the canvas takes 48 screens at most, so there they are a design of their own.
 
-In `autoframe-*` "Alle | Ähnliche | Einzeln" and "Zurücksetzen" in the overview belong to #51. Autoframe has a new icon without a person in it, in all screens. In `uebersicht*` its card is still the old one; there `autoframe-alle` counts. The reasons for a "?" speak of a "Motiv" and not of a person, because it can be anything that moves: `hinweis-unsicher` shows the old words.
+From #51 on "Alle | Ähnliche | Einzeln" is in the header of the overview, also while Crops are moved. `uebersicht`, `uebersicht-autoframe`, `uebersicht-suche` and `alle-verschieben*` are from before; there `uebersicht-a-*` and `verschieben-*-zurueck` count. In "Ähnliche" the app does what `gruppen-direkt` shows. The names of the Shots in one Group and the picture of "Wohin gehört …?" are examples.
+
+Autoframe has a new icon without a person in it, in all screens. The reasons for a "?" speak of a "Motiv" and not of a person, because it can be anything that moves: `hinweis-unsicher` shows the old words.
 
 Not drawn: a search that has stopped. The tile then says "Weiter", and a message with "Weitersuchen" is over the picture and at the top of the overview.
 

@@ -150,10 +150,11 @@ final class GroupTests: EditorCase {
 
     /// Shots that are found later come into their Groups. Nobody has picked them, so they stay as they are.
     func testGroupsDuringTheSearch() throws {
-        launch(file: try video(TestVideo(scenes: [120, 100, 140, 90, 110, 60], pictures: Self.pictures), named: "Grachtenfilm_final.mov"), hold: 400)
+        launch(file: try video(TestVideo(scenes: [100, 60, 80, 100, 160, 120], pictures: Self.pictures), named: "Grachtenfilm_final.mov"), hold: 400)
         importVideo()
         editorOpensByItself()
-        words("von bisher 3")
+        // The last one has no end yet, so nobody knows what it looks like.
+        words("von bisher 4")
         tap("Alle Shots")
         tap("Ähnliche")
         shows("A", 2)

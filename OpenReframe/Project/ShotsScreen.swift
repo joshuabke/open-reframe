@@ -269,8 +269,12 @@ struct ShotsScreen: View {
             }
             .buttonStyle(.wide(.plain))
             if overview.kind == .similar, !Overview.dragsAtOnce, overview.isActive {
-                Button("Umordnen", action: overview.startSorting).buttonStyle(.wide(.plain)).fixedSize(horizontal: true, vertical: false)
-                    .disabled(overview.targets.isEmpty)
+                Button(action: overview.startSorting) {
+                    Icon(.iconSort)
+                    Text("Umordnen")
+                }
+                .buttonStyle(.wide(.plain)).fixedSize(horizontal: true, vertical: false)
+                .disabled(overview.targets.isEmpty)
             }
         }
     }
