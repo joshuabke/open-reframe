@@ -39,8 +39,9 @@ final class Editing {
         set { if isOnMovement { looks.movement = newValue } else { looks.still = newValue } }
     }
     /// The Mode of the Shot that is looked at. While the video runs on into other Shots, nothing around the picture changes.
-    var modeAround: Mode { isRunning ? startedIn : mode }
-    private var startedIn = Mode.manual
+    var modeAround: Mode { isRunning ? startedIn.mode : mode }
+    /// The Shot the user has picked, by its first frame. While the video runs it may be another one than `shot`.
+    private var startedIn = (mode: Mode.manual, shot: 0)
     var isOnMovement: Bool { modeAround == .movement }
     /// A finger on the bar counts as well: it goes through other Shots, and the bar must not change under it.
     private var isRunning: Bool { player.isPlaying || scrubbing != nil }
@@ -132,10 +133,14 @@ final class Editing {
         if player.repeated != repeated { player.repeated = repeated }
     }
 
-    private func seeMode() { if startedIn != mode { startedIn = mode } }
+    private func seeMode() { if startedIn != (mode, shot.start) { startedIn = (mode, shot.start) } }
 
-    /// Autoframe has changed Shots, maybe this one while the video plays. Under a finger on the bar nothing changes.
-    func suggested() { if scrubbing == nil { seeMode() } }
+    /// Autoframe has changed Shots, maybe the picked one while the video plays, here or already in the next Shot. Under a
+    /// finger on the bar nothing changes.
+    func suggested() {
+        guard scrubbing == nil, let index = shots.index(at: startedIn.shot), shots[index].mode != startedIn.mode else { return }
+        startedIn.mode = shots[index].mode
+    }
 
     func togglePlaying() { if player.isPlaying { pause() } else { play() } }
 

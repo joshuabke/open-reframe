@@ -157,6 +157,24 @@ final class AutoframeTests: EditorCase {
         kept("all by hand again") { $0 == mine }
     }
 
+    /// After it all Shots are as they were when the run began. It must not set them all the same.
+    func testBackToTheCentreEndsTheRun() throws {
+        try open(holdAutoframe: 1)
+        let before = try framed
+        card.tap()
+        wait("the second Shot", timeout: 60) { progress.label == "Autoframe: Shot 2 von 6" }
+        startMoving()
+        push(tile(1), -30)
+        kept("the drag of all") { $0.allSatisfy { $0.cx > 0.52 } }
+        XCTAssert(progress.exists)
+        tap("Ausschnitte zurücksetzen")
+        kept("all in the centre") { $0 == before }
+        XCTAssert(progress.waitForNonExistence(timeout: 5))
+        try letAutoframeGoOn()
+        sleep(3)
+        XCTAssertEqual(try framed, before)
+    }
+
     func testOneShot() throws {
         try open()
         tap("Shot 1")
@@ -197,7 +215,7 @@ final class AutoframeTests: EditorCase {
     /// Movement if nobody says otherwise. One Shot is switched in the editor and searched at once, all of them only for the
     /// next run.
     func testWhatItLooksAt() throws {
-        launch(file: try video(TestVideo(scenes: [50, 150], pictures: [0: .filmAndDisc("schnitt-a"), 1: .film("schnitt-b")]), named: "Grachtenfilm_final.mov"), holdAutoframe: 1)
+        launch(file: try video(TestVideo(scenes: [50, 250], pictures: [0: .filmAndDisc("schnitt-a"), 1: .film("schnitt-b")]), named: "Grachtenfilm_final.mov"), holdAutoframe: 1)
         try letAutoframeGoOn()
         importVideo()
         overview(2)
@@ -259,7 +277,7 @@ final class AutoframeTests: EditorCase {
         XCTAssertEqual(try framed, moving)
         picture("autoframe-nichts")
         tap("Personen zuerst versuchen")
-        kept("the face in the second Shot", timeout: 60) { $0[1].mode == "autoframe" && $0[0] == moving[0] }
+        kept("the face in the second Shot", timeout: 60) { $0[1].mode == "autoframe" && $0[1].isChangedByHand && $0[0] == moving[0] }
         wait("the choice of this Shot", timeout: 5) { attention.exists && attention.label == Self.looksAtPeople }
         let both = try framed
 
@@ -514,6 +532,7 @@ final class AutoframeTests: EditorCase {
         launch(file: file)
         importVideo()
         overview(6)
+        lookAtPeopleFirst()
         card.tap()
         kept("the result", timeout: 60) { $0[5].mode == "autoframe" }
         for look in Look.allCases {

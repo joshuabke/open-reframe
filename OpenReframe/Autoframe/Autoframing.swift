@@ -55,7 +55,7 @@ final class Autoframing {
         }
     }
 
-    /// For all Shots from now on. Nothing is searched before the user starts it.
+    /// For all Shots from now on but those that were switched alone. Nothing is searched before the user starts it.
     func switchAttention() {
         attention = attention.other
         Settings.attention = attention
@@ -220,7 +220,7 @@ final class Autoframing {
             guard let index = before.index(of: frames) else { return project.notice.say("Der Shot hat jetzt andere Schnitte. Autoframe hat dort nichts geändert.") }
             // What the user did meanwhile counts more, and he knows it.
             guard start.index(of: frames).map({ start[$0] }) == before[index] else { return }
-            let isSeen = project.suggest(found, since: start, asked: frames)
+            let isSeen = project.suggest(found, since: start, asked: frames, isSwitch: run.isSwitch)
             if found.suggestions.isEmpty, run.attention == .people {
                 project.notice.say("In Shot \(index + 1) hat Autoframe kein Motiv gefunden. Er bleibt, wie er ist.")
             } else if found.suggestions.isEmpty {

@@ -240,6 +240,34 @@ struct SuggestionTests {
         #expect(try Project(json: Data(old.utf8)).shots.map(\.attention) == [.people, .people, nil])
     }
 
+    /// Who has switched a Shot alone keeps his choice and the Crop there, whatever is done to all.
+    @Test func aRunForAllLeavesASwitchedShotAlone() {
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        project.shots = project.shots.withSuggestions(list.map { suggestion($0.frames) }, since: project.shots)
+        let start = project.shots, people = AutoframeResult(attention: .people, suggestions: [suggestion(0 ..< 30, 0.2)])
+        var editor = ProjectEditor(project)
+        let isSeen = editor.suggest(people, since: start, asked: 0 ..< 30, isSwitch: true)
+        let switched = editor.project.shots
+        #expect(isSeen && switched.map(\.isChangedByHand) == [true, false, false] && switched.forAutoframe == [30 ..< 60, 60 ..< 100])
+        let all = AutoframeResult(suggestions: list.map { suggestion($0.frames, 0.6) })
+        let after = switched.withSuggestions(all, since: switched)
+        #expect(after[0] == switched[0] && after[0].attention == .people && after.map(\.framing.path.start.cx) == [0.2, 0.6, 0.6])
+        #expect(switched.allCentred()[0] == switched[0])
+
+        // Undo takes the mark back with the Crop, and so does going back to the centre.
+        editor.undo()
+        #expect(editor.project.shots == start && !editor.canUndo)
+        #expect(!switched.centred(0)[0].isChangedByHand && switched.centred(0).forAutoframe.count == 3)
+
+        // Who only asks for a suggestion has chosen nothing.
+        #expect(!start.withSuggestions(people, since: start, asked: 0 ..< 30)[0].isChangedByHand)
+        // Nothing was found: in Autoframe the choice is seen on its button, in any other Mode nowhere.
+        let nobody = AutoframeResult(attention: .people, withoutSubject: [0 ..< 30])
+        #expect(start.withSuggestions(nobody, since: start, asked: 0 ..< 30, isSwitch: true)[0].isChangedByHand)
+        #expect(list.withSuggestions(nobody, since: list, asked: 0 ..< 30, isSwitch: true) == list)
+    }
+
     /// Format 3 has a time for a Movement, but no choice.
     @Test func aFileOfFormat3() throws {
         var project = Project.sample(length: 200)

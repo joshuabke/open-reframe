@@ -185,12 +185,6 @@ struct CropChoice {
 
     // MARK: Whatever moves
 
-    /// Less than this share of all cells is noise.
-    private func isEnough(_ changes: [PictureChange]) -> Bool {
-        let moved = changes.reduce(0) { $0 + $1.moved.count }
-        return moved > 0 && 250 * moved >= changes.reduce(0) { $0 + $1.columns * $1.rows }
-    }
-
     /// How much moved in each part of the axis.
     private struct Profile {
         /// How much in all parts before this border.

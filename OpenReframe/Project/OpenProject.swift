@@ -127,9 +127,9 @@ final class OpenProject {
 
     /// See `ProjectEditor`.
     /// - Returns: whether something is seen.
-    func suggest(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> Bool {
+    func suggest(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil, isSwitch: Bool = false) -> Bool {
         var isSeen = false
-        saving { isSeen = $0.suggest(found, since: start, asked: asked) }
+        saving { isSeen = $0.suggest(found, since: start, asked: asked, isSwitch: isSwitch) }
         editing?.suggested()
         return isSeen
     }

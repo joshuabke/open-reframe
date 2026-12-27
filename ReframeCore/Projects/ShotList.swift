@@ -391,12 +391,15 @@ extension ShotList {
     /// A Shot without a Subject keeps its Mode and its Crop, and loses what an earlier suggestion said about it.
     /// - Parameter start: the Shots as they were when Autoframe began.
     /// - Parameter asked: the Shot for which the user asked for a suggestion. It gets it even if it was changed by hand.
-    public func withSuggestions(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> ShotList {
+    /// - Parameter isSwitch: he has also chosen what to look at in it, so from now on it counts as changed by hand. Not if
+    ///   nothing was found and it is in another Mode: then there is nothing of that choice to be seen.
+    public func withSuggestions(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil, isSwitch: Bool = false) -> ShotList {
         var result = self
         let change = { (frames: Range<Int>, change: (inout Shot) -> Void) in
             guard let index = index(of: frames), !shots[index].isUnsearched, let before = start.index(of: frames), start[before] == shots[index],
                   !shots[index].isChangedByHand || frames == asked else { return }
             change(&result.shots[index])
+            if isSwitch, result.shots[index].mode == .autoframe { result.shots[index].isChangedByHand = true }
         }
         for suggestion in found.suggestions { change(suggestion.shot) { $0.attention = found.attention; $0.suggest(suggestion) } }
         for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion(found.attention) } }
