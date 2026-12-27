@@ -66,6 +66,8 @@ struct TutorialScreen: View {
                 Capsule().fill(.text).opacity(card == shown ? 1 : 0.28).frame(width: card == shown ? 20 : 7, height: 7)
             }
         }
+        // Small to look at, but large enough for the finger of VoiceOver.
+        .contentShape(.accessibility, Rectangle().inset(by: -18.5))
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: place))
         .accessibilityAdjustableAction { way in
