@@ -210,7 +210,9 @@ class AppCase: XCTestCase {
     func audit(ignoring isFine: ((XCUIAccessibilityAuditIssue) throws -> Bool)? = nil) throws {
         guard !hasFailed else { return }
         let types: XCUIAccessibilityAuditType = [.sufficientElementDescription, .hitRegion, .trait]
-        do { try app.performAccessibilityAudit(for: types, isFine) } catch where error.localizedDescription.hasPrefix("Timed out while running accessibility audit") {
+        // The runner gives up, or the audit itself.
+        let ends = ["Timed out while running accessibility audit", "Audit failed to complete in time"]
+        do { try app.performAccessibilityAudit(for: types, isFine) } catch where ends.contains(where: error.localizedDescription.contains) {
             lost("pruefung")
             try app.performAccessibilityAudit(for: types, isFine)
         }
