@@ -380,7 +380,7 @@ final class MovementTests: EditorCase {
     /// Autoframe has put its suggestion in the place of a Movement. The bar has its new length before a finger is on it, and
     /// keeps it under the finger.
     func testBarAfterAutoframe() throws {
-        try open(TestVideo(scenes: [50, 250], pictures: [0: .shapes, 1: .film("schnitt-a")]), count: 2)
+        try open(TestVideo(scenes: [50, 250], pictures: [0: .shapes, 1: .filmAndDisc("schnitt-a")]), count: 2)
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 20))
         mode.tap()

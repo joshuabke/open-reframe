@@ -44,7 +44,6 @@ struct Lettering {
     static var time: Lettering { Lettering(size: 13, weight: 600, width: 85, growsLike: .footnote) }
     static var buttonTime: Lettering { Lettering(size: 12, weight: 600, width: 78, lineHeight: 1.17, growsLike: .caption1) }
     static var actionTitle: Lettering { Lettering(size: 15.5, weight: 600, width: 94) }
-    static var actionDetail: Lettering { Lettering(size: 13.5, lineHeight: 1.25, growsLike: .footnote) }
     static var mode: Lettering { Lettering(size: 14.5, weight: 500, width: 92, growsLike: .subheadline) }
     static var chosenMode: Lettering { Lettering(size: 14.5, weight: 600, width: 92, growsLike: .subheadline) }
     static var stripNumber: Lettering { Lettering(size: 12.5, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }

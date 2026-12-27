@@ -12,9 +12,12 @@ private func face(_ x: Double, _ y: Double = 0.35, width: Double = 0.08, gaze: D
 
 private func person(_ x: Double, width: Double = 0.2) -> Box { Box(x: x - width / 2 ... x + width / 2, y: 0.2 ... 0.7) }
 
-private func change(_ cells: [Int] = [], shift: Double = 0, isLost: Bool = false) -> PictureChange {
-    PictureChange(columns: 32, rows: 18, moved: cells, shift: (shift, 0), travel: abs(shift), isLost: isLost)
+private func change(_ cells: [Int] = [], strength: Double = 10, shift: Double = 0, isLost: Bool = false) -> PictureChange {
+    PictureChange(columns: 32, rows: 18, moved: cells.map { .init(cell: $0, strength: strength) }, shift: (shift, 0), travel: abs(shift), isLost: isLost)
 }
+
+/// These columns and rows of it.
+private func cells(_ columns: ClosedRange<Int>, _ rows: ClosedRange<Int>) -> [Int] { rows.flatMap { row in columns.map { 32 * row + $0 } } }
 
 /// Three pictures a second at 24 frames per second, so every eighth frame.
 private func search(
@@ -28,7 +31,9 @@ private func look(_ count: Int, source: Double = 16.0 / 9, target: Double = 9.0 
     let sightings = (0 ..< count).map { index in
         var sighting = sighting(index)
         sighting.frame = 8 * index
-        if index > 0, sighting.change == nil { sighting.change = change() }
+        if index > 0 { sighting.change = sighting.change ?? change() }
+        // What moves steadily moved in the last moment as well.
+        sighting.quick = sighting.quick ?? sighting.change
         return sighting
     }
     let formula = CropFormula(sourceRatio: source, targetRatio: target, rate: FrameRate(24))
@@ -352,15 +357,55 @@ struct CropChoiceTests {
 
     // MARK: What moves
 
-    @Test func movementIsTheLastResort() {
-        let cells = [6, 7, 38, 39, 70, 71]
-        let result = choice { index in Sighting(frame: 0, change: index > 0 ? change(cells) : nil) }
-        #expect(holds(result.crop, 7.0 / 32, width: 2.0 / 32) && result.confidence > Suggestion.unsureBelow && result.confidence < 0.75)
-        // All over the picture.
-        #expect(search { index in Sighting(frame: 0, change: index > 0 ? change(Array(stride(from: 0, to: 576, by: 5))) : nil) } == nil)
-        // Behind a fast camera nothing is clear.
-        #expect(search { index in Sighting(frame: 0, change: index > 0 ? change(cells, shift: 0.1) : nil) } == nil)
-        #expect(search { index in Sighting(frame: 0, change: index > 0 ? change(cells, isLost: true) : nil) } == nil)
+    private func moving(_ count: Int = 10, quick: PictureChange? = nil, _ change: (Int) -> PictureChange) -> CropChoice.Result? {
+        search(count) { index in index > 0 ? Sighting(frame: 0, change: change(index), quick: quick) : Sighting(frame: 0) }
+    }
+
+    @Test func somethingThatMoves() throws {
+        let place = cells(6 ... 7, 0 ... 2)
+        let result = try #require(moving { _ in change(place) })
+        #expect(holds(result.crop, 7.0 / 32, width: 2.0 / 32) && result.confidence > Suggestion.unsureBelow && result.doubts.isEmpty)
+        // It is the same with a camera that moves, as long as that can be told from what moves in front of it.
+        #expect(moving { _ in change(place, shift: 0.1) }?.crop == result.crop)
+        #expect(moving { _ in change(place, isLost: true) } == nil)
+        // A speck is nothing, and a face comes first.
+        #expect(moving { _ in change([40, 41]) } == nil)
+        #expect(holds(choice { index in Sighting(frame: 0, faces: [face(0.8)], change: index > 0 ? change(place) : nil) }.crop, 0.8))
+    }
+
+    /// A body that sways slowly at the right edge, and hands that are smaller but much faster.
+    @Test func whatIsFastCountsMore() throws {
+        let body = cells(21 ... 31, 0 ... 17), hands = cells(9 ... 16, 8 ... 12)
+        let result = try #require(moving(quick: change(hands)) { _ in change(body + hands) })
+        #expect(holds(result.crop, 13.0 / 32, width: 8.0 / 32) && result.confidence > Suggestion.unsureBelow)
+        // Alone it is what moves.
+        let alone = try #require(moving(quick: change()) { _ in change(body) })
+        #expect(alone.crop.cx > 0.8)
+    }
+
+    /// The Crop is ten cells wide.
+    @Test func widerThanTheCrop() throws {
+        // Two hands far apart on the keys, with more going on at the left one.
+        let wide = try #require(moving { _ in change(cells(6 ... 21, 8 ... 10) + cells(8 ... 13, 11 ... 13)) })
+        #expect((0.25 ... 0.4).contains(wide.crop.cx) && wide.confidence > Suggestion.unsureBelow, "\(wide)")
+        // All over the picture: the middle, but somebody should have a look.
+        let all = try #require(moving { _ in change(cells(0 ... 31, 0 ... 17)) })
+        #expect(abs(all.crop.cx - 0.5) < 0.01 && all.confidence < Suggestion.unsureBelow && all.doubts.first == .onlyOneFits)
+    }
+
+    @Test func movementThatIsUnsure() throws {
+        // At both edges at once.
+        let two = try #require(moving { _ in change(cells(2 ... 6, 8 ... 10) + cells(25 ... 29, 8 ... 9)) })
+        #expect(holds(two.crop, 4.5 / 32, width: 5.0 / 32) && two.confidence < Suggestion.unsureBelow && two.doubts.first == .onlyOneFits)
+        // First at the one, then at the other.
+        let leaves = try #require(moving { change($0 < 6 ? cells(2 ... 6, 8 ... 10) : cells(25 ... 29, 8 ... 9)) })
+        #expect(holds(leaves.crop, 4.5 / 32, width: 5.0 / 32) && leaves.confidence < Suggestion.unsureBelow && leaves.doubts.contains(.subjectLeaves))
+        // Once in a long Shot.
+        let once = try #require(moving(30) { change($0 == 7 ? cells(2 ... 9, 2 ... 14) : []) })
+        #expect(once.confidence < Suggestion.unsureBelow && once.doubts == [.seldomSeen])
+        // Most pictures cannot be laid over each other.
+        let lost = try #require(moving { $0 % 2 == 0 ? change(cells(2 ... 6, 8 ... 10)) : change(isLost: true) })
+        #expect(lost.confidence < Suggestion.unsureBelow && lost.doubts == [.cameraMoves])
     }
 
     // MARK: Movement possible

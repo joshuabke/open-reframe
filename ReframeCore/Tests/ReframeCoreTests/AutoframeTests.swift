@@ -75,7 +75,7 @@ private func change(_ before: CVPixelBuffer, _ now: CVPixelBuffer) throws -> Pic
     @Test(arguments: [0.0, 0.05]) func somethingInFrontOfIt(_ shift: Double) throws {
         let result = try change(picture { disc($0, $1, at: 0.2) ? 0.95 : scenery($0, $1) }, picture { disc($0, $1, at: 0.27) ? 0.95 : scenery($0 + shift, $1) })
         #expect(!result.isLost && !result.moved.isEmpty && abs(result.shift.x - shift) < 0.01)
-        for cell in result.moved { #expect(result.span(of: cell, .x).lowerBound > 0.05 - shift && result.span(of: cell, .x).upperBound < 0.42) }
+        for area in result.moved { #expect(area.strength > 4 && result.span(of: area, .x).lowerBound > 0.05 - shift && result.span(of: area, .x).upperBound < 0.42) }
     }
 
     @Test func lightAndNoiseDoNotCount() throws {
@@ -130,13 +130,13 @@ extension TestVideo {
     }
 
     /// With the Proxy and its Cuts.
-    func suggest<Result>(_ target: TargetRatio = .portrait, _ body: (Autoframe, ShotList) async throws -> Result) async throws -> Result {
+    func suggest<Result>(_ target: TargetRatio = .portrait, _ attention: Attention = .movement, _ body: (Autoframe, ShotList) async throws -> Result) async throws -> Result {
         try await use { url in
             let source = try await Source(url: url)
             let folder = url.deletingLastPathComponent().appendingPathComponent("proxy")
             let result = try await ProxyPass(source, folder: folder).run()
             let formula = CropFormula(sourceRatio: source.facts.aspectRatio, targetRatio: target.value, rate: source.timeline.rate)
-            let autoframe = Autoframe(proxy: folder, range: 0 ..< source.timeline.length, formula: formula, sourceRatio: source.facts.aspectRatio)
+            let autoframe = Autoframe(proxy: folder, range: 0 ..< source.timeline.length, formula: formula, sourceRatio: source.facts.aspectRatio, attention: attention)
             return try await body(autoframe, ShotList(range: 0 ..< source.timeline.length, cuts: result.cuts))
         }
     }
@@ -152,6 +152,9 @@ extension TestVideo {
         #expect(long.first == 100 && long.last == 999 && long.count == 114)
         #expect(zip(long, long.dropFirst()).allSatisfy { (7 ... 8).contains($1 - $0) })
         #expect(Autoframe.samples(of: 0 ..< 1200, FrameRate(120)).count == 31)
+        // A twenty-fifth of a second before.
+        #expect(Autoframe.near([10, 14, 19], rate) == [13, 18] && Autoframe.near([7, 8], rate).isEmpty && Autoframe.near([7], rate).isEmpty)
+        #expect(Autoframe.near([0, 40, 80], FrameRate(120)) == [35, 75])
     }
 
     /// Eyes and mouth are around 0.55 in both pictures. The faces are as wide as the Crop. The Shots reach over the border
@@ -159,7 +162,7 @@ extension TestVideo {
     @Test(arguments: [0, 90, 180, 270]) func facesInAnyDirection(_ rotation: Int) async throws {
         let scenes = [Scene(length: 280, still: .init(name: "schnitt-a")), Scene(length: 60, still: .init(name: "schnitt-b"))]
         let (width, height) = rotation % 180 == 0 ? (640, 360) : (360, 640)
-        try await TestVideo.stills(scenes, width: width, height: height, rotation: rotation).suggest { autoframe, _ in
+        try await TestVideo.stills(scenes, width: width, height: height, rotation: rotation).suggest(.portrait, .people) { autoframe, _ in
             let found = try await autoframe.run([250 ..< 280, 280 ..< 340, 339 ..< 340]).suggestions
             try #require(found.count == 3)
             #expect((0.48 ... 0.62).contains(found[0].crop.cx) && (0.48 ... 0.62).contains(found[1].crop.cx) && (0.48 ... 0.62).contains(found[2].crop.cx))
@@ -171,7 +174,7 @@ extension TestVideo {
     @Test func pixelsThatAreNotSquare() async throws {
         var video = TestVideo.stills([Scene(length: 30, still: .init(name: "schnitt-a"))], width: 480)
         video.pixelAspect = (4, 3)
-        try await video.suggest { autoframe, _ in
+        try await video.suggest(.portrait, .people) { autoframe, _ in
             let found = try await autoframe.run([0 ..< 30]).suggestions
             #expect(abs(autoframe.sourceRatio - 16.0 / 9) < 0.01 && (0.48 ... 0.62).contains(found[0].crop.cx) && found[0].confidence > 0.8)
         }
@@ -179,9 +182,26 @@ extension TestVideo {
 
     /// Now the Crop can only go up and down.
     @Test func aTargetWiderThanTheSource() async throws {
-        try await TestVideo.stills([Scene(length: 30, still: .init(name: "k09"))], width: 480).suggest(TargetRatio(16, 9)!) { autoframe, _ in
+        try await TestVideo.stills([Scene(length: 30, still: .init(name: "k09"))], width: 480).suggest(TargetRatio(16, 9)!, .people) { autoframe, _ in
             let found = try await autoframe.run([0 ..< 30]).suggestions
             #expect(found[0].crop.cx == 0.5 && found[0].crop.cy < 0.42 && found[0].confidence > 0.8)
+        }
+    }
+
+    /// Somebody large who stands still at the right, and two small things that move at the left.
+    @Test func whatMovesComesBeforeAPerson() async throws {
+        let scenes = [Scene(length: 50, objects: .hands, still: .init(name: "k11")), Scene(length: 50, still: .init(name: "k05"))]
+        try await TestVideo.stills(scenes).suggest { autoframe, _ in
+            let found = try await autoframe.run([0 ..< 50, 50 ..< 100])
+            // A person who does not move is nothing to it, not even if there is nothing else.
+            #expect(found.withoutSubject == [50 ..< 100])
+            let hands = try #require(found.suggestions.first)
+            #expect((0.17 ... 0.27).contains(hands.crop.cx) && hands.confidence > Suggestion.unsureBelow, "\(hands)")
+            #expect(try await autoframe.movement(in: 50 ..< 100) == nil)
+
+            let people = Autoframe(proxy: autoframe.proxy, range: autoframe.range, formula: autoframe.formula, sourceRatio: autoframe.sourceRatio, attention: .people)
+            let faces = try await people.run([0 ..< 50, 50 ..< 100]).suggestions
+            #expect(faces.count == 2 && faces.allSatisfy { (0.45 ... 0.7).contains($0.crop.cx) }, "\(faces)")
         }
     }
 
@@ -211,7 +231,7 @@ extension TestVideo {
     }
 
     @Test func twoPeopleAreUnsure() async throws {
-        try await TestVideo.stills([Scene(length: 30, still: .init(name: "k01"))]).suggest { autoframe, _ in
+        try await TestVideo.stills([Scene(length: 30, still: .init(name: "k01"))]).suggest(.portrait, .people) { autoframe, _ in
             let found = try await autoframe.run([0 ..< 30]).suggestions
             #expect(found[0].confidence < 0.6 && found[0].doubts.contains(.onlyOneFits))
         }
@@ -294,7 +314,7 @@ extension TestVideo {
             let study = PictureStudy()
             var gazes: [Double] = []
             try await pictures.visit([5, 15]) { _, frame, turn in
-                gazes += try await study.sight(frame, number: 0, turn: turn).faces.map(\.gaze)
+                gazes += try await study.sight(frame, number: 0, turn: turn, .people).faces.map(\.gaze)
             }
             #expect(gazes.count == 2 && gazes[0] > 0.15 && gazes[1] < -0.15, "\(gazes)")
         }

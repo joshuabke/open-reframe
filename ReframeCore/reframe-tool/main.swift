@@ -119,11 +119,11 @@ func withQuietOutput<Result>(_ body: () async throws -> Result) async rethrows -
     return try await body()
 }
 
-func suggest(_ source: Source, _ ratio: TargetRatio, proxy folder: URL) async throws {
+func suggest(_ source: Source, _ ratio: TargetRatio, _ attention: Attention, proxy folder: URL) async throws {
     let found = try await ProxyPass(source, folder: folder).run()
     let shots = ShotList(range: 0 ..< source.timeline.length, cuts: found.cuts)
     let formula = CropFormula(sourceRatio: source.facts.aspectRatio, targetRatio: ratio.value, rate: source.timeline.rate)
-    let autoframe = Autoframe(proxy: folder, range: shots.range, formula: formula, sourceRatio: source.facts.aspectRatio)
+    let autoframe = Autoframe(proxy: folder, range: shots.range, formula: formula, sourceRatio: source.facts.aspectRatio, attention: attention)
     let start = ContinuousClock.now
     let result = try await withQuietOutput {
         try await autoframe.run(shots.forAutoframe) { done in
@@ -171,10 +171,12 @@ do {
         try await pass(Source(url: URL(fileURLWithPath: arguments[1])), into: folder)
     case ("proxy", 3):
         try await pass(Source(url: URL(fileURLWithPath: arguments[1])), into: proxyFolder(arguments[2]))
-    case ("suggest", 3), ("suggest", 4):
-        let sides = (arguments.count == 4 ? arguments[3] : "9:16").split(separator: ":").map { Int($0) ?? 0 }
+    case ("suggest", 3), ("suggest", 4), ("suggest", 5):
+        let attention = Attention(rawValue: arguments.count == 5 ? arguments[4] : "movement")
+        guard [.movement, .people].contains(attention) else { fail("Autoframe looks at movement or at people", code: 64) }
+        let sides = (arguments.count > 3 ? arguments[3] : "9:16").split(separator: ":").map { Int($0) ?? 0 }
         guard sides.count == 2, let ratio = TargetRatio(sides[0], sides[1]) else { fail("the ratio is two numbers, as in 9:16", code: 64) }
-        try await suggest(Source(url: URL(fileURLWithPath: arguments[1])), ratio, proxy: proxyFolder(arguments[2]))
+        try await suggest(Source(url: URL(fileURLWithPath: arguments[1])), ratio, attention, proxy: proxyFolder(arguments[2]))
     case ("export", 4):
         let order = try JSONDecoder().decode(Order.self, from: Data(contentsOf: URL(fileURLWithPath: arguments[2])))
         try await export(Source(url: URL(fileURLWithPath: arguments[1])), order, to: URL(fileURLWithPath: arguments[3]))
@@ -183,7 +185,9 @@ do {
         usage: reframe-tool info <video>                          what the file says about itself, and its Timeline
                reframe-tool cuts <video>                          the Cuts, as JSON
                reframe-tool proxy <video> <folder>                the same, and keeps the Proxy. Goes on after an interruption.
-               reframe-tool suggest <video> <folder> [9:16]       what Autoframe finds for every Shot, as JSON. Needs the Proxy or makes it.
+               reframe-tool suggest <video> <folder> [9:16 [people]]
+                                                          what Autoframe finds for every Shot, as JSON: what moves, or people first.
+                                                          Needs the Proxy or makes it.
                reframe-tool export <video> <shots.json> <mp4>     the finished film. shots.json:
                  {"ratio": [9, 16], "size": "social", "codec": "h264", "highestSpeed": 0.5, "shots": [
                    {"start": 0, "end": 120},

@@ -130,7 +130,11 @@ struct EditorScreen: View {
 
     @ViewBuilder private var words: some View {
         if let notice = project.notice.text {
-            bubble { Text(verbatim: notice) }
+            if let offer = project.notice.offer {
+                ActionMessage(name: offer.name, isLong: true, action: project.notice.accept) { Text(verbatim: notice) }
+            } else {
+                bubble { Text(verbatim: notice) }
+            }
         } else if let message = editing.message {
             bubble {
                 switch message {

@@ -17,4 +17,10 @@ enum Settings {
         get { store.string(forKey: "overlay").flatMap(AppOverlay.init) }
         set { store.set(newValue?.rawValue, forKey: "overlay") }
     }
+
+    /// What Autoframe looks at. A Shot that Autoframe has looked at keeps its own choice, see `Shot.attention`.
+    static var attention: Attention {
+        get { store.string(forKey: "attention") == Attention.people.rawValue ? .people : .movement }
+        set { store.set(newValue.rawValue, forKey: "attention") }
+    }
 }

@@ -212,6 +212,89 @@ struct SuggestionTests {
         #expect(editor.project.shots.allSatisfy { $0.mode == .autoframe })
     }
 
+    /// What Autoframe looked at belongs to each Shot, so asking for another choice is one step, for this Shot only.
+    @Test func everyShotKeepsItsChoice() throws {
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        let before = String(decoding: try project.json(), as: UTF8.self)
+        #expect(!before.contains("attention") && project.shots.allSatisfy { $0.attention == nil })
+        project.shots = project.shots.withSuggestions([suggestion(0 ..< 30), suggestion(30 ..< 60)], since: project.shots)
+        #expect(project.shots.map(\.attention) == [.movement, .movement, nil])
+
+        // Even if the Crop is the same.
+        var editor = ProjectEditor(project)
+        let isSeen = editor.suggest(AutoframeResult(attention: .people, suggestions: [suggestion(0 ..< 30)]), since: project.shots, asked: 0 ..< 30)
+        #expect(isSeen && editor.project.shots.map(\.attention) == [.people, .movement, nil])
+        #expect(try Project(json: editor.project.json()) == editor.project)
+        editor.undo()
+        #expect(editor.project == project && !editor.canUndo)
+
+        // Nothing was found: the Crop stays, but that is what he asked for.
+        editor = ProjectEditor(project)
+        _ = editor.suggest(AutoframeResult(attention: .people, withoutSubject: [0 ..< 30]), since: project.shots, asked: 0 ..< 30)
+        #expect(editor.project.shots[0].attention == .people && editor.project.shots[0].framing == project.shots[0].framing && editor.canUndo)
+
+        // In a file from before there was a choice people came first.
+        let old = String(decoding: try project.json(), as: UTF8.self).replacingOccurrences(of: #""attention":"movement","#, with: "")
+        #expect(!old.contains("attention"))
+        #expect(try Project(json: Data(old.utf8)).shots.map(\.attention) == [.people, .people, nil])
+    }
+
+    /// Who has switched a Shot alone keeps his choice and the Crop there, whatever is done to all.
+    @Test func aRunForAllLeavesASwitchedShotAlone() {
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        project.shots = project.shots.withSuggestions(list.map { suggestion($0.frames) }, since: project.shots)
+        let start = project.shots, people = AutoframeResult(attention: .people, suggestions: [suggestion(0 ..< 30, 0.2)])
+        var editor = ProjectEditor(project)
+        let isSeen = editor.suggest(people, since: start, asked: 0 ..< 30, isSwitch: true)
+        let switched = editor.project.shots
+        #expect(isSeen && switched.map(\.isChangedByHand) == [true, false, false] && switched.forAutoframe == [30 ..< 60, 60 ..< 100])
+        let all = AutoframeResult(suggestions: list.map { suggestion($0.frames, 0.6) })
+        let after = switched.withSuggestions(all, since: switched)
+        #expect(after[0] == switched[0] && after[0].attention == .people && after.map(\.framing.path.start.cx) == [0.2, 0.6, 0.6])
+        #expect(switched.allCentred()[0] == switched[0])
+
+        // Undo takes the mark back with the Crop, and so does going back to the centre.
+        editor.undo()
+        #expect(editor.project.shots == start && !editor.canUndo)
+        #expect(!switched.centred(0)[0].isChangedByHand && switched.centred(0).forAutoframe.count == 3)
+
+        // Who only asks for a suggestion has chosen nothing.
+        #expect(!start.withSuggestions(people, since: start, asked: 0 ..< 30)[0].isChangedByHand)
+        // Nothing was found: in Autoframe the choice is seen on its button, in any other Mode nowhere.
+        let nobody = AutoframeResult(attention: .people, withoutSubject: [0 ..< 30])
+        #expect(start.withSuggestions(nobody, since: start, asked: 0 ..< 30, isSwitch: true)[0].isChangedByHand)
+        #expect(list.withSuggestions(nobody, since: list, asked: 0 ..< 30, isSwitch: true) == list)
+    }
+
+    /// Format 3 has a time for a Movement, but no choice.
+    @Test func aFileOfFormat3() throws {
+        var project = Project.sample(length: 200)
+        project.finishSearch(cuts: [30])
+        let formula = project.formula
+        project.shots = project.shots.withSuggestions([suggestion(0 ..< 30)], since: project.shots)
+            .withMovement(at: 1, with: formula).timed(1, .start, at: 80, with: formula).withCurve(.linear, at: 1)
+        let now = String(decoding: try project.json(), as: UTF8.self)
+        #expect(now.contains(#""version":4"#))
+        let old = now.replacingOccurrences(of: #""version":4"#, with: #""version":3"#).replacingOccurrences(of: #""attention":"movement","#, with: "")
+        let read = try Project(json: Data(old.utf8))
+        #expect(read.shots.map(\.attention) == [.people, nil] && read.shots[0].framing == project.shots[0].framing && read.shots[1] == project.shots[1])
+        // From then on it says so.
+        #expect(try String(decoding: read.json(), as: UTF8.self) == now.replacingOccurrences(of: #""attention":"movement""#, with: #""attention":"people""#))
+    }
+
+    /// Back in the centre there is no "?". The suggestion waits in its Mode, with what Autoframe looked at.
+    @Test func backToTheCentre() throws {
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        let framed = project.shots.withSuggestions([suggestion(0 ..< 30), suggestion(30 ..< 60)], since: project.shots)
+        #expect(framed.map(\.isUnsure) == [true, true, false])
+        #expect(framed.centred(0).map(\.isUnsure) == [false, true, false] && framed.allCentred().allSatisfy { !$0.isUnsure })
+        let again = framed.centred(0).withMode(.autoframe, at: 0)[0]
+        #expect(again.isUnsure && again.attention == .movement && again.framing == framed[0].framing)
+    }
+
     @Test func theFileKeepsThem() throws {
         var project = Project.sample(length: 100)
         project.finishSearch(cuts: [30, 60])

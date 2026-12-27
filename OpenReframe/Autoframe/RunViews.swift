@@ -7,10 +7,14 @@ import SwiftUI
 private struct RunProgress: View {
     let project: OpenProject
     let run: Autoframing.Run
+    /// Beside the button that was tapped. Elsewhere it needs the number of the Shot.
+    var isInEditor = false
 
     var body: some View {
         Group {
-            if case .shot(let frames) = run.wish {
+            if run.isSwitch, isInEditor {
+                Text(run.attention == .people ? "Sucht nach Personen" : "Sucht nach Bewegung")
+            } else if case .shot(let frames) = run.wish {
                 Text("Autoframe sucht in Shot \((project.project.shots.index(at: frames.lowerBound) ?? 0) + 1)")
             } else {
                 Text("Autoframe: Shot \(min(project.autoframing.done + 1, run.count)) von \(run.count)")
@@ -65,7 +69,7 @@ struct RunMessage: View {
 
     var body: some View {
         ActionMessage(name: "Abbrechen", spokenName: "Autoframe abbrechen", action: project.autoframing.cancel) {
-            RunProgress(project: project, run: run)
+            RunProgress(project: project, run: run, isInEditor: true)
         }
     }
 }

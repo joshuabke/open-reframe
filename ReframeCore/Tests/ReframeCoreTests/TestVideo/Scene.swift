@@ -14,7 +14,7 @@ struct Scene: Sendable {
     var look = 0
     var objects = Objects.slow
     var disturbances: Set<Disturbance> = []
-    /// Shown instead of background and objects.
+    /// Shown instead of the background. Of the objects only `hands` are drawn in front of it.
     var still: Still?
     /// The camera pans by this share of the picture from one picture to the next, for half a picture at most.
     var pan = 0.0
@@ -38,6 +38,8 @@ struct Scene: Sendable {
         case left
         /// One disc that goes through the picture from left to right, once in the length of the scene.
         case across
+        /// Two small discs side by side in the left third that shake, like hands on the keys.
+        case hands
 
         /// Where the middle of that disc is, 0 to 1.
         static func across(_ k: Int, of length: Int) -> Double { 0.12 + 0.76 * Double(k) / Double(length - 1) }
@@ -125,8 +127,20 @@ struct Painter {
         context.restoreGState()
     }
 
+    private func paintHands(_ k: Int, _ context: CGContext) {
+        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        for (x, phase) in [(0.13, 0.0), (0.3, 2.0)] {
+            let t = 1.7 * Double(k) + phase, height = 0.07 * Double(width) / Double(self.height)
+            context.fillEllipse(in: CGRect(x: x - 0.035 + 0.015 * sin(t), y: 0.55 + 0.05 * cos(1.3 * t), width: 0.07, height: height))
+        }
+    }
+
     private func paint(_ scene: Scene, _ k: Int, seed: Int, _ context: CGContext) {
-        if let still = scene.still { return pan(scene, k, context) { paint(still, context) } }
+        if let still = scene.still {
+            pan(scene, k, context) { paint(still, context) }
+            if case .hands = scene.objects { paintHands(k, context) }
+            return
+        }
         let fill = { (color: CGColor, rect: CGRect) in
             context.setFillColor(color)
             context.fill(rect)
@@ -155,6 +169,7 @@ struct Painter {
         context.setFillColor(shape)
         switch scene.objects {
         case .none: break
+        case .hands: paintHands(k, context)
         case .slow:
             for (phase, size) in [(0.0, 0.2), (2.0, 0.12)] {
                 let t = Double(k) / 90 + phase

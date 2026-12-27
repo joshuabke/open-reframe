@@ -188,18 +188,24 @@ extension FrameSourceTests {
                 let (source, folder) = (try await Source(url: url), url.deletingLastPathComponent())
                 let old = try await source.inRec709(folder.appendingPathComponent("before.mp4"))
                 let formula = CropFormula(sourceRatio: source.facts.aspectRatio, targetRatio: 9.0 / 16, rate: source.timeline.rate)
-                var found: [(cuts: [Int], result: AutoframeResult, looks: [ShotLook])] = []
+                var found: [(cuts: [Int], results: [AutoframeResult], looks: [ShotLook])] = []
                 for (name, source) in [("before", old), ("now", source)] {
                     let proxy = folder.appendingPathComponent(name)
                     let cuts = try await ProxyPass(source, folder: proxy).run().cuts, shots = ShotList(range: 0 ..< 160, cuts: cuts).map(\.frames)
-                    let autoframe = Autoframe(proxy: proxy, range: 0 ..< 160, formula: formula, sourceRatio: source.facts.aspectRatio)
-                    found.append((cuts, try await autoframe.run(shots), try await autoframe.looks(of: shots)))
+                    let autoframes = [Attention.movement, .people].map {
+                        Autoframe(proxy: proxy, range: 0 ..< 160, formula: formula, sourceRatio: source.facts.aspectRatio, attention: $0)
+                    }
+                    var results: [AutoframeResult] = []
+                    for autoframe in autoframes { results.append(try await autoframe.run(shots)) }
+                    found.append((cuts, results, try await autoframes[0].looks(of: shots)))
                 }
                 let (before, now) = (found[0], found[1])
                 #expect(now.cuts == before.cuts)
                 #expect(now.cuts == [10, 40, 70, 100, 110])
-                #expect(now.result.withoutSubject == before.result.withoutSubject && now.result.suggestions.map(\.shot) == before.result.suggestions.map(\.shot))
-                for (a, b) in zip(before.result.suggestions, now.result.suggestions) {
+                #expect(now.results.map(\.withoutSubject) == before.results.map(\.withoutSubject) && now.results.map { $0.suggestions.map(\.shot) } == before.results.map { $0.suggestions.map(\.shot) })
+                // The pictures of people stand still, so only one of the two finds something in them.
+                #expect(now.results[0].suggestions.count < now.results[1].suggestions.count)
+                for (a, b) in zip(before.results.flatMap(\.suggestions), now.results.flatMap(\.suggestions)) {
                     print("\(a.shot): \(a.crop.cx) \(a.confidence) \(a.doubts), now \(b.crop.cx) \(b.confidence) \(b.doubts)")
                     #expect(abs(a.crop.cx - b.crop.cx) < 0.02 && abs(a.confidence - b.confidence) < 0.1 && a.doubts == b.doubts && (a.movement == nil) == (b.movement == nil))
                 }

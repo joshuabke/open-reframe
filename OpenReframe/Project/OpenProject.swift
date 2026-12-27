@@ -127,9 +127,10 @@ final class OpenProject {
 
     /// See `ProjectEditor`.
     /// - Returns: whether something is seen.
-    func suggest(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil) -> Bool {
+    func suggest(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil, isSwitch: Bool = false) -> Bool {
         var isSeen = false
-        saving { isSeen = $0.suggest(found, since: start, asked: asked) }
+        saving { isSeen = $0.suggest(found, since: start, asked: asked, isSwitch: isSwitch) }
+        editing?.suggested()
         return isSeen
     }
 
@@ -139,7 +140,8 @@ final class OpenProject {
     var isInGesture: Bool { editor.isInGesture }
 
     /// Finds Crops and similar Shots for the Project as it is now.
-    var autoframe: Autoframe { Autoframe(project, proxy: file.folder.proxy) }
+    /// - Parameter attention: only Crops depend on it.
+    func autoframe(_ attention: Attention = .movement) -> Autoframe { Autoframe(project, proxy: file.folder.proxy, attention: attention) }
 
     private func saving(_ change: (inout ProjectEditor) -> Void) {
         let old = project.shots.map(\.frames)

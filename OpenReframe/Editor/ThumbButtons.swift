@@ -24,7 +24,11 @@ struct ThumbButtons: View {
 
     /// At most one, for what belongs to this Mode alone.
     @ViewBuilder private var buttonOfTheMode: some View {
-        if editing.isOnMovement { CurveButton(editing: editing) }
+        if editing.modeAround == .movement {
+            CurveButton(editing: editing)
+        } else if editing.modeAround == .autoframe {
+            AttentionButton(editing: editing)
+        }
     }
 
     private var lookButton: some View {
