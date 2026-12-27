@@ -25,8 +25,8 @@ struct ShotsScreen: View {
             ScrollViewReader { list in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        // While all are moved, the fingers belong to the pictures. The tile behind the Shots still goes on with the search.
-                        if let problem = project.searchProblem, !overview.isMoving { SearchProblemWords(project: project, problem: problem) }
+                        // While all are moved, every finger in the list is for them. The tile behind the Shots still goes on with the search.
+                        if let problem = project.searchProblem, !overview.isMoving || overview.kind != .all { SearchProblemWords(project: project, problem: problem) }
                         if overview.kind == .similar { looksPanel }
                         // A heading has room of its own above its words.
                         tiles.padding(.top, overview.kind == .similar ? -4 : 0)

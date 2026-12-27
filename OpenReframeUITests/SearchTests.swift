@@ -228,6 +228,13 @@ final class SearchTests: EditorCase {
         openFirstProject()
         tap("Alle Shots")
         startMoving()
+        // In "Einzeln" the fingers are on the picture below, so the words with their button stay above the list.
+        let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Die Shots bis hierher kannst du schon bearbeiten.'")).firstMatch
+        tap("Einzeln")
+        guard !hasFailed else { return }
+        XCTAssert(words.waitForExistence(timeout: 10))
+        tap("Alle")
+        XCTAssert(words.waitForNonExistence(timeout: 10))
         let tile = app.buttons["Weitersuchen"].firstMatch
         XCTAssert(tile.waitForExistence(timeout: 30))
         guard !hasFailed else { return }
