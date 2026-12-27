@@ -3,96 +3,59 @@
 import ReframeCore
 import SwiftUI
 
-/// Instead of the header of the overview: what is moved, and the way back.
-struct MovingHeader: View {
-    let project: OpenProject
-    let moving: Moving
-
-    var body: some View {
-        HeaderLine {
-            HStack(spacing: 0) {
-                button(.all, "Alle", UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16))
-                button(.one, "Einzeln", UnevenRoundedRectangle(bottomTrailingRadius: 16, topTrailingRadius: 16))
-            }
-            .padding(.leading, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Was du verschiebst")
-        } buttons: {
-            HeaderButton(icon: .iconUndo, name: "Rückgängig", action: moving.undo).disabled(!project.canUndo)
-            Pill(name: "Fertig", isMain: true, action: project.stopMoving)
-        }
-    }
-
-    private func button(_ kind: Moving.Kind, _ name: LocalizedStringKey, _ shape: UnevenRoundedRectangle) -> some View {
-        let isOn = moving.kind == kind
-        return Button { moving.choose(kind) } label: {
-            Text(name).lettering(isOn ? .chosenSwitched : .switched)
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 32)
-                .foregroundStyle(isOn ? .text : .muted)
-                .background(isOn ? .raised : .panel, in: shape)
-                .frame(minHeight: 44)
-        }
-        .buttonStyle(.tap)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-/// Below the pictures: how it works, and the whole picture of the Shot that moves alone.
+/// Below the Shots while they move: what else can be done with them, and in "Einzeln" the whole picture of one.
 struct MovingPanel: View {
     let project: OpenProject
-    let moving: Moving
     let width: CGFloat
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let overview = project.overview, moving = overview.moving, count = overview.picked.count
         VStack(spacing: 0) {
-            switch moving.kind {
-            case .all:
-                row {
-                    words(Text("Zieh irgendwo, alle gehen mit. Zwei Finger zoomen. Einzeln geänderte bleiben."))
-                        .modifier(CropByVoice(name: "Ausschnitt aller Shots", zoom: moving.zoom, move: moving.move, zoomBy: moving.zoom(by:), reset: moving.resetZoom))
-                        .accessibilityIdentifier("moving-all")
-                    reset("Ausschnitte zurücksetzen")
+            HStack(spacing: 8) {
+                if overview.kind == .similar {
+                    SmallButton(icon: .iconSort, name: "Umordnen", action: overview.startSorting).disabled(overview.targets.isEmpty || !overview.hasTarget)
                 }
-            case .one:
-                let shot = Text("Shot\u{a0}\(moving.picked + 1)").font(Lettering.strongHelp.font(for: min(typeSize, .accessibility1))).foregroundStyle(.text)
-                row {
-                    words(Text("Zieh den Rahmen von \(shot). Tippe oben auf den nächsten."))
-                    reset("Ausschnitt zurücksetzen")
+                Group {
+                    if overview.kind != .single, overview.hasTarget {
+                        // Fingers are in the pictures. VoiceOver has them here.
+                        Color.clear
+                            .modifier(CropByVoice(
+                                name: overview.kind == .all ? "Ausschnitt aller Shots" : count == 1 ? "Ausschnitt von 1 Shot" : "Ausschnitt von \(count) Shots",
+                                zoom: moving.zoom, move: moving.move, zoomBy: moving.zoom(by:), reset: moving.resetZoom
+                            ))
+                            .accessibilityIdentifier("moving-all")
+                    } else {
+                        Color.clear
+                    }
                 }
-                WholePicture(project: project, moving: moving, shot: project.project.shots[moving.picked], width: width)
+                .frame(minWidth: 8, maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+                SmallButton(icon: .iconReset, name: "Zurücksetzen", action: overview.reset).disabled(!overview.canReset)
+            }
+            .padding(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            .frame(minHeight: 60)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            if overview.kind == .single, let index = overview.shown {
+                WholePicture(project: project, moving: moving, shot: project.project.shots[index], number: index + 1, others: count - 1, width: width)
             }
         }
         .background(.ground)
         .overlay(alignment: .top) { Color.line.frame(height: 1) }
     }
+}
 
-    /// The words and the button beside them. Below them in large text, where the words need the whole width.
-    private func row(@ViewBuilder content: () -> some View) -> some View {
-        let layout = typeSize > .xLarge ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
-        return layout(content)
-            .frame(minHeight: 50)
-            // The list above gives way, not the words.
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 12))
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
+/// A button among others, as wide as its name.
+struct SmallButton: View {
+    let icon: ImageResource
+    let name: LocalizedStringKey
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
-    private func words(_ text: Text) -> some View {
-        text.lettering(.help).foregroundStyle(.muted).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Puts back what is moved here.
-    private func reset(_ name: LocalizedStringKey) -> some View {
-        Button(action: moving.reset) {
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 6) {
-                Icon(.iconReset, size: 18)
-                Text("Zurücksetzen").lettering(.smallButton).lineLimit(1)
+                Icon(icon, size: 18)
+                Text(name).lettering(.smallButton).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .fixedSize()
             .padding(EdgeInsets(top: 0, leading: 9, bottom: 0, trailing: 12))
             .frame(minHeight: 36)
             .foregroundStyle(.text)
@@ -100,9 +63,8 @@ struct MovingPanel: View {
             .frame(minHeight: 44)
         }
         .buttonStyle(.tap)
-        .disabled(!moving.canReset)
-        .opacity(moving.canReset ? 1 : 0.4)
-        .accessibilityLabel(name)
+        .opacity(isEnabled ? 1 : 0.4)
+        .layoutPriority(1)
     }
 }
 
@@ -111,6 +73,9 @@ private struct WholePicture: View {
     let project: OpenProject
     let moving: Moving
     let shot: Shot
+    let number: Int
+    /// How many others move by the same amount.
+    let others: Int
     /// Of the screen.
     let width: CGFloat
 
@@ -144,7 +109,7 @@ private struct WholePicture: View {
         .frame(maxWidth: .infinity)
         .background(.stage, ignoresSafeAreaEdges: [])
         .modifier(CropByVoice(
-            name: "Ausschnitt von Shot \(moving.picked + 1)", zoom: moving.zoom, crop: crop, move: moving.move, zoomBy: moving.zoom(by:), reset: moving.resetZoom
+            name: others == 0 ? "Ausschnitt von Shot \(number)" : "Ausschnitt von Shot \(number) und \(others) weiteren", zoom: moving.zoom, crop: crop, move: moving.move, zoomBy: moving.zoom(by:), reset: moving.resetZoom
         ))
         .accessibilityIdentifier("moving-one")
     }
@@ -156,7 +121,7 @@ private struct WholePicture: View {
     }
 
     private var tag: some View {
-        Text("Shot \(moving.picked + 1)").lettering(.pictureTag).foregroundStyle(.overPicture)
+        Text("Shot \(number)").lettering(.pictureTag).foregroundStyle(.overPicture)
             // A small frame is narrower than these words.
             .lineLimit(1)
             .minimumScaleFactor(0.5)

@@ -47,7 +47,7 @@ final class EditorTests: EditorCase {
         startMoving()
         push(tile(3), 20)
         saved("all Shots") { $0[0].cx < 0.47 && $0[2].cx == $0[0].cx && $0[1].cx == cx && !$0[0].isChangedByHand }
-        tap("Fertig")
+        stopMoving()
 
         // Split and join, each a step of its own.
         tap("Shot 3")
@@ -339,7 +339,6 @@ final class EditorTests: EditorCase {
         XCTAssert(app.buttons["Shot 4"].waitForExistence(timeout: 20))
         sleep(2)
         picture("uebersicht-\(look)")
-        if look == .large { app.swipeUp() }
         startMoving()
         tap("Einzeln")
         tap("Shot 4")
@@ -352,7 +351,7 @@ final class EditorTests: EditorCase {
         picture("verschieben-alle-\(look)")
         tap("Rückgängig")
         tap("Rückgängig")
-        tap("Fertig")
+        stopMoving()
         tap("Shot 4")
         XCTAssert(picture.waitForExistence(timeout: 10))
         sleep(1)
@@ -380,12 +379,12 @@ final class EditorTests: EditorCase {
         picture.pinch(withScale: 2.2, velocity: 2)
         sleep(1)
         picture("hinweis-pixel-\(look)")
+        tap("Rückgängig")
         tap("Export")
         XCTAssert(app.buttons["Exportieren"].waitForExistence(timeout: 10))
         sleep(1)
         picture("export-\(look)")
         tap("Zurück")
-        tap("Rückgängig")
         tap("Zurück")
     }
 
@@ -459,7 +458,6 @@ final class EditorTests: EditorCase {
 
     func testAccessibility() throws {
         try open(TestVideo(scenes: [60, 60]), count: 2)
-        let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 10))
         try audit()

@@ -9,7 +9,7 @@ private func suggestion(_ shot: Range<Int>, _ cx: Double = 0.7, movement: CropPa
 }
 
 extension ShotList {
-    fileprivate func withSuggestions(_ suggestions: [Suggestion], since start: ShotList, asked: Range<Int>? = nil) -> ShotList {
+    fileprivate func withSuggestions(_ suggestions: [Suggestion], since start: ShotList, asked: [Range<Int>] = []) -> ShotList {
         withSuggestions(AutoframeResult(suggestions: suggestions), since: start, asked: asked)
     }
 }
@@ -43,13 +43,13 @@ struct SuggestionTests {
         let manual = first.withMode(.manual, at: 0)
         #expect(manual[0].hasSuggestion && !manual[0].isUnsure && manual.withMode(.autoframe, at: 0)[0].isUnsure)
         // No Subject any more.
-        let none = manual.withSuggestions(AutoframeResult(withoutSubject: [0 ..< 30]), since: manual, asked: 0 ..< 30)
+        let none = manual.withSuggestions(AutoframeResult(withoutSubject: [0 ..< 30]), since: manual, asked: [0 ..< 30])
         #expect(!none[0].hasSuggestion && none[0].framing(in: .autoframe) != nil)
     }
 
     @Test func theUserAsksForOneShot() {
         let edited = list.dragged(1, x: 0.1, y: 0, with: formula)
-        let result = edited.withSuggestions([suggestion(30 ..< 60)], since: edited, asked: 30 ..< 60)
+        let result = edited.withSuggestions([suggestion(30 ..< 60)], since: edited, asked: [30 ..< 60])
         #expect(result[1].mode == .autoframe && result[1].framing.path.start.cx == 0.7 && result[1].isChangedByHand)
         #expect(result[1].framing(in: .manual) == edited[1].framing)
         #expect(result[0] == edited[0] && result[2] == edited[2])
@@ -65,7 +65,7 @@ struct SuggestionTests {
         // One that the user has made stays, also when he asks for a new suggestion.
         let own = Framing(path: CropPath(start: KeyCrop(cx: 0.4, cy: 0.5, s: 1), end: KeyCrop(cx: 0.5, cy: 0.5, s: 1)))
         let made = list.withFraming(own, in: .movement, at: 0)
-        let asked = made.withSuggestions([suggestion(0 ..< 30, movement: path)], since: made, asked: 0 ..< 30)
+        let asked = made.withSuggestions([suggestion(0 ..< 30, movement: path)], since: made, asked: [0 ..< 30])
         #expect(asked[0].framing(in: .movement) == own && asked[0].mode == .autoframe)
         // Also after he went back to the centre, which takes the mark away, and whether the next run finds one or not.
         let centred = made.centred(0)
@@ -74,7 +74,7 @@ struct SuggestionTests {
         }
         // A suggested one becomes his own as soon as he changes it.
         let taken = result.withMode(.movement, at: 0).dragged(0, x: 0.05, y: 0, of: .start, with: formula)
-        let kept = taken.withSuggestions([suggestion(0 ..< 30, movement: path)], since: taken, asked: 0 ..< 30)
+        let kept = taken.withSuggestions([suggestion(0 ..< 30, movement: path)], since: taken, asked: [0 ..< 30])
         #expect(taken[0].framing(in: .movement)?.path != path && kept[0].framing(in: .movement) == taken[0].framing(in: .movement))
     }
 
@@ -83,7 +83,7 @@ struct SuggestionTests {
         let split = list.withSuggestions([suggestion(0 ..< 30, movement: path)], since: list).dragged(0, x: 0.1, y: 0, with: formula).split(at: 15)
         let shorter = CropPath(start: path.start, end: KeyCrop(cx: 0.5, cy: 0.5, s: 1))
         for next in [shorter, nil] {
-            let result = split.withSuggestions([suggestion(0 ..< 15, movement: next)], since: split, asked: 0 ..< 15)
+            let result = split.withSuggestions([suggestion(0 ..< 15, movement: next)], since: split, asked: [0 ..< 15])
             #expect(result[0].framing(in: .movement)?.path == next && result[0].isMovementPossible == (next != nil))
             // The other half has not been asked for.
             #expect(result[1] == split[1])
@@ -93,7 +93,7 @@ struct SuggestionTests {
         project.finishSearch(cuts: [30, 60])
         project.shots = split
         let read = try Project(json: project.json()).shots
-        #expect(read.withSuggestions([suggestion(0 ..< 15)], since: read, asked: 0 ..< 15)[0].framing(in: .movement) == nil)
+        #expect(read.withSuggestions([suggestion(0 ..< 15)], since: read, asked: [0 ..< 15])[0].framing(in: .movement) == nil)
     }
 
     @Test func withoutASubjectNothingOldStays() throws {
@@ -127,7 +127,7 @@ struct SuggestionTests {
         project.finishSearch(cuts: [30, 60])
         project.shots = list.withSuggestions([suggestion(0 ..< 30)], since: list)
         let again = AutoframeResult(suggestions: [suggestion(0 ..< 30, movement: path)])
-        for asked in [nil, 0 ..< 30] {
+        for asked in [[], [0 ..< 30]] {
             var editor = ProjectEditor(project)
             editor.edit { $0.dragged(2, x: 0.1, y: 0, with: formula) }
             editor.undo()
@@ -155,7 +155,7 @@ struct SuggestionTests {
         #expect(isSeen && editor.canUndo)
         project.shots = project.shots.withMode(.manual, at: 0)
         editor = ProjectEditor(project)
-        isSeen = editor.suggest(nobody, since: project.shots, asked: 0 ..< 30)
+        isSeen = editor.suggest(nobody, since: project.shots, asked: [0 ..< 30])
         #expect(!isSeen && !editor.canUndo && !editor.project.shots[0].hasSuggestion)
     }
 
@@ -179,15 +179,15 @@ struct SuggestionTests {
             #expect(result[0] == moved[0] && result[1].confidence == nil)
         }
         // He asks for this Shot: only what was suggested goes.
-        let asked = moved.withSuggestions(AutoframeResult(withoutSubject: [0 ..< 30]), since: moved, asked: 0 ..< 30)
+        let asked = moved.withSuggestions(AutoframeResult(withoutSubject: [0 ..< 30]), since: moved, asked: [0 ..< 30])
         #expect(asked[0].confidence == nil && asked[0].framing(in: .movement) == nil && asked[0].framing == moved[0].framing && asked[0].isChangedByHand)
         #expect(asked[1] == moved[1])
-        #expect(moved.withSuggestions(nobody, since: first, asked: 0 ..< 30)[0] == moved[0])
+        #expect(moved.withSuggestions(nobody, since: first, asked: [0 ..< 30])[0] == moved[0])
         // His own Movement stays, and so does a suggested one that is switched on.
         let own = first.withMode(.movement, at: 0).dragged(0, x: 0.05, y: 0, of: .start, with: formula).withMode(.autoframe, at: 0)
-        #expect(own.withSuggestions(nobody, since: own, asked: 0 ..< 30)[0].framing(in: .movement) == own[0].framing(in: .movement))
+        #expect(own.withSuggestions(nobody, since: own, asked: [0 ..< 30])[0].framing(in: .movement) == own[0].framing(in: .movement))
         let on = first.withMode(.movement, at: 0)
-        let still = on.withSuggestions(nobody, since: on, asked: 0 ..< 30)
+        let still = on.withSuggestions(nobody, since: on, asked: [0 ..< 30])
         #expect(still[0].mode == .movement && still[0].framing == on[0].framing && still[0].confidence == nil)
     }
 
@@ -196,7 +196,7 @@ struct SuggestionTests {
         #expect(split.withSuggestions([suggestion(0 ..< 30), suggestion(30 ..< 60), suggestion(60 ..< 100), suggestion(200 ..< 300)], since: list) == split)
         // The same frames, but the user has moved the Crop. Also in the Shot he had asked for.
         let moved = list.dragged(1, x: 0.1, y: 0, with: formula)
-        #expect(moved.withSuggestions([suggestion(30 ..< 60)], since: list, asked: 30 ..< 60) == moved)
+        #expect(moved.withSuggestions([suggestion(30 ..< 60)], since: list, asked: [30 ..< 60]) == moved)
         #expect(moved.withSuggestions([suggestion(0 ..< 30), suggestion(30 ..< 60)], since: list).map(\.mode) == [.autoframe, .manual, .manual])
     }
 
@@ -223,7 +223,7 @@ struct SuggestionTests {
 
         // Even if the Crop is the same.
         var editor = ProjectEditor(project)
-        let isSeen = editor.suggest(AutoframeResult(attention: .people, suggestions: [suggestion(0 ..< 30)]), since: project.shots, asked: 0 ..< 30)
+        let isSeen = editor.suggest(AutoframeResult(attention: .people, suggestions: [suggestion(0 ..< 30)]), since: project.shots, asked: [0 ..< 30])
         #expect(isSeen && editor.project.shots.map(\.attention) == [.people, .movement, nil])
         #expect(try Project(json: editor.project.json()) == editor.project)
         editor.undo()
@@ -231,7 +231,7 @@ struct SuggestionTests {
 
         // Nothing was found: the Crop stays, but that is what he asked for.
         editor = ProjectEditor(project)
-        _ = editor.suggest(AutoframeResult(attention: .people, withoutSubject: [0 ..< 30]), since: project.shots, asked: 0 ..< 30)
+        _ = editor.suggest(AutoframeResult(attention: .people, withoutSubject: [0 ..< 30]), since: project.shots, asked: [0 ..< 30])
         #expect(editor.project.shots[0].attention == .people && editor.project.shots[0].framing == project.shots[0].framing && editor.canUndo)
 
         // In a file from before there was a choice people came first.
@@ -247,7 +247,7 @@ struct SuggestionTests {
         project.shots = project.shots.withSuggestions(list.map { suggestion($0.frames) }, since: project.shots)
         let start = project.shots, people = AutoframeResult(attention: .people, suggestions: [suggestion(0 ..< 30, 0.2)])
         var editor = ProjectEditor(project)
-        let isSeen = editor.suggest(people, since: start, asked: 0 ..< 30, isSwitch: true)
+        let isSeen = editor.suggest(people, since: start, asked: [0 ..< 30], isSwitch: true)
         let switched = editor.project.shots
         #expect(isSeen && switched.map(\.isChangedByHand) == [true, false, false] && switched.forAutoframe == [30 ..< 60, 60 ..< 100])
         let all = AutoframeResult(suggestions: list.map { suggestion($0.frames, 0.6) })
@@ -261,11 +261,40 @@ struct SuggestionTests {
         #expect(!switched.centred(0)[0].isChangedByHand && switched.centred(0).forAutoframe.count == 3)
 
         // Who only asks for a suggestion has chosen nothing.
-        #expect(!start.withSuggestions(people, since: start, asked: 0 ..< 30)[0].isChangedByHand)
+        #expect(!start.withSuggestions(people, since: start, asked: [0 ..< 30])[0].isChangedByHand)
         // Nothing was found: in Autoframe the choice is seen on its button, in any other Mode nowhere.
         let nobody = AutoframeResult(attention: .people, withoutSubject: [0 ..< 30])
-        #expect(start.withSuggestions(nobody, since: start, asked: 0 ..< 30, isSwitch: true)[0].isChangedByHand)
-        #expect(list.withSuggestions(nobody, since: list, asked: 0 ..< 30, isSwitch: true) == list)
+        #expect(start.withSuggestions(nobody, since: start, asked: [0 ..< 30], isSwitch: true)[0].isChangedByHand)
+        #expect(list.withSuggestions(nobody, since: list, asked: [0 ..< 30], isSwitch: true) == list)
+    }
+
+    /// The user picks several Shots and wants Autoframe there. The one he has switched alone is set again, but keeps its choice.
+    @Test func aRunForPickedShotsKeepsASwitch() throws {
+        var project = Project.sample(length: 100)
+        project.finishSearch(cuts: [30, 60])
+        project.shots = project.shots.withSuggestions(list.map { suggestion($0.frames) }, since: project.shots)
+        var editor = ProjectEditor(project)
+        _ = editor.suggest(AutoframeResult(attention: .people, suggestions: [suggestion(0 ..< 30, 0.2)]), since: project.shots, asked: [0 ..< 30], isSwitch: true)
+        // The second one is by hand and in Autoframe as well, but nobody has chosen there what to look at.
+        editor.edit { [formula] in $0.dragged(1, x: 0.1, y: 0, with: formula).withMode(.autoframe, at: 1) }
+        let start = try Project(json: editor.project.json()).shots, picked = start.map(\.frames)
+        #expect(start.map(\.isChangedByHand) == [true, true, false] && start.ownAttention(of: picked) == [0 ..< 30: .people])
+        #expect(start.ownAttention(of: [30 ..< 60]).isEmpty)
+        // A finger does not take the choice away, going back to the centre does.
+        #expect(start.dragged(0, x: 0.1, y: 0, with: formula).ownAttention(of: picked) == [0 ..< 30: .people])
+        #expect(start.centred(0).ownAttention(of: picked).isEmpty)
+
+        let found = AutoframeResult(own: start.ownAttention(of: picked), suggestions: picked.map { suggestion($0, 0.4) })
+        let isSeen = editor.suggest(found, since: start, asked: picked)
+        #expect(isSeen && editor.project.shots.map(\.framing.path.start.cx) == [0.4, 0.4, 0.4])
+        #expect(editor.project.shots.map(\.attention) == [.people, .movement, .movement])
+        // Also the next time, and without a Subject.
+        #expect(editor.project.shots.ownAttention(of: picked) == [0 ..< 30: .people])
+        let nobody = AutoframeResult(own: start.ownAttention(of: picked), withoutSubject: picked)
+        #expect(start.withSuggestions(nobody, since: start, asked: picked).map(\.attention) == [.people, .movement, .movement])
+        // It was one step.
+        editor.undo()
+        #expect(editor.project.shots == start)
     }
 
     /// Format 3 has a time for a Movement, but no choice.

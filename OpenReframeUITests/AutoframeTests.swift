@@ -112,16 +112,12 @@ final class AutoframeTests: EditorCase {
         XCTAssertEqual([result[0], result[2], result[3]], [mine[0], mine[2], mine[3]])
         XCTAssert((0.48 ... 0.62).contains(result[4].cx), "\(result[4].cx)")
 
-        // The overview says what came of it.
+        let summary = "Autoframe hat 3 Shots gesetzt, bei 1 war es unsicher. In 1 Shot war kein Motiv zu finden, er bleibt, wie er ist."
+        text(summary)
         tap("Alle Shots")
-        words("Autoframe hat den Ausschnitt in 3 von 6 Shots gesetzt. Bei 1 Shot war es unsicher. In 1 Shot war kein Motiv zu finden")
         let marked = app.buttons["Shot 2"]
+        XCTAssert(marked.waitForExistence(timeout: 10))
         XCTAssertEqual(marked.value as? String, "2,0 Sekunden, Autoframe war hier unsicher")
-        tap("Den unsicheren ansehen")
-        XCTAssert(app.buttons["Shot 1"].waitForNonExistence(timeout: 5))
-        XCTAssert(marked.exists && !app.buttons["Shot 6"].exists)
-        sleep(1)
-        picture("uebersicht-nur-unsichere")
 
         // As soon as the user moves it, it is his.
         marked.tap()
@@ -131,18 +127,15 @@ final class AutoframeTests: EditorCase {
         kept("the drag of the unsure one") { $0[1].mode == "manual" && $0[1].isChangedByHand }
         XCTAssert(app.buttons["Manuell"].isSelected)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'unsicher'")).firstMatch.exists)
-        tap("Alle Shots")
-        XCTAssert(app.buttons["Shot 6"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Den unsicheren ansehen"].exists)
 
         // The run is one step.
         tap("Rückgängig")
         kept("undo of the drag") { $0 == result }
         tap("Rückgängig")
         kept("undo of the run") { $0 == mine }
-        text("Tippe auf einen Shot, wenn der Ausschnitt dort woanders hin soll.")
 
-        // A run may end while all Shots are moved. The first words of the overview are not there to say it.
+        // A run may end while all Shots are moved.
+        tap("Alle Shots")
         try FileManager.default.removeItem(at: autoframeGoOn)
         card.tap()
         wait("the third Shot once more", timeout: 60) { progress.label == "Autoframe: Shot 3 von 4" }
@@ -151,10 +144,30 @@ final class AutoframeTests: EditorCase {
         picture("verschieben-autoframe-laeuft")
         try letAutoframeGoOn()
         kept("the same result", timeout: 60) { $0 == result }
-        text("Autoframe hat 3 Shots gesetzt, bei 1 war es unsicher. In 1 Shot war kein Motiv zu finden, er bleibt, wie er ist.")
+        text(summary)
         picture("alle-autoframe")
         tap("Rückgängig")
         kept("all by hand again") { $0 == mine }
+
+        // In the overview the message stays, with the way back and to those that are unsure.
+        stopMoving()
+        card.tap()
+        kept("the result again", timeout: 60) { $0 == result }
+        text("Autoframe: 3 Shots gesetzt,")
+        sleep(4)
+        picture("uebersicht-autoframe-meldung")
+        tap("1 unsicher, zum nächsten springen")
+        tap("Rückgängig")
+        kept("undo by the message") { $0 == mine }
+        text("Autoframe rückgängig gemacht")
+        tap("Wiederholen")
+        kept("redo by the message") { $0 == result }
+
+        // Whoever picks a Shot means it, also one that was changed by hand.
+        tap("Einzeln")
+        tap("Shot 4")
+        tap("Autoframe, Setzt ihn für dich in den gewählten Shots")
+        kept("the picked one", timeout: 60) { $0[3].mode == "autoframe" && $0[..<3] == result[..<3] && $0[4...] == result[4...] }
     }
 
     /// After it the Shots are as they were when the run began. It must not set them all the same, be it all of them or one.
@@ -167,7 +180,7 @@ final class AutoframeTests: EditorCase {
         push(tile(1), -30)
         kept("the drag of all") { $0.allSatisfy { $0.cx > 0.52 } }
         XCTAssert(progress.exists)
-        tap("Ausschnitte zurücksetzen")
+        tap("Zurücksetzen")
         kept("all in the centre") { $0 == before }
         XCTAssert(progress.waitForNonExistence(timeout: 5))
         try letAutoframeGoOn()
@@ -176,7 +189,7 @@ final class AutoframeTests: EditorCase {
 
         // One alone: the run goes on without it.
         try FileManager.default.removeItem(at: autoframeGoOn)
-        tap("Fertig")
+        stopMoving()
         card.tap()
         wait("the second Shot again", timeout: 60) { progress.label == "Autoframe: Shot 2 von 6" }
         startMoving()
@@ -184,7 +197,7 @@ final class AutoframeTests: EditorCase {
         XCTAssert(oneMoving.waitForExistence(timeout: 10))
         push(oneMoving, 40)
         kept("the drag of one") { $0[0].isChangedByHand }
-        tap("Ausschnitt zurücksetzen")
+        tap("Zurücksetzen")
         kept("the one in the centre") { $0 == before }
         try letAutoframeGoOn()
         kept("the others", timeout: 60) { $0.map(\.mode) == ["manual", "autoframe", "manual", "autoframe", "autoframe", "autoframe"] }
@@ -526,7 +539,6 @@ final class AutoframeTests: EditorCase {
         text("Deine Videos", after: "Zurück")
         app.cells.buttons.firstMatch.tap()
         XCTAssert(card.waitForExistence(timeout: 20))
-        words("Autoframe hat den Ausschnitt in 5 von 6 Shots gesetzt.")
         card.tap()
         text("Deine Videos", after: "Zurück")
         app.cells.buttons.firstMatch.swipeLeft()
@@ -577,16 +589,13 @@ final class AutoframeTests: EditorCase {
             picture("blatt-aehnliche-\(look)")
             app.buttons["Abbrechen"].firstMatch.tap()
             tap("Alle Shots")
-            if look == .large { app.swipeUp() }
             card.tap()
             wait("the third Shot", timeout: 60) { progress.label == "Autoframe: Shot 3 von 6" }
-            if look == .large { app.swipeDown() }
             tap("Shot 1")
             sleep(1)
             picture("editor-autoframe-laeuft-\(look)")
             tap("Alle Shots")
             sleep(1)
-            if look == .large { app.swipeUp() }
             picture("uebersicht-laeuft-\(look)")
         }
 
@@ -594,10 +603,8 @@ final class AutoframeTests: EditorCase {
         launch(file: file, holdAutoframe: 2, look: .large, width: 320)
         openFirstProject()
         XCTAssert(app.buttons["Shot 1"].waitForExistence(timeout: 20))
-        app.swipeUp()
         card.tap()
         wait("the third Shot on a narrow screen", timeout: 60) { progress.label == "Autoframe: Shot 3 von 6" }
-        app.swipeDown()
         tap("Shot 1")
         let cancel = app.buttons["Autoframe abbrechen"].firstMatch
         XCTAssert(cancel.waitForExistence(timeout: 20) && picture.exists)
@@ -608,8 +615,7 @@ final class AutoframeTests: EditorCase {
     }
 
     private func audit() throws {
-        guard !hasFailed else { return }
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { issue in
+        try audit { issue in
             // Because its text changes often, the audit takes it for something to tap.
             issue.auditType == .hitRegion && ["Autoframe: Shot", "Autoframe sucht in Shot"].contains { issue.element?.label.hasPrefix($0) == true }
         }
@@ -636,7 +642,7 @@ final class AutoframeTests: EditorCase {
         try audit()
         tap("Abbrechen")
         tap("Alle Shots")
-        XCTAssert(app.buttons["Die 2 unsicheren ansehen"].waitForExistence(timeout: 10))
+        inOverview()
         try audit()
     }
 }

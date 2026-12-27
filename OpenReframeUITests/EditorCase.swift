@@ -15,14 +15,17 @@ class EditorCase: AppCase {
 
     func drag(_ x: CGFloat, _ y: CGFloat = 0) {
         guard !hasFailed else { return }
-        let before = try? project() as NSDictionary
         let start = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let swipe = { start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1) }
-        swipe()
-        // The simulator may lose a swipe. Then nothing at all has changed on the disk.
-        guard let before, !happens(within: 5, { (try? project() as NSDictionary).map { $0 != before } ?? false }) else { return }
+        swipe { start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .default, thenHoldForDuration: 0.1) }
+    }
+
+    /// The simulator may lose a swipe. Then nothing at all has changed on the disk.
+    private func swipe(isStep: Bool = true, _ gesture: () -> Void) {
+        let before = try? project() as NSDictionary
+        gesture()
+        guard isStep, let before, !happens(within: 5, { (try? project() as NSDictionary).map { $0 != before } ?? false }) else { return }
         lost("ziehen")
-        swipe()
+        gesture()
     }
 
     /// The screen while the fingers are still down: no bar, and the whole picture in the corner.
@@ -61,16 +64,21 @@ class EditorCase: AppCase {
     }
 
     func startMoving(line: UInt = #line) {
-        tap("Verschieben, Alle zusammen oder einzeln", line: line)
+        tap("Verschieben, Alle Shots zusammen", line: line)
         guard !hasFailed else { return }
         XCTAssert(allMoving.waitForExistence(timeout: 10), line: line)
     }
 
+    func stopMoving(line: UInt = #line) { tap("Fertig, Verschieben beenden", line: line) }
+
     /// From the middle of a tile or a picture, slowly enough that no list rolls on afterwards.
-    func push(_ element: XCUIElement, _ x: CGFloat, _ y: CGFloat = 0) {
+    /// - Parameter isStep: it changes something.
+    func push(_ element: XCUIElement, _ x: CGFloat, _ y: CGFloat = 0, isStep: Bool = true) {
         guard !hasFailed else { return }
         let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        swipe(isStep: isStep) {
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
     }
 
     struct Placed: Equatable {

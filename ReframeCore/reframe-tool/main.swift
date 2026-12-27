@@ -132,7 +132,7 @@ func suggest(_ source: Source, _ ratio: TargetRatio, _ attention: Attention, pro
     }
     let time = ContinuousClock.now - start
     FileHandle.standardError.write(Data("\n".utf8))
-    let looks = try await withQuietOutput { try await autoframe.looks(of: shots.map(\.frames)) }
+    let looks = LookDistances(try await withQuietOutput { try await autoframe.looks(of: shots.map(\.frames)) })
     let framed = shots.withSuggestions(result, since: shots)
     let suggested = result.suggestions.map { suggestion in
         let index = framed.index(at: suggestion.shot.lowerBound)!

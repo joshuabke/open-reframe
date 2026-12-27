@@ -54,22 +54,48 @@ struct NoticeLabel: View {
                 .buttonStyle(.tap)
             }
         }
-        .padding(EdgeInsets(top: 9, leading: 14, bottom: notice.offer == nil ? 9 : 0, trailing: 14))
+        .padding(EdgeInsets(top: 9, leading: Look.messageMargin, bottom: notice.offer == nil ? 9 : 0, trailing: Look.messageMargin))
         .foregroundStyle(.ground)
         .background(.text, in: .rect(cornerRadius: 12))
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Look.messageMargin)
         .allowsHitTesting(notice.offer != nil)
     }
 }
 
-/// In the editor, on top of the picture: something that lasts, and what can be done about it. In large text that is below the
-/// words, because beside them there is no room for it.
+/// Words on top of pictures.
+struct MessageBubble<Words: View>: View {
+    @ViewBuilder let words: Words
+
+    var body: some View {
+        HStack(spacing: 8) { words }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, Look.messageMargin).padding(.vertical, 7)
+            .modifier(MessageLook())
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .combine)
+    }
+}
+
+private struct MessageLook: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .lettering(.message)
+            .foregroundStyle(.overPicture)
+            .background(.message, in: .rect(cornerRadius: 10))
+            .padding(.horizontal, Look.messageMargin)
+    }
+}
+
+/// On top of pictures: something that lasts, and what can be done about it. In large text that is below the words, because
+/// beside them there is no room for it.
 struct ActionMessage<Words: View>: View {
     let name: LocalizedStringKey
     /// For VoiceOver, if the name alone does not say what it is about.
     var spokenName: LocalizedStringKey?
     /// The name has several words. So it is always below, and may take a second line.
     var isLong = false
+    /// As wide as the screen, whatever it says.
+    var isWide = false
     let action: () -> Void
     @ViewBuilder let words: Words
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -78,23 +104,21 @@ struct ActionMessage<Words: View>: View {
         let isBelow = isLong || typeSize > .xLarge
         let layout = isBelow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
         layout {
-            words.fixedSize(horizontal: false, vertical: true).padding(.top, isBelow ? 6 : 3).padding(.bottom, isBelow ? 0 : 3)
+            words.fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: isWide ? .infinity : nil, alignment: .leading)
+                .padding(EdgeInsets(top: isBelow ? 6 : 3, leading: Look.messageMargin, bottom: isBelow ? 0 : 3, trailing: isBelow ? Look.messageMargin : 0))
             Button(action: action) {
                 Text(name).underline(true, color: .overPicture.opacity(0.5))
                     .lineLimit(isLong ? nil : 1)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: !isLong, vertical: true)
-                    .padding(.leading, isBelow ? 0 : 8)
-                    .padding(.trailing, 8)
+                    .padding(.leading, isBelow ? Look.messageMargin : 8)
+                    .padding(.trailing, Look.messageMargin)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.tap)
             .accessibilityLabel(spokenName ?? name)
         }
-        .lettering(.message)
-        .padding(.leading, 12).padding(.trailing, 4)
-        .foregroundStyle(.overPicture)
-        .background(.message, in: .rect(cornerRadius: 10))
-        .padding(.horizontal, 12)
+        .modifier(MessageLook())
     }
 }

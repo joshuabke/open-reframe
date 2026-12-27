@@ -244,7 +244,7 @@ final class MovementTests: EditorCase {
             mode.tap()
             words("Sucht eine Bewegung, die passt")
             tap(way)
-            if way == "Alle Shots" { text("2 Shots") }
+            if way == "Alle Shots" { inOverview() }
             tap("Shot 2")
             XCTAssert(picture.waitForExistence(timeout: 20))
             XCTAssertFalse(message("Sucht eine Bewegung, die passt").waitForExistence(timeout: 2))
@@ -555,10 +555,5 @@ final class MovementTests: EditorCase {
             picture(name)
             pick(end)
         }
-    }
-
-    private func audit() throws {
-        guard !hasFailed else { return }
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])
     }
 }

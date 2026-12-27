@@ -59,11 +59,16 @@ public struct ShotList: Equatable, Sendable {
     }
 
     /// The Shot to look at after undo or redo: the one at `frame` if it is among those that are not the same in `old`,
-    /// otherwise the first of them. Nil if all are the same.
+    /// otherwise the first of them. Nil if all are the same, or only in other Groups: a Shot does not show that.
     public func changedShot(since old: ShotList, near frame: Int) -> Int? {
-        let isChanged = { (shot: Shot) in old.index(at: shot.start).map { old[$0] != shot } ?? true }
+        let isChanged = { (shot: Shot) in old.index(at: shot.start).map { !old[$0].isFramed(like: shot) } ?? true }
         if let index = index(at: frame), isChanged(shots[index]) { return index }
         return shots.firstIndex(where: isChanged)
+    }
+
+    /// How many Shots have another Crop or Mode than in `old`. Cuts that were found since then do not count.
+    public func countChanged(since old: ShotList) -> Int {
+        count { shot in old.index(at: shot.start).map { !old[$0].with(shot.frames).isFramed(like: shot) } ?? false }
     }
 }
 
@@ -79,12 +84,14 @@ extension ShotList {
     /// A Shot cannot be split where it starts.
     public func canSplit(at frame: Int) -> Bool { index(at: frame).map { shots[$0].start < frame && !shots[$0].isUnsearched } ?? false }
 
-    /// A new Shot begins at `frame`. Both keep the Framing.
+    /// A new Shot begins at `frame`. Both keep the Framing and the Group. If it was alone there, only the first one does: whether
+    /// they belong together is for their looks to say.
     public func split(at frame: Int) -> ShotList {
         guard canSplit(at: frame), let index = index(at: frame) else { return self }
         var result = self
         var second = shots[index]
         second.start = frame
+        if let group = second.group, group != Shot.noGroup, all.count(where: { $0.group == group }) == 1 { second.group = nil }
         result.shots[index].end = frame
         result.shots.insert(second, at: index + 1)
         return result
@@ -296,7 +303,7 @@ extension ShotList {
     /// comes first. With an open `ProjectEditor` this goes through `complete`.
     /// - Parameter start: the Shots right after they were switched.
     public func withMovement(_ found: CropPath, for shot: Range<Int>, since start: ShotList) -> ShotList {
-        guard let index = index(of: shot), let before = start.index(of: shot), start[before] == shots[index], shots[index].mode == .movement else { return self }
+        guard let index = index(of: shot), let before = start.index(of: shot), start[before].isFramed(like: shots[index]), shots[index].mode == .movement else { return self }
         return changed(index) { $0.set(Framing(path: found), in: .movement, unknown: nil) }
     }
 
@@ -321,6 +328,28 @@ extension ShotList {
     /// Changes the Movement of a Shot, if that is its Mode.
     private func moved(_ index: Int, _ change: (Framing) -> Framing) -> ShotList {
         changed(index) { if $0.mode == .movement { $0.set(change($0.framing), in: .movement, unknown: $0.unknown(in: .movement)) } }
+    }
+}
+
+// MARK: Several Shots
+
+extension ShotList {
+    /// Changes each of these Shots by the same function, as if one after the other had been changed by hand. A Shot that is no
+    /// longer there does not count.
+    /// - Parameter picked: their first frames.
+    public func each(_ picked: Set<Int>, _ edit: (ShotList, Int) -> ShotList) -> ShotList {
+        shots.indices.filter { picked.contains(shots[$0].start) }.reduce(self, edit)
+    }
+
+    /// A number no Shot has, not even one from an earlier search that is out of sight.
+    var freeGroup: Int { (all.compactMap(\.group).max() ?? Shot.noGroup) + 1 }
+
+    /// Writes down which Group they are in, and nothing else.
+    /// - Parameter groups: by the first frame of the Shot.
+    func placing(_ groups: [Int: Int]) -> ShotList {
+        var result = self
+        for index in shots.indices where !shots[index].isUnsearched { result.shots[index].group = groups[shots[index].start] ?? shots[index].group }
+        return result
     }
 }
 
@@ -386,23 +415,29 @@ extension ShotList {
     /// The Shots Autoframe may change when it runs for all.
     public var forAutoframe: [Range<Int>] { filter { !$0.isChangedByHand && !$0.isUnsearched }.map(\.frames) }
 
+    /// What Autoframe looks at in those of these Shots that the user has switched alone, for a run for several.
+    public func ownAttention(of shots: [Range<Int>]) -> [Range<Int>: Attention] {
+        let own = filter { $0.isAttentionOwn && shots.contains($0.frames) }
+        return Dictionary(uniqueKeysWithValues: own.compactMap { shot in shot.attention.map { (shot.frames, $0) } })
+    }
+
     /// Switches the Shots to Autoframe, in one step. Whatever the user does while Autoframe is at work comes first: a Shot
     /// that is no longer as it was stays, and so does one that was changed by hand before.
     /// A Shot without a Subject keeps its Mode and its Crop, and loses what an earlier suggestion said about it.
     /// - Parameter start: the Shots as they were when Autoframe began.
-    /// - Parameter asked: the Shot for which the user asked for a suggestion. It gets it even if it was changed by hand.
-    /// - Parameter isSwitch: he has also chosen what to look at in it, so from now on it counts as changed by hand. Not if
+    /// - Parameter asked: the Shots for which the user asked for a suggestion. They get it even if they were changed by hand.
+    /// - Parameter isSwitch: he has also chosen what to look at in the one he asked for, so from now on it counts as changed by hand. Not if
     ///   nothing was found and it is in another Mode: then there is nothing of that choice to be seen.
-    public func withSuggestions(_ found: AutoframeResult, since start: ShotList, asked: Range<Int>? = nil, isSwitch: Bool = false) -> ShotList {
+    public func withSuggestions(_ found: AutoframeResult, since start: ShotList, asked: [Range<Int>] = [], isSwitch: Bool = false) -> ShotList {
         var result = self
         let change = { (frames: Range<Int>, change: (inout Shot) -> Void) in
-            guard let index = index(of: frames), !shots[index].isUnsearched, let before = start.index(of: frames), start[before] == shots[index],
-                  !shots[index].isChangedByHand || frames == asked else { return }
+            guard let index = index(of: frames), !shots[index].isUnsearched, let before = start.index(of: frames), start[before].isFramed(like: shots[index]),
+                  !shots[index].isChangedByHand || asked.contains(frames) else { return }
             change(&result.shots[index])
-            if isSwitch, result.shots[index].mode == .autoframe { result.shots[index].isChangedByHand = true }
+            if isSwitch, result.shots[index].mode == .autoframe { (result.shots[index].isChangedByHand, result.shots[index].isAttentionOwn) = (true, true) }
         }
-        for suggestion in found.suggestions { change(suggestion.shot) { $0.attention = found.attention; $0.suggest(suggestion) } }
-        for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion(found.attention) } }
+        for suggestion in found.suggestions { change(suggestion.shot) { $0.attention = found.attention(in: suggestion.shot); $0.suggest(suggestion) } }
+        for shot in found.withoutSubject { change(shot) { $0.forgetSuggestion(found.attention(in: shot)) } }
         return result
     }
 
@@ -416,7 +451,7 @@ extension ShotList {
 extension Shot {
     fileprivate mutating func centre() {
         set(.centred, in: .manual, unknown: nil)
-        isChangedByHand = false
+        (isChangedByHand, isAttentionOwn) = (false, false)
     }
 
     /// What fingers do. A still Shot has no ends to select.

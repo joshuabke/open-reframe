@@ -5,19 +5,29 @@ import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
 /// Takes the fingers for `Moving`, on one large picture or on top of a list of pictures. There it leaves a finger to the
-/// list if that one only wants to scroll.
+/// list if that one only wants to scroll, and to the Shots below where `Moving` does not take it.
 struct FingersView: UIViewRepresentable {
     let moving: Moving
     let isOnList: Bool
 
     func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+        let view = FingersPlace()
+        view.moving = isOnList ? moving : nil
         view.isMultipleTouchEnabled = true
         view.addGestureRecognizer(FingersRecognizer(moving, isOnList: isOnList))
         return view
     }
 
     func updateUIView(_ view: UIView, context: Context) {}
+}
+
+private final class FingersPlace: UIView {
+    /// Only on top of a list.
+    weak var moving: Moving?
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        super.point(inside: point, with: event) && moving?.takes(point) != false
+    }
 }
 
 private final class FingersRecognizer: UIGestureRecognizer {

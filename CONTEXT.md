@@ -23,6 +23,7 @@ Use these terms verbatim in code, issues and commits. The German term is the one
 | Attention | worauf Autoframe achtet | What Autoframe looks at: movement, the default, or people first. One choice for the app, and each Shot remembers what was looked at in it. |
 | Subject | Motiv | Who or what a suggestion keeps inside: what moves, or with people first a face, else a person, else what moves. A Shot without one keeps its Mode and its Crop. |
 | Doubt | | A reason why the Confidence is not higher, such as "only one of two people fits". |
+| Group | Gruppe | Shots that look alike, so probably from the same camera, or that the user has put together. At least two, shown with a letter: A, B, C. |
 | Finished View | Fertiges Bild | The editor's default: only the Crop, as large as possible, on black. |
 | Whole View | Ganzes Bild | The whole Source picture with the frame on it, dimmed outside. |
 | Overlay | Oberfläche | The interface of TikTok, Instagram, Facebook or YouTube, laid over the Finished View to see what it will cover. Never part of the film. |

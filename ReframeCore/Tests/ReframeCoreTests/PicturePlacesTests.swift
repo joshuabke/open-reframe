@@ -39,6 +39,13 @@ struct PicturePlacesTests {
         #expect(!places.isSearch(at: middle(4)))
     }
 
+    @Test func theFirstOneThatIsSeen() {
+        var places = PicturePlaces()
+        for index in 0 ..< 6 { places.set(place(index), of: index * 20) }
+        #expect(places.first(in: 0 ... 1000) == 0 && places.first(in: 10 ... 400) == 40 && places.first(in: 10 ... 300) == nil)
+        #expect(places.place(of: 60) == place(3) && places.place(of: 61) == nil)
+    }
+
     /// A picture that is out of sight says nothing when it moves.
     @Test func aPictureOutOfSightDoesNotCount() {
         let list = ShotList(range: 0 ..< 100, cuts: [20, 40, 60]), split = list.split(at: 10)

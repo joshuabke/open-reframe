@@ -3,6 +3,28 @@
 import ReframeCore
 import SwiftUI
 
+/// What fingers do on a picked picture in the overview, for VoiceOver. The picture is still a button, so the zoom has actions, too.
+struct MovingByVoice: ViewModifier {
+    /// Nil if it cannot be moved right now.
+    let moving: Moving?
+    /// The first frame of the Shot in the picture.
+    let shot: Int
+
+    func body(content: Content) -> some View {
+        content.accessibilityActions {
+            if let moving {
+                Button("Nach links") { moving.at(shot).move(x: -0.05, y: 0) }
+                Button("Nach rechts") { moving.at(shot).move(x: 0.05, y: 0) }
+                Button("Nach oben") { moving.at(shot).move(x: 0, y: -0.05) }
+                Button("Nach unten") { moving.at(shot).move(x: 0, y: 0.05) }
+                Button("Vergrößern") { moving.at(shot).zoom(by: 0.1) }
+                Button("Verkleinern") { moving.at(shot).zoom(by: -0.1) }
+                Button("Zoom zurücksetzen") { moving.at(shot).resetZoom() }
+            }
+        }
+    }
+}
+
 /// What fingers do on a picture, for VoiceOver: moving in small steps, and the zoom.
 struct CropByVoice: ViewModifier {
     let name: LocalizedStringKey

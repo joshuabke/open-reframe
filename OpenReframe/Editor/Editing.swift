@@ -350,6 +350,8 @@ final class Editing {
         if let changed = shots.changedShot(since: old, near: player.frame), !shots[changed].frames.contains(player.frame) {
             show(shots[changed].start)
         }
+        // Here nothing shows the Groups.
+        if shots != old, shots.changedShot(since: old, near: player.frame) == nil { say("Das betraf nur die Gruppen in der Übersicht.") }
         follow()
         seeMode()
     }

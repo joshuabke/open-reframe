@@ -52,7 +52,7 @@ final class MovingTests: EditorCase {
         tap("Rückgängig")
         saved("undo of the zoom") { $0 == before }
 
-        tap("Fertig")
+        stopMoving()
         tap("Shot 3")
         XCTAssert(picture.waitForExistence(timeout: 10))
         XCTAssert(app.buttons["Shot 3"].isSelected)
@@ -73,7 +73,21 @@ final class MovingTests: EditorCase {
         XCTAssertEqual(try placed.map(\.isChangedByHand), [true, false, false])
         let first = try placed[0]
 
+        // Nobody has picked that one, not even by moving it: elsewhere nothing is picked, and the first tap is for the tapped one alone.
+        tap("Ähnliche")
+        XCTAssertFalse(app.buttons["Shot 1"].isSelected)
+        tap("Einzeln")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 1")
+        tap("Rückgängig")
+        saved("undo of the suggested one") { $0[0].cx == 0.5 }
+        tap("Wiederholen")
+        saved("redo of the suggested one") { $0[0] == first }
         tap("Shot 3")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3")
+        // From then on taps add up.
+        tap("Shot 1")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 1 und 1 weiteren")
+        tap("Shot 1")
         XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3")
         XCTAssert(app.buttons["Shot 3"].isSelected && !app.buttons["Shot 1"].isSelected)
         XCTAssertEqual(try placed[2].cx, 0.5)
@@ -84,24 +98,24 @@ final class MovingTests: EditorCase {
         oneMoving.doubleTap()
         saved("the zoom back by two taps") { $0[2].zoom == 1 }
 
-        // The step belongs to another Shot, so that one is picked.
         for _ in 0 ..< 3 { tap("Rückgängig") }
         saved("undo") { $0[2].cx == 0.5 && $0[2].zoom == 1 && !$0[2].isChangedByHand && $0[0] == first }
         XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3")
         tap("Rückgängig")
         saved("undo of the first") { $0[0].cx == 0.5 }
-        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 1")
+        // What is picked stays picked.
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3")
         XCTAssertFalse(app.buttons["Rückgängig"].isEnabled)
 
-        // Every Shot by hand: there is nothing left for all.
-        for number in 1 ... 3 {
-            tap("Shot \(number)")
-            push(oneMoving, 40)
-            saved("Shot \(number)") { $0[number - 1].cx > 0.55 }
-        }
+        // Every Shot by hand, in one step: there is nothing left for all.
+        tap("Shot 1")
+        tap("Shot 2")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 2 und 2 weiteren")
+        push(oneMoving, 40)
+        saved("all three") { $0.allSatisfy { $0.cx > 0.55 && $0.isChangedByHand } }
         let own = try placed
         tap("Alle")
-        push(tile(1), -30)
+        push(tile(1), -30, isStep: false)
         words("Du hast jeden Shot einzeln geändert.")
         XCTAssertEqual(try placed, own)
     }
@@ -116,47 +130,51 @@ final class MovingTests: EditorCase {
         let own = try placed[1], centre = Placed(cx: 0.5, zoom: 1, isChangedByHand: false)
         tap("Alle Shots")
         startMoving()
-        let all = app.buttons["Ausschnitte zurücksetzen"], one = app.buttons["Ausschnitt zurücksetzen"]
-        XCTAssert(all.exists && !all.isEnabled)
+        let reset = app.buttons["Zurücksetzen"]
+        XCTAssert(reset.exists && !reset.isEnabled)
         push(tile(3), -30)
         app.scrollViews.firstMatch.pinch(withScale: 2, velocity: 2)
         saved("all Shots") { $0[0].cx > 0.52 && $0[0].zoom > 1.3 && $0[2] == $0[0] }
         let moved = try placed
-        all.tap()
+        reset.tap()
         saved("all in the centre") { $0 == [centre, own, centre] }
-        text("Ausschnitte zurückgesetzt")
-        XCTAssertFalse(all.isEnabled)
+        text("2 Shots zurückgesetzt")
+        XCTAssertFalse(reset.isEnabled)
         tap("Rückgängig")
         saved("undo") { $0 == moved }
 
         tap("Einzeln")
         XCTAssert(oneMoving.waitForExistence(timeout: 10))
-        tap("Shot 2")
-        XCTAssertFalse(all.exists)
-        one.tap()
+        // The one the editor has shown.
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 2")
+        reset.tap()
         saved("the one in the centre") { $0 == [moved[0], centre, moved[2]] }
-        XCTAssertFalse(one.isEnabled)
+        XCTAssertFalse(reset.isEnabled)
         tap("Rückgängig")
         saved("undo of the one") { $0 == moved }
+        // A tap on the suggested one means it.
+        tap("Shot 2")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 2")
+        tap("Shot 3")
+        XCTAssertEqual(oneMoving.label, "Ausschnitt von Shot 3 und 1 weiteren")
 
         // The narrowest screen, in large text too.
         for look in [Look.dark, .large] {
             launch(look: look, width: 320)
             openFirstProject()
             XCTAssert(app.buttons["Shot 1"].waitForExistence(timeout: 20))
-            if look == .large { app.swipeUp() }
             startMoving()
-            XCTAssert(all.isHittable && all.frame.width >= 44 && !all.frame.intersects(allMoving.frame))
+            XCTAssert(reset.isHittable && reset.frame.width >= 44 && !reset.frame.intersects(allMoving.frame))
             sleep(1)
             picture("verschieben-alle-320-\(look)")
             tap("Einzeln")
             XCTAssert(oneMoving.waitForExistence(timeout: 10))
-            XCTAssert(one.isHittable)
+            XCTAssert(reset.isHittable)
             // The list above gives way: nothing runs over the edge of its row.
-            XCTAssertLessThanOrEqual(one.frame.maxY, oneMoving.frame.minY - 5)
+            XCTAssertLessThanOrEqual(reset.frame.maxY, oneMoving.frame.minY - 5)
             sleep(1)
             picture("verschieben-einzeln-320-\(look)")
-            tap("Fertig")
+            stopMoving()
         }
     }
 
@@ -173,16 +191,16 @@ final class MovingTests: EditorCase {
         app.launchEnvironment["REFRAME_COUNTS"] = counts.path(percentEncoded: false)
         app.launch()
         openFirstProject()
-        text("150 Shots")
+        ready(150)
         startMoving()
         let pictures = try XCTUnwrap(projectFolder).appending(path: "thumbs").path(percentEncoded: false)
         wait("a picture of every Shot", timeout: 180) { ((try? FileManager.default.contentsOfDirectory(atPath: pictures).count) ?? 0) >= 150 }
         sleep(3)
 
         let top = tile(6).frame.minY
-        push(tile(6), 3, -150)
+        push(tile(6), 3, -150, isStep: false)
         XCTAssertLessThan(tile(6).frame.minY, top - 80)
-        push(tile(6), 3, 200)
+        push(tile(6), 3, 200, isStep: false)
         XCTAssertEqual(tile(6).frame.minY, top, accuracy: 2)
         XCTAssert(try placed.allSatisfy { $0.cx == 0.5 && $0.cy == 0.5 })
 
@@ -205,7 +223,7 @@ final class MovingTests: EditorCase {
         XCTAssertEqual(tile(6).frame.minY, top, accuracy: 2)
 
         // So many Cuts are not shown on the bar.
-        tap("Fertig")
+        stopMoving()
         tap("Shot 6")
         XCTAssert(picture.waitForExistence(timeout: 10))
         app.buttons["bar-switch"].tap()
@@ -218,7 +236,6 @@ final class MovingTests: EditorCase {
     func testAccessibility() throws {
         try open([60, 60])
         startMoving()
-        let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
         XCTAssertEqual(allMoving.label, "Ausschnitt aller Shots")
         XCTAssertEqual(allMoving.value as? String, "Zoom 1,0×")
         try audit()
