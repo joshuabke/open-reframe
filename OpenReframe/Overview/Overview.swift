@@ -259,7 +259,7 @@ final class Overview {
     }
 
     /// There is something to put back.
-    var canReset: Bool { centred(shots) != shots }
+    var canReset: Bool { centring(shots) != shots }
 
     /// All Shots but those that were changed alone, or the picked ones.
     func reset() {
@@ -268,13 +268,17 @@ final class Overview {
             let picked = picked
             for shot in shots where picked.contains(shot.start) { project.autoframing.stop(for: shot.frames) }
         }
-        let count = centred(shots).countChanged(since: shots)
-        change(.reset(count)) { centred($0) }
+        let centring = centring, count = centring(shots).countChanged(since: shots)
+        change(.reset(count), centring)
         if isActive { project.notice.say("\(Texts.shots(count)) zurückgesetzt") }
     }
 
-    private func centred(_ shots: ShotList) -> ShotList { kind == .all ? shots.allCentred() : shots.each(picked) { $0.centred($1) } }
+    private var centring: (ShotList) -> ShotList {
+        let picked = kind == .all ? nil : picked
+        return { shots in picked.map { shots.each($0) { $0.centred($1) } } ?? shots.allCentred() }
+    }
 
+    /// - Parameter edit: must not read the Project, which is being changed while it runs. That includes `picked`.
     func change(_ step: Step, _ edit: (ShotList) -> ShotList) {
         moving.dropDragging()
         if project.edit(edit) { made(step) }

@@ -29,11 +29,6 @@ final class GroupTests: EditorCase {
     /// Which Group is stored in every Shot, nil if its look decides.
     private var stored: [Int?] { get throws { try shots.map { $0["group"] as? Int } } }
 
-    private func audit() throws {
-        guard !hasFailed else { return }
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])
-    }
-
     func testMovingAGroup() throws {
         try open()
         shows("A", 3)
@@ -60,6 +55,8 @@ final class GroupTests: EditorCase {
         XCTAssert(app.buttons["Shot 3 öffnen"].exists)
         XCTAssertEqual(picked, [1, 3])
         saved("the drag") { $0[0].cx > 0.55 && $0[2] == $0[0] && $0[0].isChangedByHand && $0.map(\.cx).filter { $0 == 0.5 }.count == 4 }
+        // The tiles say so too: they are drawn again, also in a Group.
+        XCTAssertEqual((1 ... 6).filter { (app.buttons["Shot \($0)"].value as? String)?.contains("einzeln geändert") == true }, [1, 3])
         let moved = try placed
         tap("Rückgängig")
         saved("undo") { $0.allSatisfy { $0.cx == 0.5 && !$0.isChangedByHand } }

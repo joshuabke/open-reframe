@@ -236,7 +236,6 @@ final class MovingTests: EditorCase {
     func testAccessibility() throws {
         try open([60, 60])
         startMoving()
-        let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
         XCTAssertEqual(allMoving.label, "Ausschnitt aller Shots")
         XCTAssertEqual(allMoving.value as? String, "Zoom 1,0×")
         try audit()

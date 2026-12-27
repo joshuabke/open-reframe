@@ -458,7 +458,6 @@ final class EditorTests: EditorCase {
 
     func testAccessibility() throws {
         try open(TestVideo(scenes: [60, 60]), count: 2)
-        let audit = { try self.app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
         tap("Shot 2")
         XCTAssert(picture.waitForExistence(timeout: 10))
         try audit()

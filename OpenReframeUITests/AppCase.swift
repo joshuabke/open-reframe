@@ -205,6 +205,17 @@ class AppCase: XCTestCase {
 
     private var lostTouches = 0
 
+    /// Xcode's audit sometimes does not come to its end on a slow runner. That is not about the app, which draws nothing while
+    /// nobody touches it. Only then the audit is repeated, once, and it shows like a lost touch.
+    func audit(ignoring isFine: ((XCUIAccessibilityAuditIssue) throws -> Bool)? = nil) throws {
+        guard !hasFailed else { return }
+        let types: XCUIAccessibilityAuditType = [.sufficientElementDescription, .hitRegion, .trait]
+        do { try app.performAccessibilityAudit(for: types, isFine) } catch where error.localizedDescription.hasPrefix("Timed out while running accessibility audit") {
+            lost("pruefung")
+            try app.performAccessibilityAudit(for: types, isFine)
+        }
+    }
+
     /// Of the whole screen: the app may not be running any more, and asking it then never ends.
     private func attach(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

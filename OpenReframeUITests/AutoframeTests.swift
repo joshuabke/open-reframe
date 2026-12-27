@@ -615,8 +615,7 @@ final class AutoframeTests: EditorCase {
     }
 
     private func audit() throws {
-        guard !hasFailed else { return }
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { issue in
+        try audit { issue in
             // Because its text changes often, the audit takes it for something to tap.
             issue.auditType == .hitRegion && ["Autoframe: Shot", "Autoframe sucht in Shot"].contains { issue.element?.label.hasPrefix($0) == true }
         }

@@ -52,6 +52,7 @@ struct Lettering {
     }
 
     static var group: Lettering { Lettering(size: 15.5, weight: 600) }
+    static var question: Lettering { Lettering(size: 16.5, weight: 600) }
     static var target: Lettering { Lettering(size: 13, weight: 600, width: 88, lineHeight: 1.2, growsLike: .footnote) }
     static var pictureTag: Lettering { Lettering(size: 12.5, weight: 600, lineHeight: 1, growsLike: .caption1) }
     static var shotNumber: Lettering { Lettering(size: 12, weight: 600, width: 80, lineHeight: 1, growsLike: .caption1) }

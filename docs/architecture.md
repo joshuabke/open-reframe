@@ -268,7 +268,7 @@ They run only when the user asks for them, for all Shots, for picked ones or for
 
 `Overview` holds which Shots it is about and what was done last, `Moving` what the fingers do in the pictures. The Shots are only in `OpenProject`, and there is one history for the overview and the editor.
 
-- **"Alle | Ähnliche | Einzeln"** is always in the header. "Alle" and "Einzeln" show the Shots in order of time, "Ähnliche" the same list by Groups. The grid makes only the tiles that are seen, and only those are drawn again while a finger moves.
+- **"Alle | Ähnliche | Einzeln"** is always in the header. "Alle" and "Einzeln" show the Shots in order of time, "Ähnliche" the same list by Groups. The grid makes only the tiles that are seen, and only those are drawn again while a finger moves. A Shot that goes to another part of the list gets a new tile there: SwiftUI would keep the old one and never draw it again.
 - **Picking:** in "Ähnliche" a tap picks the Group without what was changed by hand, but always the Shot that was tapped; from then on taps take single Shots out and put them back. The circle in the heading picks all or none. There is one Group at a time. In "Einzeln", and for Shots without a Group, taps add up. What is picked stays when the user goes from one of the two to the other. While "Einzeln" moves, there is always a Shot in the whole picture. If nobody has picked one, it is the one the editor has shown last, and that is only a suggestion: the first tap on another Shot takes its place, a tap on the same one keeps it, and it is gone in "Ähnliche" (`ShotPicks`). The large button opens the Shot that was tapped or moved last. Moving, Autoframe and the way back to the centre are then for the picked Shots, and what is moved counts as changed by hand.
 - **The header:** with nothing picked it has the way back and "Export". With something picked, or while it moves, it has undo, redo and "Fertig", which ends both.
 - **Without undo in the header** a message says what was done and offers it. It stays until something else is done, also after "Fertig", and then offers to do it again. "2 unsicher" in it goes to the next Shot with a "?". Why Autoframe has changed nothing stays there too. Everything else that is said goes away by itself (`Notice`).
@@ -282,7 +282,7 @@ Moving:
 - **Einzeln:** the whole picture of the Shot that was picked last is below the list, with the frame around its Crop. The frame goes with the finger, and the others move by as much.
 - The buttons for what moves are below the list, always in the same place.
 - A finger that sets out up or down scrolls the list if the picture under it has no room there, or if there is none under it. This is decided once, in the first 5 points, and then holds until the finger is lifted. The list waits for it.
-- While all move, one tap in the list counts only on the tile of a search that has stopped: the search goes on.
+- While all move, one tap in the list counts only on the tile of a search that has stopped: the search goes on. The words about it above the list, with a button of their own, are gone meanwhile.
 - While Autoframe is running its progress and "Abbrechen" are above the buttons at the bottom.
 - In the list two taps mean nothing: whoever stops a list that rolls and pushes it on taps twice too.
 - Undo shows the Shot it changes for a moment if it is not a picked one.

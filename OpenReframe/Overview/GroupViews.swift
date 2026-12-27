@@ -49,21 +49,29 @@ struct HeadingWords: View {
     let count: Int
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(name).lettering(.group)
-            Text(verbatim: Texts.shots(count)).lettering(.small).foregroundStyle(.muted)
+        // In large text there may be no room for both in one line.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) { words }
+            VStack(alignment: .leading, spacing: 0) { words }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var words: some View {
+        Text(name).lettering(.group)
+        Text(verbatim: Texts.shots(count)).lettering(.small).foregroundStyle(.muted)
     }
 }
 
 /// Above the Groups, as long as more may be found. What is there can be used already.
 struct LooksPanel: View {
     let looks: ShotLooks
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let count = Text("\(looks.done) von \(looks.count)").font(Lettering.pill.font(for: typeSize))
         VStack(alignment: .leading, spacing: 9) {
-            Text("Sucht noch: \(Text("\(looks.done) von \(looks.count)").bold()) Shots angesehen").lettering(.value)
+            Text("Sucht noch: \(count) Shots angesehen").lettering(.value)
             GeometryReader { space in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.raised)
@@ -90,7 +98,7 @@ struct SortPanel: View {
         let numbers = shots.indices.filter { picked.contains(shots[$0].start) }.map { $0 + 1 }
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                question(numbers).lettering(.choiceRow).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                question(numbers).lettering(.question).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                 HeaderButton(icon: .iconClose, name: "Schließen", action: overview.stopSorting)
             }
             .padding(EdgeInsets(top: 6, leading: 16, bottom: 0, trailing: 6))
