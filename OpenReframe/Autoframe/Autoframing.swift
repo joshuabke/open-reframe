@@ -34,6 +34,8 @@ final class Autoframing {
     private(set) var movementSearch: Range<Int>?
     /// The Movement such a search began with, as long as none has come to its end in that Shot.
     @ObservationIgnored private var unsearched: [Range<Int>: Framing] = [:]
+    /// The Shots for which the user wanted something else during a run for all.
+    @ObservationIgnored private var stopped: Set<Range<Int>> = []
     /// What the next run for all Shots looks at, and one for a Shot that has no choice of its own yet.
     private(set) var attention = Settings.attention
     /// The overview shows only the Shots with a "?".
@@ -89,7 +91,7 @@ final class Autoframing {
         guard !shots.isEmpty else { return end(.allChangedByHand) }
         cancel()
         let run = Run(wish: wish, count: shots.count, attention: attention, isSwitch: other != nil)
-        (self.run, done, note, isUntold) = (run, 0, nil, false)
+        (self.run, done, note, isUntold, stopped) = (run, 0, nil, false, [])
         let (last, autoframe) = (work, project.autoframe(attention))
         work = Task { [project] in
             await last?.value
@@ -160,8 +162,11 @@ final class Autoframing {
     /// - Parameter shot: the one he looks at.
     func stopMovementSearch(unlessIn shot: Range<Int>? = nil) { if let movementSearch, movementSearch != shot { cancel() } }
 
-    /// The user wants something else for this Shot, so nobody needs what is looked for in it alone.
-    func stop(for shot: Range<Int>) { if run?.wish == .shot(shot) || movementSearch == shot { cancel() } }
+    /// The user wants something else for this Shot, so nobody needs what is looked for in it. A run for all leaves it out at
+    /// its end: a Shot that was moved and put back is as it was, so otherwise it would be set all the same.
+    func stop(for shot: Range<Int>) {
+        if run?.wish == .all { stopped.insert(shot) } else if run?.wish == .shot(shot) || movementSearch == shot { cancel() }
+    }
 
     /// Nothing has changed until then, so nothing has to be taken back.
     func cancel() {
@@ -210,6 +215,9 @@ final class Autoframing {
         self.run = nil
         switch run.wish {
         case .all:
+            var found = found
+            found.suggestions.removeAll { stopped.contains($0.shot) }
+            found.withoutSubject.removeAll(where: stopped.contains)
             _ = project.suggest(found, since: start)
             note = .found(withoutSubject: found.withoutSubject, before: before)
             let shots = project.project.shots

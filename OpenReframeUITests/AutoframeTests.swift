@@ -157,7 +157,7 @@ final class AutoframeTests: EditorCase {
         kept("all by hand again") { $0 == mine }
     }
 
-    /// After it all Shots are as they were when the run began. It must not set them all the same.
+    /// After it the Shots are as they were when the run began. It must not set them all the same, be it all of them or one.
     func testBackToTheCentreEndsTheRun() throws {
         try open(holdAutoframe: 1)
         let before = try framed
@@ -173,6 +173,21 @@ final class AutoframeTests: EditorCase {
         try letAutoframeGoOn()
         sleep(3)
         XCTAssertEqual(try framed, before)
+
+        // One alone: the run goes on without it.
+        try FileManager.default.removeItem(at: autoframeGoOn)
+        tap("Fertig")
+        card.tap()
+        wait("the second Shot again", timeout: 60) { progress.label == "Autoframe: Shot 2 von 6" }
+        startMoving()
+        tap("Einzeln")
+        XCTAssert(oneMoving.waitForExistence(timeout: 10))
+        push(oneMoving, 40)
+        kept("the drag of one") { $0[0].isChangedByHand }
+        tap("Ausschnitt zurücksetzen")
+        kept("the one in the centre") { $0 == before }
+        try letAutoframeGoOn()
+        kept("the others", timeout: 60) { $0.map(\.mode) == ["manual", "autoframe", "manual", "autoframe", "autoframe", "autoframe"] }
     }
 
     func testOneShot() throws {
