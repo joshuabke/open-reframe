@@ -27,6 +27,9 @@ final class OverlayLayer {
         #endif
     }
 
+    /// The same for a picture that stands still.
+    static func image(of overlay: AppOverlay, size: CGSize, scale: CGFloat) -> UIImage { Drawing(overlay: overlay, size: size, scale: scale).image() }
+
     private struct Drawing: Equatable {
         let overlay: AppOverlay
         let size: CGSize

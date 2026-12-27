@@ -235,13 +235,13 @@ final class EditorTests: EditorCase {
         let piece = try XCTUnwrap(projectFolder).appending(path: "proxy/0001.mov")
         try FileManager.default.removeItem(at: piece)
         launch()
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         text("Die Vorschau lässt sich nicht öffnen")
         app.terminate()
 
         // Whoever is in the export by then is not disturbed.
         launch(stall: "preview")
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         tap("Export")
         XCTAssert(app.buttons["Exportieren"].waitForExistence(timeout: 4))
         sleep(8)
@@ -311,7 +311,7 @@ final class EditorTests: EditorCase {
 
         for look in [Look.light, .small, .large] {
             launch(holdExport: 100, look: look)
-            app.cells.buttons.firstMatch.tap()
+            firstCard.tap()
             tap("Export")
             tap("Letzten Export ansehen")
             XCTAssert(app.buttons["In Fotos sichern"].waitForExistence(timeout: 10))
@@ -335,7 +335,7 @@ final class EditorTests: EditorCase {
 
     private func show(_ look: Look) throws {
         text("Deine Videos")
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         XCTAssert(app.buttons["Shot 4"].waitForExistence(timeout: 20))
         sleep(2)
         picture("uebersicht-\(look)")
@@ -400,7 +400,7 @@ final class EditorTests: EditorCase {
         }
         launch(file: file)
         text("Deine Videos")
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         tap("Shot 4")
         XCTAssert(picture.waitForExistence(timeout: 10))
         pictureMeanwhile("ansicht-fertig") { hold(movedBy: -110) }

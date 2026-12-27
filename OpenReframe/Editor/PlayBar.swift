@@ -47,26 +47,19 @@ struct PlayBar: View {
             let share = place(editing.player.frame)
             GeometryReader { space in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.overPicture.opacity(0.38)).frame(width: stretch.share * space.size.width, height: 4)
+                    Line().frame(width: stretch.share * space.size.width)
                     if stretch.share < 1 { Unknown(start: stretch.share).stroke(.overPicture.opacity(0.38), style: StrokeStyle(lineWidth: 4, dash: [5, 5])) }
                     if isWhole { ShotOnBar(shot: editing.shot.frames.clamped(to: frames), range: editing.shots.range).fill(.overPicture.opacity(0.42)) }
                     if let time {
                         let (first, last) = (place(time.lowerBound) * space.size.width, place(time.upperBound) * space.size.width)
-                        Capsule().fill(.overPicture.opacity(0.8)).frame(width: last - first, height: 4).offset(x: first)
-                        mark(.start, at: first)
-                        mark(.end, at: last)
+                        Line(strength: 0.8).frame(width: last - first).offset(x: first)
+                        Mark(end: .start, x: first)
+                        Mark(end: .end, x: last)
                     } else {
-                        Capsule().fill(.overPicture).frame(width: share * space.size.width, height: 4)
+                        Line(strength: 1).frame(width: share * space.size.width)
                     }
                     if isWhole { Cuts(shots: editing.shots) }
-                    if time == nil {
-                        Circle().fill(.overPicture).frame(width: 14, height: 14).shadow(color: .stage.opacity(0.5), radius: 1.5)
-                            .offset(x: share * space.size.width - 7)
-                    } else {
-                        // Smaller and with an edge, so that a mark below it is still seen.
-                        Circle().fill(.overPicture).frame(width: 12, height: 12).padding(2).background(.stage, in: .circle)
-                            .offset(x: share * space.size.width - 8)
-                    }
+                    Knob(isOnMarks: time != nil, x: share * space.size.width)
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(.rect)
@@ -82,9 +75,37 @@ struct PlayBar: View {
             .accessibilityAdjustableAction { editing.step(seconds: $0 == .increment ? 1 : -1) }
             .accessibilityIdentifier("position")
         }
+    }
 
-        private func mark(_ end: Framing.End, at x: CGFloat) -> some View {
-            RoundedRectangle(cornerRadius: 2).fill(end.colour).frame(width: 4, height: 18).offset(x: x - 2)
+    // MARK: What lies on the bar, without a video
+
+    /// All of it, or a stronger part.
+    struct Line: View {
+        var strength = 0.38
+
+        var body: some View { Capsule().fill(.overPicture.opacity(strength)).frame(height: 4) }
+    }
+
+    /// An end of a Movement.
+    struct Mark: View {
+        let end: Framing.End
+        let x: CGFloat
+
+        var body: some View { RoundedRectangle(cornerRadius: 2).fill(end.colour).frame(width: 4, height: 18).offset(x: x - 2) }
+    }
+
+    /// Where the picture is.
+    struct Knob: View {
+        /// Smaller and with an edge, so that a mark below it is still seen.
+        var isOnMarks = false
+        let x: CGFloat
+
+        var body: some View {
+            if isOnMarks {
+                Circle().fill(.overPicture).frame(width: 12, height: 12).padding(2).background(.stage, in: .circle).offset(x: x - 8)
+            } else {
+                Circle().fill(.overPicture).frame(width: 14, height: 14).shadow(color: .stage.opacity(0.5), radius: 1.5).offset(x: x - 7)
+            }
         }
     }
 

@@ -6,6 +6,7 @@ import SwiftUI
 /// content scrolls. With very large text they would take the whole screen, so there they scroll with the rest.
 struct Page<Content: View, Bottom: View>: View {
     var spacing: CGFloat = 18
+    var brand = Brand()
     /// Gets the height of the page.
     @ViewBuilder let content: (CGFloat) -> Content
     @ViewBuilder let bottom: Bottom
@@ -36,7 +37,7 @@ struct Page<Content: View, Bottom: View>: View {
 
     private func top(_ height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: spacing) {
-            Brand()
+            brand
             content(height)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,6 +129,7 @@ struct ProgressBlock: View {
 struct ProgressBar: View {
     /// Nil if the system does not say how far it is.
     let fraction: Double?
+    var height: CGFloat = 10
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -147,6 +149,6 @@ struct ProgressBar: View {
             }
             .clipShape(.capsule)
         }
-        .frame(height: 10)
+        .frame(height: height)
     }
 }

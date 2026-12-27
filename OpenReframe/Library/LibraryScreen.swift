@@ -8,13 +8,14 @@ struct LibraryScreen: View {
     let model: AppModel
     let pickPhoto: () -> Void
     let pickFile: () -> Void
+    let openTutorial: () -> Void
 
     var body: some View {
         if let entries = model.entries {
             if entries.isEmpty {
-                Page { _ in
-                    Title("Dein Video in einem anderen Format")
-                    Text("Open Reframe findet jeden Kamerawechsel. Du schiebst den Ausschnitt zurecht, wo es nötig ist, oder lässt ihn von Autoframe setzen.")
+                Page(brand: Brand(openTutorial: openTutorial)) { _ in
+                    Title("Lade ein Video")
+                    Text("Open Reframe findet jeden Kamerawechsel und gruppiert Shots automatisch.")
                         .lettering(.body).foregroundStyle(.muted)
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Zielformat").lettering(.heading).accessibilityAddTraits(.isHeader)
@@ -25,7 +26,10 @@ struct LibraryScreen: View {
                     Note("Dein Video bleibt auf dem Handy. Es wird nichts hochgeladen.")
                 }
             } else {
-                VideoList(entries: entries, open: { entry in Task { await model.open(entry) } }, delete: { entry in Task { await model.delete(entry) } }) {
+                VideoList(
+                    entries: entries, open: { entry in Task { await model.open(entry) } }, delete: { entry in Task { await model.delete(entry) } },
+                    openTutorial: openTutorial
+                ) {
                     Text("Neues Video").lettering(.heading).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                     ratios
                     pickers
@@ -58,18 +62,19 @@ private struct VideoList<Bottom: View>: View {
     let entries: [Library.Entry]
     let open: (Library.Entry) -> Void
     let delete: (Library.Entry) -> Void
+    let openTutorial: () -> Void
     @ViewBuilder let bottom: Bottom
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
+            // Stays in reach, however many videos there are.
+            if !typeSize.isAccessibilitySize { brand.padding(.horizontal, Look.margin) }
             List {
                 Group {
-                    VStack(alignment: .leading, spacing: 18) {
-                        Brand()
-                        Title("Deine Videos")
-                    }
-                    .padding(EdgeInsets(top: 6, leading: 0, bottom: 13, trailing: 0))
+                    // Very large text would leave no room for the list, so there everything scrolls.
+                    if typeSize.isAccessibilitySize { brand }
+                    Title("Deine Videos").padding(EdgeInsets(top: 18, leading: 0, bottom: 13, trailing: 0))
                     ForEach(entries) { entry in
                         VideoCard(entry: entry, open: { open(entry) })
                             .padding(.vertical, 5)
@@ -77,7 +82,6 @@ private struct VideoList<Bottom: View>: View {
                                 Button("Löschen", role: .destructive) { delete(entry) }
                             }
                     }
-                    // Very large text would leave no room for the list.
                     if typeSize.isAccessibilitySize { buttons.padding(.top, 13) }
                 }
                 .listRowInsets(EdgeInsets(top: 0, leading: Look.margin, bottom: 0, trailing: Look.margin))
@@ -91,6 +95,10 @@ private struct VideoList<Bottom: View>: View {
         }
         .foregroundStyle(.text)
         .background(.ground)
+    }
+
+    private var brand: some View {
+        Brand(openTutorial: openTutorial).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
     }
 
     private var buttons: some View {
@@ -107,6 +115,7 @@ private struct VideoCard: View {
         case .project(let project):
             Button(action: open) { card(name: project.name, Self.state(of: project, isExported: entry.hasExport), isOpenable: true) }
                 .buttonStyle(.tap)
+                .accessibilityIdentifier("video")
         case .unreadable(let name, let isNewer):
             card(
                 name: name ?? "Unbekanntes Video",

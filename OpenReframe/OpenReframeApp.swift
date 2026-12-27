@@ -56,8 +56,10 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         switch model.screen {
+        case .tutorial:
+            TutorialScreen(close: model.endTutorial)
         case .library:
-            LibraryScreen(model: model, pickPhoto: pickPhoto, pickFile: pickFile)
+            LibraryScreen(model: model, pickPhoto: pickPhoto, pickFile: pickFile, openTutorial: model.showTutorial)
         case .importing(let importing):
             LoadingScreen(importing: importing, cancel: model.cancelImport)
         case .importProblem(let problem, let importing):

@@ -60,11 +60,14 @@ class AppCase: XCTestCase {
     /// - Parameter holdExport: the same for the export.
     /// - Parameter holdSaving: Photos gets the film only when there is a file here.
     /// - Parameter holdAutoframe: Shots after which Autoframe stands still until it is cancelled or `autoframeGoOn` exists.
+    /// - Parameter tutorial: comes by itself, as outside of a test. Otherwise the app begins with the first screen.
+    /// - Parameter still: the cards of the tutorial do not move.
     /// - Parameter width: of the screen, in points. Otherwise the look decides.
     /// - Parameter height: of a screen with a width, without the bar with the time.
     func launch(
         file: URL? = nil, stall: String? = nil, hold: Int? = nil, breakSearch: Int? = nil, brake: Bool = false, holdExport: Int? = nil,
-        holdSaving: URL? = nil, holdAutoframe: Int? = nil, look: Look = .dark, width: Int? = nil, height: Int? = nil
+        holdSaving: URL? = nil, holdAutoframe: Int? = nil, tutorial: Bool = false, still: Bool = false, look: Look = .dark, width: Int? = nil,
+        height: Int? = nil
     ) {
         guard !hasFailed else { return }
         app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
@@ -79,6 +82,8 @@ class AppCase: XCTestCase {
         app.launchEnvironment["REFRAME_HOLD_SAVING"] = holdSaving?.path(percentEncoded: false)
         app.launchEnvironment["REFRAME_HOLD_AUTOFRAME"] = holdAutoframe.map(String.init)
         app.launchEnvironment["REFRAME_AUTOFRAME_GO_ON"] = autoframeGoOn.path(percentEncoded: false)
+        app.launchEnvironment["REFRAME_TUTORIAL"] = tutorial ? "1" : nil
+        app.launchEnvironment["REFRAME_STILL"] = still ? "1" : nil
         app.launchEnvironment["REFRAME_SMALL"] = (width ?? (look == .small ? 375 : nil)).map(String.init)
         app.launchEnvironment["REFRAME_HEIGHT"] = height.map(String.init)
         if look == .large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] }
@@ -136,10 +141,13 @@ class AppCase: XCTestCase {
         }
     }
 
+    /// Not just the first button of the list: with very large text the way to the tutorial is in it too, above the videos.
+    var firstCard: XCUIElement { app.cells.buttons.matching(identifier: "video").firstMatch }
+
     /// The video at the top of the Library.
     func openFirstProject(line: UInt = #line) {
         guard !hasFailed else { return }
-        let card = app.cells.buttons.firstMatch
+        let card = firstCard
         XCTAssert(card.waitForExistence(timeout: 20), "no video in the Library", line: line)
         card.tap()
     }

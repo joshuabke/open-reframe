@@ -108,8 +108,8 @@ struct ShotsScreen: View {
         return groups + (others.isEmpty && !project.isUnfinished ? [] : [Part(id: overview.rest, shots: others)])
     }
 
-    /// Between two rows in "Ähnliche".
-    private static let groupSpacing: CGFloat = 12
+    /// Between two rows in "Ähnliche". The tutorial shows the same.
+    static let groupSpacing: CGFloat = 12
 
     private var tiles: some View {
         let (overview, moving, parts) = (overview, overview.moving, parts)

@@ -408,6 +408,61 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
   .top:has(.kopfwahl) .pille span{padding:0 9px;font-size:14px}
   .fussknopf .btn{font-size:15.5px;gap:7px}.fussknopf .btn.schmal{padding:0 11px}
 }
+/* Tutorial: höchstens sechs Folien, das Bild ist aus den echten Teilen der Oberfläche gebaut */
+.tut{padding:0}
+.tut .top{padding:0 8px 0 20px;font-size:15px;color:var(--muted)}
+.tut .top span{flex:1}
+.tut .top button{min-height:44px;padding:0 12px;font-size:16px;font-weight:600;color:var(--text)}
+.tutbild{flex:1;min-height:0;margin:2px 16px 0;border-radius:18px;overflow:hidden;background:#000;color:#fff;position:relative;container-type:size;display:flex;align-items:center;justify-content:center}
+.tutbild.hell{background:var(--panel);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.tuttext{padding:18px 22px 0;min-height:122px}
+.tuttext h1{font-size:25px;line-height:1.15;font-weight:600;letter-spacing:-.01em;font-stretch:92%;text-wrap:balance}
+.tuttext p{margin-top:7px;font-size:16px;line-height:1.38;color:var(--muted)}
+.tuttext .klammer{display:inline-block;width:6px;height:14px;border-width:2.5px;vertical-align:-2px;margin:0 1px}
+.tuttext .klammer.s{border-right:0}.tuttext .klammer.e{border-left:0}
+.punkte{display:flex;justify-content:center;gap:8px;padding:12px 0 14px}
+.punkte i{width:7px;height:7px;border-radius:4px;background:var(--text);opacity:.28}
+.punkte i.an{width:20px;opacity:1}
+.tutfuss{padding:0 16px 10px}.tutfuss .btn{width:100%}
+/* Aufschrift links neben einem Knopf */
+.etk{justify-self:end;background:#fff;color:#0a0d14;font-size:14px;line-height:1.2;font-weight:600;padding:7px 10px;border-radius:9px;white-space:nowrap;position:relative;margin-right:6px}
+.etk::after{content:"";position:absolute;right:-5px;top:50%;margin-top:-5px;border:5px solid transparent;border-right:0;border-left-color:#fff}
+.tutbild .daumen{bottom:10px;right:8px;grid-template-columns:auto 44px;align-items:center}
+.tutbild .wechsel::before{background:rgba(40,46,60,.92)}
+.tutbild .wechsel.an::before{background:var(--accent)}
+.tutbild>.ziel{height:100%;width:auto}
+.tutbild.links{justify-content:flex-start;padding-left:14px}
+/* 1 */
+.reihen{display:grid;gap:12px;--rh:min(calc((100cqh - 52px)/3),calc((100cqw - 76px)/2.34))}
+.reihen div{display:flex;align-items:center;gap:12px}
+.reihen .quelle{width:calc(var(--rh)*1.7778);height:var(--rh);border-radius:5px}
+.reihen .ziel{width:calc(var(--rh)*.5625);height:var(--rh);aspect-ratio:auto;border-radius:5px;box-shadow:0 0 0 2px var(--accent)}
+/* 2 */
+.wischen{position:absolute;width:150px;height:52px;transform:translate(-50%,-50%);color:#fff;filter:drop-shadow(0 0 3px rgba(0,0,0,.6))}
+.wischen svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+/* 3 */
+.paar{display:flex;gap:14px;--ph:min(calc(100cqh - 88px),calc((100cqw - 42px)/2/.5625))}
+.paar figure{margin:0;display:grid;justify-items:center;gap:6px;font-size:14.5px;font-weight:600}
+.paar .ziel{height:var(--ph);width:calc(var(--ph)*.5625);border-radius:8px}
+.paar .wechsel{position:relative;right:auto;top:auto}
+/* 4 */
+.tutbild .blattbild{position:absolute;inset:0;padding:10px 14px 0;background:var(--bg);color:var(--text);overflow:hidden}
+.tutbild .blattbild .kopfwahl{margin-bottom:12px}
+/* 5 */
+.tutbild.wandern{align-items:flex-start}
+.tutbild.wandern .lauf{bottom:6px;background:none}
+.tutbild.wandern .daumen{bottom:98px}
+.zeiger{position:absolute;bottom:62px;font-size:14px;line-height:1.2;font-weight:600;padding:7px 10px;border-radius:9px;color:var(--tinte);background:var(--f)}
+.zeiger::after{content:"";position:absolute;bottom:-5px;border:5px solid transparent;border-bottom:0;border-top-color:var(--f)}
+.zeiger.s{--f:var(--start);left:38px}.zeiger.s::after{left:26px}
+.zeiger.e{--f:var(--ende);right:8px}.zeiger.e::after{right:15px}
+/* 6 */
+.tutbild .pille{position:absolute;right:10px;top:8px;z-index:3;color:var(--ink)}
+.tutbild .daumen.oben{bottom:auto;top:62px}
+/* Kleiner Knopf auf der Startseite */
+.hilfe{margin-left:auto;height:44px;margin-right:-6px;padding:0 6px;display:flex;align-items:center;gap:6px;font-size:14.5px;font-weight:500;color:var(--muted)}
+.marke .hilfe svg.i{width:19px;height:19px}
+@media (max-height:600px){.tuttext{padding:12px 20px 0;min-height:100px}.tuttext h1{font-size:21px}.tuttext p{font-size:15px;margin-top:4px}.punkte{padding:8px 0 9px}.tutfuss{padding-bottom:4px}.tutfuss .btn{min-height:48px}.ios-bar{height:22px}}
 
 /* ---- Runde 3 am 26.12.: „Ähnliche“ ordnet dieselbe Liste nach Gruppen ---- */
 .gliste{display:grid;gap:10px}
@@ -423,6 +478,44 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .gliste .sucht{margin-top:4px}
 .gliste{margin-top:-4px}
 .geteilt button[disabled]{opacity:.4}
+/* Tutorial, bewegt: Zeiten stehen in jeder Folie im Kopf. Ohne Animation steht das fertige Bild da. */
+.tuttext.ohne p{margin-top:0;font-size:17px;line-height:1.4;color:var(--text);text-wrap:wrap}
+.tutbild.wandern>.quelle{margin-top:clamp(0px,(100cqh - 56.25cqw - 170px)/2,60px)}
+.fing{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(255,255,255,.34);border:2px solid rgba(255,255,255,.9);box-shadow:0 1px 6px rgba(0,0,0,.4);z-index:6;pointer-events:none;opacity:0}
+.wechsel .fing,.setz .fing,.pille .fing{left:50%;top:50%}
+.nurstill{opacity:0}
+.film4{position:absolute;inset:0;--u:calc((100cqw - 36px)/100);--sh:min(98px,calc((100cqh - 104px)/3));--zh:calc(var(--sh) + 36px);--y0:calc((100cqh - 3*var(--zh) + 10px)/2);--hv:clamp(48px,14cqh,70px);--hn:18px;--yc:calc((100cqh - var(--hv) - var(--hn) + 26px)/2)}
+/* Ein Stück vom Clip: Bild, Namensleiste. Ohne Animation steht es fertig in seiner Gruppe */
+.stk{position:absolute;left:calc(18px + var(--l)*var(--u));width:calc(var(--w)*var(--u));top:var(--yc);--y:calc(var(--y0) + var(--g)*var(--zh) + 26px - var(--yc));--ro:0;--ru:0;transform:translate(var(--x),var(--y))}
+.st0{--ro:5px 0 0 0;--ru:0 0 0 5px}.st7{--ro:0 5px 0 0;--ru:0 0 5px 0}
+.stk i{display:block}
+.stk .v{height:var(--sh);border-radius:4px;overflow:hidden;background-size:auto 100%;display:flex}
+.stk .f{flex:1;background-size:auto 100%;opacity:0}.stk .f+.f{box-shadow:-1px 0 rgba(0,0,0,.5)}
+.stk .n{position:absolute;left:0;right:0;top:var(--hv);height:var(--hn);background:#3f6fa8;opacity:0}
+.name4{position:absolute;left:23px;top:calc(var(--yc) + var(--hv));height:var(--hn);display:flex;align-items:center;gap:4px;font-size:11px;line-height:1;font-weight:500;color:#fff;opacity:0}
+.rand4{position:absolute;left:18px;right:18px;top:var(--yc);height:calc(var(--hv) + var(--hn));border-radius:5px;box-shadow:0 0 0 1px rgba(255,255,255,.34);opacity:0}
+.spur4{position:absolute;left:0;right:0;top:calc(var(--yc) - 5px);height:calc(var(--hv) + var(--hn) + 10px);background:#15181f;opacity:0}
+.lineal4{position:absolute;left:18px;right:0;top:calc(var(--yc) - 33px);height:28px;overflow:hidden;opacity:0;font-size:10.5px;line-height:1;color:#a2abbb;background:repeating-linear-gradient(90deg,#7d8696 0 1px,transparent 1px calc(33.333*var(--u))) 0 100%/100% 11px no-repeat,repeating-linear-gradient(90deg,#4b5261 0 1px,transparent 1px calc(4.16667*var(--u))) 0 100%/100% 5px no-repeat}
+.lineal4 b{position:absolute;top:2px;left:0;font-weight:500;font-stretch:85%}.lineal4 b:nth-child(2){left:calc(33.333*var(--u))}.lineal4 b:nth-child(3){left:calc(66.667*var(--u))}
+.gk{position:absolute;left:18px;height:22px;display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600}
+.gk small{font-size:13px;font-weight:400;opacity:.65}.gk .grp.frei{background:rgba(255,255,255,.2)}
+.auto3{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.auto3 .quelle{height:min(56.25cqw,50cqh);aspect-ratio:1.7778;width:auto;align-self:center}
+.unten3b{display:flex;align-items:center;gap:16px;padding:0 16px;height:min(216px,calc(50cqh - 26px))}
+.unten3b .ziel{height:100%;width:auto;border-radius:8px}
+.wahl3{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;flex:1;min-width:0}
+.wahl3 .wechsel{position:relative;right:auto;top:auto;flex:none;width:48px;height:48px}
+.wahl3 .wechsel>span,.wort b{grid-area:1/1;font-weight:600}
+.wahl3 .wechsel>span{position:relative}.wort{display:grid}
+.s-pers{opacity:0}
+.regt{position:absolute;left:35.9%;top:42%;width:19%;aspect-ratio:1;transform-origin:50% 50%;margin:-9.5% 0 0 -9.5%;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;z-index:2;opacity:0;filter:drop-shadow(0 0 3px rgba(0,0,0,.7))}
+.gew .bild{outline-color:var(--akz)}
+.fertig6{position:absolute;left:14px;right:14px;bottom:14px;z-index:5;background:rgba(20,26,38,.95);border-radius:12px;padding:11px 14px 13px;font-size:15px;font-weight:600;display:grid;gap:9px}
+.fertig6 .w1,.fertig6 .w2{grid-area:1/1;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.fertig6 .w1{opacity:0}
+.fertig6 .stift{position:static;width:20px;height:20px}
+.fertig6 .balken{grid-row:2;height:5px;background:rgba(255,255,255,.2)}.fertig6 .balken i{background:#fff;width:100%}
+@media (prefers-reduced-motion:reduce){.tut *,.tut *::before,.tut *::after{animation:none!important}.nurstill{opacity:1}}
 
 /* ---- Runde 4 am 26.12.: Kommentare 20 bis 26 ---- */
 /* Kopf mit Auswahl oder in Verschieben: Auswahl ganz links, dann Rückgängig, Wiederholen, Fertig */
@@ -443,5 +536,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .bleibt4 .danach,.zurueck4 .bleibt4 .davor{display:none}
 .zurueck4 .bleibt4 .danach{display:block}
 .zurueck4 .thumb .lage{left:-108.02%!important}.zurueck4 .thumb .m,.zurueck4 .thumb .stift{display:none}
+/* Tutorial 2: Abspielleiste wie im Editor, die Knöpfe stehen darüber */
+.tutbild.mitlauf .lauf{height:58px;padding-bottom:8px}
+.tutbild.mitlauf .daumen{bottom:60px}
 @media (max-width:350px){.top.gewaehlt{padding-left:12px}.top.gewaehlt .kopfwahl button span{font-size:13px;font-stretch:75%}}
-@media (max-height:600px){.ios-bar{height:22px}}

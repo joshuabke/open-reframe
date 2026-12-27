@@ -287,6 +287,15 @@ Moving:
 - In the list two taps mean nothing: whoever stops a list that rolls and pushes it on taps twice too.
 - Undo shows the Shot it changes for a moment if it is not a picked one.
 
+## Tutorial
+
+Six cards (`TutorialCard`) that move. By itself it comes once, before the first video: seen to the end and skipped are the same (`Settings.hasSeenTutorial`), and whoever has videos already does not get it. "So geht’s" on the first screen always opens it at the first card.
+
+- A drawing is worked out from one `Moment`, the seconds since its round began, as in the mockups. So it can be started, stopped and shown at any moment, and with "Reduce Motion" it is one still picture. Only the card on screen runs, and only while the app is in front.
+- The parts of the app in it are the real ones (`BarButtonFace`, `EndButtonFace`, `PlayBar.Line`, `KindChoice`, `GroupHeading`, `OverlayLayer`), so they change with the app. None of it opens a Project or plays a video.
+- The drawings are silent for VoiceOver, the words below them say the same.
+- Debug builds with the Library of a test never show it by themselves, unless the test asks for it (`TestHooks.showsTutorial`).
+
 ## Interfaces of other apps
 
 The places are in `AppOverlay`, in pixels of a film of 1080x1920, and nowhere else. They were measured on 2026-12-25 in pictures the services publish themselves:
@@ -348,3 +357,4 @@ On a slow pan a soft spot is off by 0.005 px at most, measured in the tests. Tha
 
 - Nothing leaves the phone. The app asks for one permission: adding a finished video to Photos.
 - Every library, font and model we ship must allow commercial use without having to disclose source code. So far that is one font, Instrument Sans (OFL 1.1). The app lists it on its own page.
+- The stills in the tutorial are cropped from *Tears of Steel*, (CC) Blender Foundation, [mango.blender.org](https://mango.blender.org), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The first card says so. No other pictures of people are in the app.

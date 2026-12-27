@@ -507,7 +507,7 @@ final class AutoframeTests: EditorCase {
         wait("the second Shot once more", timeout: 60) { progress.label == "Autoframe: Shot 2 von 6" }
         tap("Zurück")
         text("Deine Videos")
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
 
         // In the editor it is said once, and not every time the app comes back.
         XCTAssert(card.waitForExistence(timeout: 20))
@@ -529,7 +529,7 @@ final class AutoframeTests: EditorCase {
         tap("Zurück")
         text("Deine Videos")
         try letAutoframeGoOn()
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         XCTAssert(card.waitForExistence(timeout: 20))
         sleep(3)
         XCTAssertEqual(try framed, before)
@@ -537,14 +537,14 @@ final class AutoframeTests: EditorCase {
         card.tap()
         kept("the result", timeout: 60) { $0.map(\.mode) == ["autoframe", "autoframe", "manual", "autoframe", "autoframe", "autoframe"] }
         text("Deine Videos", after: "Zurück")
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         XCTAssert(card.waitForExistence(timeout: 20))
         card.tap()
         text("Deine Videos", after: "Zurück")
-        app.cells.buttons.firstMatch.swipeLeft()
+        firstCard.swipeLeft()
         tap("Löschen")
         wait("deleting") { folders.isEmpty }
-        text("Dein Video in einem anderen Format")
+        text("Lade ein Video")
     }
 
     private func text(_ text: String, after button: String) {
@@ -565,7 +565,7 @@ final class AutoframeTests: EditorCase {
         for look in Look.allCases {
             launch(file: file, holdAutoframe: 2, look: look)
             text("Deine Videos")
-            app.cells.buttons.firstMatch.tap()
+            firstCard.tap()
             let shot = app.buttons["Shot 2"]
             XCTAssert(shot.waitForExistence(timeout: 20))
             sleep(2)

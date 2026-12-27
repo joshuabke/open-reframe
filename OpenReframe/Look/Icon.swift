@@ -19,7 +19,45 @@ struct Icon: View {
 
 /// The wide picture with the part of it that stays, and the name.
 struct Brand: View {
+    /// On the first screen there is a way to the tutorial beside the name.
+    var openTutorial: (() -> Void)?
+
     var body: some View {
+        if let openTutorial {
+            // Large text needs two lines.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    name
+                    Spacer(minLength: 0)
+                    help(openTutorial)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    name
+                    help(openTutorial).padding(.leading, -6)
+                }
+            }
+        } else {
+            name
+        }
+    }
+
+    private func help(_ open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            HStack(spacing: 6) {
+                Icon(.iconHelp, size: 19)
+                Text("So geht’s").lettering(.help).fixedSize()
+            }
+            .foregroundStyle(.muted)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(.tap)
+        .accessibilityLabel("So geht’s, Tutorial öffnen")
+        // The words end where everything else does.
+        .padding(.trailing, -6)
+    }
+
+    private var name: some View {
         HStack(spacing: 10) {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 2.5).stroke(.text, lineWidth: 2).frame(width: 28, height: 18).offset(x: 1, y: 1)

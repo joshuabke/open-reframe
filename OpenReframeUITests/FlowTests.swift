@@ -27,7 +27,7 @@ final class FlowTests: EditorCase {
         launch(file: file)
         text("Deine Videos")
         picture("start-wieder-eins")
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         ready(5)
         tap("Zurück")
 
@@ -44,7 +44,7 @@ final class FlowTests: EditorCase {
             }
             sleep(1)
             picture("start-wieder-\(look)")
-            app.cells.buttons.firstMatch.tap()
+            firstCard.tap()
             ready(5)
             sleep(1)
             picture("uebersicht-\(look)")
@@ -52,11 +52,11 @@ final class FlowTests: EditorCase {
 
         launch(file: file)
         for left in [1, 0] {
-            app.cells.buttons.firstMatch.swipeLeft()
+            firstCard.swipeLeft()
             tap("Löschen")
             wait("deleting") { folders.count == left }
         }
-        text("Dein Video in einem anderen Format")
+        text("Lade ein Video")
         XCTAssert(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
     }
 
@@ -83,12 +83,12 @@ final class FlowTests: EditorCase {
         XCTAssertNotNil(written)
         // It opens in the editor and goes on searching.
         launch(hold: 1600)
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         words("von bisher 8")
         XCTAssert(searchTile.exists)
         app.terminate()
         launch()
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         overview(18)
         XCTAssertEqual(try starts, (0 ..< 18).map { $0 * 200 })
         XCTAssertEqual(try self.placed[1], placed)
@@ -124,7 +124,7 @@ final class FlowTests: EditorCase {
         // The second tap must not start a search behind the one that is seen: nobody could cancel it.
         launch(stall: "opening", hold: 100)
         text("Deine Videos")
-        let card = app.cells.buttons.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let card = firstCard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         card.tap()
         card.tap()
         preparing()
@@ -132,7 +132,7 @@ final class FlowTests: EditorCase {
         tap("Abbrechen")
         tap("Anderes Video")
         text("Deine Videos")
-        app.cells.buttons.firstMatch.tap()
+        firstCard.tap()
         overview(18)
     }
 

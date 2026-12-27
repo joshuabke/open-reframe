@@ -504,7 +504,7 @@ final class MovementTests: EditorCase {
         for look in Look.allCases {
             launch(file: file, look: look)
             text("Deine Videos")
-            app.cells.buttons.firstMatch.tap()
+            firstCard.tap()
             tap("Shot 2")
             XCTAssert(picture.waitForExistence(timeout: 20))
             mode.tap()
