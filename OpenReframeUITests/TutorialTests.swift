@@ -12,14 +12,16 @@ final class TutorialTests: AppCase {
         XCTAssert(dots.waitForExistence(timeout: 20), "no card \(number)", line: line)
     }
 
-    func testFirstStartToTheEnd() {
+    func testFirstStartToTheEnd() throws {
         launch(tutorial: true, still: true)
         for number in 1 ... 5 {
             card(number)
             XCTAssert(app.buttons["Überspringen"].isHittable)
+            try audit()
             tap("Weiter")
         }
         card(6)
+        try audit()
         tap("Los geht’s")
         text("Lade ein Video")
         app.terminate()

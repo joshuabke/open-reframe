@@ -366,8 +366,8 @@ struct OverviewDrawing: View {
             let tile = (space.size.width - 2 * Self.margin - 3 * Self.gap) / 4
             // From the centre to where the finger pushes the picture.
             let left = 0.3418 - 0.1773 * moment.value([2.6: 0, 4.2: 1, 7.3: 1, 7.9: 0], .finger)
-            VStack(alignment: .leading, spacing: Self.gap) {
-                KindChoice(kind: .similar) { _ in }.padding(.bottom, -2)
+            VStack(alignment: .leading, spacing: ShotsScreen.groupSpacing) {
+                KindChoice(kind: .similar) { _ in }.padding(.bottom, 8 - ShotsScreen.groupSpacing)
                 group(0, Self.picked, left: left, picked: isPicked, tile: tile)
                 group(1, Self.others, left: 0.3418, picked: 0, tile: tile)
             }
@@ -391,7 +391,7 @@ struct OverviewDrawing: View {
                 GroupHeading(group: group, picked: 0) {}.opacity(1 - picked)
                 GroupHeading(group: group, picked: tiles.count) {}.opacity(picked)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: Self.gap), count: 4), alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: Self.gap), count: 4), alignment: .leading, spacing: ShotsScreen.groupSpacing) {
                 ForEach(tiles, id: \.number) { tile in
                     VStack(spacing: 5) {
                         FilmStill(tile.image, left: left)

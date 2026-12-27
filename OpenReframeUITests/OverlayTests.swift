@@ -129,7 +129,7 @@ final class OverlayTests: EditorCase {
                 XCTAssert(row.minX >= 0 && row.maxX <= edge && row.width > 150, "\(name) at \(row)")
             }
             picture("vergleich-auswahl-\(look)")
-            if look == .dark { try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) }
+            if look == .dark { try audit() }
             tap("Aus")
             for name in apps {
                 choose(name)
@@ -137,7 +137,7 @@ final class OverlayTests: EditorCase {
                 picture("vergleich-\(name.split(separator: " ")[0].lowercased())-\(look)")
             }
             if look == .dark {
-                try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])
+                try audit()
                 pictureMeanwhile("vergleich-beim-ziehen") { hold(movedBy: -110) }
             }
             choose("Aus")

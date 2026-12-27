@@ -9,6 +9,7 @@ struct TutorialScreen: View {
     @State private var shown = TutorialCard.clip
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var standsStill: Bool {
         #if DEBUG
@@ -110,14 +111,13 @@ struct TutorialScreen: View {
     }
 
     private func words(_ card: TutorialCard, isLow: Bool) -> some View {
-        VStack(alignment: .leading, spacing: isLow ? 4 : 7) {
+        let lettering = card.title == nil ? Lettering.tutorialStart : .tutorialText(isLow: isLow)
+        return VStack(alignment: .leading, spacing: isLow ? 4 : 7) {
             VStack(alignment: .leading, spacing: isLow ? 4 : 7) {
-                if let title = card.title {
-                    Text(verbatim: title).lettering(.tutorialTitle(isLow: isLow))
-                    card.text.lettering(.tutorialText(isLow: isLow)).foregroundStyle(.muted).accessibilityLabel(Text(verbatim: card.words))
-                } else {
-                    card.text.lettering(.tutorialStart)
-                }
+                if let title = card.title { Text(verbatim: title).lettering(.tutorialTitle(isLow: isLow)) }
+                card.text(lettering, for: typeSize).lettering(lettering)
+                    .foregroundStyle(card.title == nil ? .text : .muted)
+                    .accessibilityLabel(Text(verbatim: card.words))
             }
             .accessibilityElement(children: .combine)
             // The licence of the pictures asks for it. Here is their first place.

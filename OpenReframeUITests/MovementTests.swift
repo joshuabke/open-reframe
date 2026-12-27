@@ -556,9 +556,4 @@ final class MovementTests: EditorCase {
             pick(end)
         }
     }
-
-    private func audit() throws {
-        guard !hasFailed else { return }
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait])
-    }
 }

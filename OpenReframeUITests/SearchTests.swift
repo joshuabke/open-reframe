@@ -270,8 +270,7 @@ final class SearchTests: EditorCase {
 
     /// The name of a file is what it is.
     private func audit() throws {
-        guard !hasFailed else { return }
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait]) { $0.element?.label == "Grachtenfilm_final.mov" }
+        try audit { $0.element?.label == "Grachtenfilm_final.mov" }
     }
 
     func testScreens() throws {

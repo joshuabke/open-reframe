@@ -25,9 +25,11 @@ struct ShotsScreen: View {
             ScrollViewReader { list in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        if let problem = project.searchProblem { SearchProblemWords(project: project, problem: problem) }
+                        // While all are moved, the fingers belong to the pictures. The tile behind the Shots still goes on with the search.
+                        if let problem = project.searchProblem, !overview.isMoving { SearchProblemWords(project: project, problem: problem) }
                         if overview.kind == .similar { looksPanel }
-                        tiles
+                        // A heading has room of its own above its words.
+                        tiles.padding(.top, overview.kind == .similar ? -4 : 0)
                         if typeSize.isAccessibilitySize, !overview.isActive { openButton }
                     }
                     .padding(EdgeInsets(top: 8, leading: 16, bottom: 8 + (overview.message == nil ? 0 : topHeight), trailing: 16))
@@ -100,26 +102,30 @@ struct ShotsScreen: View {
 
     private var parts: [Part] {
         let shots = project.project.shots
-        guard overview.kind == .similar else { return [Part(id: "all", shots: Array(shots.indices))] }
+        guard overview.kind == .similar else { return [Part(id: overview.rest, shots: Array(shots.indices))] }
         let groups = overview.groups.map { group in Part(id: group.letter, group: group, shots: group.shots.compactMap { shots.index(at: $0) }) }
         let grouped = Set(groups.flatMap(\.shots)), others = shots.indices.filter { !grouped.contains($0) }
-        return groups + (others.isEmpty && !project.isUnfinished ? [] : [Part(id: "others", shots: others)])
+        return groups + (others.isEmpty && !project.isUnfinished ? [] : [Part(id: overview.rest, shots: others)])
     }
+
+    /// Between two rows in "Ähnliche". The tutorial shows the same.
+    static let groupSpacing: CGFloat = 12
 
     private var tiles: some View {
         let (overview, moving, parts) = (overview, overview.moving, parts)
         let (picked, shots) = (overview.picked, project.project.shots)
         return LazyVGrid(
-            columns: Array(repeating: GridItem(spacing: 10, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 14, pinnedViews: .sectionHeaders
+            columns: Array(repeating: GridItem(spacing: 10, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4),
+            spacing: overview.kind == .similar ? Self.groupSpacing : 14, pinnedViews: .sectionHeaders
         ) {
             ForEach(parts) { part in
                 let count = part.group.map { picked.intersection($0.shots).count } ?? 0
                 Section {
-                    ForEach(part.shots.map { (index: $0, shot: shots[$0]) }, id: \.shot.id) { index, shot in
-                        tile(index, shot, part.group, isPicked: picked.contains(shot.start), isOut: count > 0)
+                    ForEach(part.shots.map { (index: $0, shot: shots[$0], place: ShotPlace(part: part.id, shot: shots[$0].start)) }, id: \.place) { index, shot, place in
+                        tile(index, shot, part.group, place, isPicked: picked.contains(shot.start), isOut: count > 0)
                     }
                     if project.isUnfinished, part.id == parts.last?.id {
-                        searchTile.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.list)) } action: { moving.places.setSearch($0) }
+                        searchTile.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.list)) } action: { if part.id == overview.rest { moving.places.setSearch($0) } }
                     }
                 } header: {
                     if overview.kind == .similar { heading(part, count) }
@@ -142,12 +148,14 @@ struct ShotsScreen: View {
                     .accessibilityAddTraits(.isHeader)
             }
         }
-        // It stays at the top while its Shots go by below it.
-        .background { Color.ground.padding(.horizontal, -16) }
+        // It stays at the top while its Shots go by below it. The line around those right below it stays free.
+        .background { Color.ground.padding(EdgeInsets(top: 0, leading: -16, bottom: 5, trailing: -16)) }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [moving = overview.moving] in moving.heading = $0 }
+        // Its Shots follow without the distance of two rows.
+        .padding(.bottom, -Self.groupSpacing)
     }
 
-    private func tile(_ index: Int, _ shot: Shot, _ group: ShotGroup?, isPicked: Bool, isOut: Bool) -> some View {
+    private func tile(_ index: Int, _ shot: Shot, _ group: ShotGroup?, _ place: ShotPlace, isPicked: Bool, isOut: Bool) -> some View {
         let (overview, moving) = (overview, overview.moving)
         let (ratio, isMoving) = (project.project.targetRatio.value, overview.isMoving)
         let stays = isMoving && overview.kind == .all && shot.isChangedByHand
@@ -164,6 +172,8 @@ struct ShotsScreen: View {
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .modifier(MovingByVoice(moving: isPicked && overview.canDrag && !isMoving ? moving : nil, shot: shot.start))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.list)) } action: { tile in
+            // One that has gone to another part of the list may still tell where it was laid out last.
+            guard overview.place(of: shot.start) == place else { return }
             // The picture is at the top of its tile and as wide.
             moving.places.set(CGRect(x: tile.minX, y: tile.minY, width: tile.width, height: tile.width / ratio), of: shot.start)
             moving.tile = tile.height
@@ -316,6 +326,23 @@ private struct DimmedStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { TapStyle().makeBody(configuration: configuration).opacity(isEnabled ? 1 : 0.4) }
 }
 
+/// Which tile of the list it is. The part belongs to it: a lazy grid that finds the same tile in another section keeps it as it
+/// was drawn in the first one, and it never changes again.
+private struct ShotPlace: Hashable {
+    let part: String
+    /// Its first frame.
+    let shot: Int
+}
+
+extension Overview {
+    /// The part with the Shots that are in no Group, or with all of them.
+    fileprivate var rest: String { kind == .similar ? "others" : "all" }
+
+    fileprivate func place(of shot: Int) -> ShotPlace {
+        ShotPlace(part: (kind == .similar ? group(of: shot)?.letter : nil) ?? rest, shot: shot)
+    }
+}
+
 /// Scrolls the list to what `Overview` wants to show.
 private struct Going: ViewModifier {
     let overview: Overview
@@ -327,20 +354,20 @@ private struct Going: ViewModifier {
         content
             .onChange(of: overview.goal?.number) {
                 switch overview.goal?.goal {
-                case .shot(let start): go { list.scrollTo(start, anchor: .center) }
+                case .shot(let start): go { list.scrollTo(overview.place(of: start), anchor: .center) }
                 case .group(let group) where !overview.moving.isSeen(group):
-                    go { list.scrollTo(group.shots[0], anchor: overview.moving.anchor(at: overview.moving.heading + 14)) }
+                    go { list.scrollTo(overview.place(of: group.shots[0]), anchor: overview.moving.anchor(at: overview.moving.heading)) }
                 default: break
                 }
             }
             // Also when the panel with the picture comes and takes some of the room.
             .onChange(of: overview.isMoving && overview.kind == .single ? [CGFloat(overview.shown ?? 0), height] : nil) { _, place in
                 guard place != nil, let index = overview.shown else { return }
-                go { list.scrollTo(overview.start(of: index)) }
+                go { list.scrollTo(overview.place(of: overview.start(of: index))) }
             }
             // Groups above have more Shots now. What was seen stays where it was.
             .onChange(of: overview.groups) {
-                if let anchor = overview.anchor { list.scrollTo(anchor.shot, anchor: overview.moving.anchor(at: anchor.place)) }
+                if let anchor = overview.anchor { list.scrollTo(overview.place(of: anchor.shot), anchor: overview.moving.anchor(at: anchor.place)) }
             }
     }
 

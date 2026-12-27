@@ -31,12 +31,14 @@ enum TutorialCard: Int, CaseIterable {
     }
 
     /// The same to look at, with the brackets of the bar as signs.
-    var text: Text {
+    func text(_ lettering: Lettering, for size: DynamicTypeSize) -> Text {
         guard self == .movement else { return Text(verbatim: words) }
+        var strong = lettering
+        strong.weight = 700
+        let font = strong.font(for: size)
+        let bracket = { (sign: String, end: Framing.End) in Text(verbatim: sign).font(font).foregroundStyle(end.colour) }
         return Text("\(bracket("[", .start)) setzt den Start, \(bracket("]", .end)) das Ende: genau da, wo du gerade bist. Dazwischen wandert der Ausschnitt.")
     }
-
-    private func bracket(_ sign: String, _ end: Framing.End) -> Text { Text(verbatim: sign).bold().foregroundStyle(end.colour) }
 
     /// Of one round, in seconds.
     var duration: Double {
