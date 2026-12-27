@@ -42,7 +42,7 @@ final class PictureDrawing {
         try self.init(facts, target)
     }
 
-    /// For the screen. HDR has to be Rec.709 already, as in the Proxy.
+    /// For the screen. HDR stays HDR.
     /// - Parameter facts: of the Proxy.
     convenience init(forScreen facts: SourceFacts) throws { try self.init(facts, nil) }
 
@@ -222,7 +222,7 @@ final class PictureDrawing {
             )
             var tags = facts.colorTags
             // Where a file says nothing, players take Rec.709.
-            if target == nil, tags.matrix == nil { tags.matrix = ColorTags.rec709.matrix }
+            if target == nil, tags.matrix == nil, !tags.isHDR { tags.matrix = ColorTags.rec709.matrix }
             let (red, blue) = tags.redAndBlue
             let green = 1 - red - blue
             values.rgb = SIMD4(
