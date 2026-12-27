@@ -90,11 +90,13 @@ final class Autoframing {
         let run = Run(wish: wish, count: shots.count, attention: attention, isSwitch: other != nil)
         (self.run, done, untold, stopped) = (run, 0, nil, [])
         let (last, autoframe) = (work, project.autoframe(attention))
+        // A Shot that was switched alone keeps its choice, also if it is picked with others.
+        let own = if case .picked = wish { start.ownAttention(of: shots) } else { [Range<Int>: Attention]() }
         work = Task { [project] in
             await last?.value
             do {
                 let found = try await reporting { show in
-                    try await autoframe.run(shots) { number in
+                    try await autoframe.run(shots, own: own) { number in
                         show(number)
                         #if DEBUG
                         TestHooks.holdAutoframe(after: number)

@@ -54,8 +54,11 @@ final class GroupTests: EditorCase {
         picture("aehnliche-gewaehlt")
         try audit()
 
-        // Right in the picture. It is one step, and no other Shot moves.
+        // Right in the picture. It is one step, and no other Shot moves. The button follows the finger, the same ones stay picked.
+        XCTAssert(app.buttons["Shot 6 öffnen"].exists)
         push(tile(3), -30)
+        XCTAssert(app.buttons["Shot 3 öffnen"].exists)
+        XCTAssertEqual(picked, [1, 3])
         saved("the drag") { $0[0].cx > 0.55 && $0[2] == $0[0] && $0[0].isChangedByHand && $0.map(\.cx).filter { $0 == 0.5 }.count == 4 }
         let moved = try placed
         tap("Rückgängig")
@@ -82,6 +85,15 @@ final class GroupTests: EditorCase {
         XCTAssertEqual(picked, [1, 3, 6])
         heading("A", 3).tap()
         XCTAssertEqual(picked, [])
+
+        // What is picked goes along to "Einzeln", and there taps add to it.
+        tap("Shot 2")
+        tap("Einzeln")
+        XCTAssertEqual(picked, [2, 5])
+        tap("Shot 4")
+        XCTAssertEqual(picked, [2, 4, 5])
+        tap("Fertig, Auswahl aufheben")
+        tap("Ähnliche")
 
         // The large button opens the one that was tapped last.
         tap("Shot 5")
@@ -113,10 +125,11 @@ final class GroupTests: EditorCase {
         tap("Gruppe B")
         shows("A", 2)
         shows("B", 3)
-        let first = try stored
-        XCTAssertEqual(first[5], first[1])
-        XCTAssertNotEqual(first[5], first[0])
-        XCTAssert(first[3] == nil && first[5] != nil)
+        // All of them are written down, also the one that is alone.
+        wait("the Groups in the file", timeout: 10) {
+            guard let all = try? stored.compactMap({ $0 }), all.count == 6 else { return false }
+            return all[5] == all[1] && all[4] == all[1] && all[2] == all[0] && Set([all[0], all[1], all[3]]).count == 3
+        }
         tap("Rückgängig")
         shows("A", 3)
         tap("Wiederholen")

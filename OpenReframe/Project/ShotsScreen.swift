@@ -162,7 +162,7 @@ struct ShotsScreen: View {
         .buttonStyle(.tap)
         .accessibilityRemoveTraits(isMoving && overview.kind == .all ? .isButton : [])
         .accessibilityAddTraits(isPicked ? .isSelected : [])
-        .modifier(MovingByVoice(moving: isPicked && overview.canDrag && !isMoving ? moving : nil))
+        .modifier(MovingByVoice(moving: isPicked && overview.canDrag && !isMoving ? moving : nil, shot: shot.start))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.list)) } action: { tile in
             // The picture is at the top of its tile and as wide.
             moving.places.set(CGRect(x: tile.minX, y: tile.minY, width: tile.width, height: tile.width / ratio), of: shot.start)

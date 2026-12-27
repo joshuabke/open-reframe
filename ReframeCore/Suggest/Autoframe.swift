@@ -44,14 +44,15 @@ public struct Autoframe: Sendable {
     }
 
     /// - Parameter shots: their frames.
+    /// - Parameter own: what to look at in some of them instead.
     /// - Parameter progress: gets the number of Shots that are done, after every Shot.
-    public func run(_ shots: [Range<Int>], progress: @Sendable (Int) -> Void = { _ in }) async throws -> AutoframeResult {
+    public func run(_ shots: [Range<Int>], own: [Range<Int>: Attention] = [:], progress: @Sendable (Int) -> Void = { _ in }) async throws -> AutoframeResult {
         var pictures = ProxyPictures(proxy: proxy, range: range, rate: formula.rate)
         let study = PictureStudy()
         let start = ContinuousClock.now
-        var found = AutoframeResult(attention: attention)
+        var found = AutoframeResult(attention: attention, own: own)
         for (index, shot) in shots.enumerated() {
-            if let choice = try await look(at: shot, in: &pictures, study).result() {
+            if let choice = try await look(at: shot, for: found.attention(in: shot), in: &pictures, study).result() {
                 found.suggestions.append(Suggestion(
                     shot: shot, crop: choice.crop, confidence: choice.confidence, doubts: choice.doubts, movement: choice.movement
                 ))
@@ -74,12 +75,12 @@ public struct Autoframe: Sendable {
     /// - Parameter shot: its frames.
     public func movement(in shot: Range<Int>) async throws -> CropPath? {
         var pictures = ProxyPictures(proxy: proxy, range: range, rate: formula.rate)
-        let path = try await look(at: shot, in: &pictures, PictureStudy()).movement()
+        let path = try await look(at: shot, for: attention, in: &pictures, PictureStudy()).movement()
         try Task.checkCancellation()
         return path
     }
 
-    private func look(at shot: Range<Int>, in pictures: inout ProxyPictures, _ study: PictureStudy) async throws -> CropChoice {
+    private func look(at shot: Range<Int>, for attention: Attention, in pictures: inout ProxyPictures, _ study: PictureStudy) async throws -> CropChoice {
         precondition(!shot.isEmpty && shot.clamped(to: range) == shot)
         var sightings: [Sighting] = []
         let samples = Self.samples(of: shot, formula.rate), near = Self.near(samples, formula.rate)

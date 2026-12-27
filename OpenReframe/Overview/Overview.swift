@@ -10,7 +10,7 @@ final class Overview {
     enum Kind: CaseIterable { case all, similar, single }
 
     /// Whether a finger moves the picked pictures in "Ähnliche" right away. Otherwise "Verschieben" is tapped first, as in the
-    /// other two. Joshua has not decided yet, so nothing else depends on it.
+    /// other two, and "Umordnen" is next to the large button.
     static let dragsAtOnce = true
 
     /// Something that undo takes back.
@@ -39,10 +39,7 @@ final class Overview {
     private(set) var isMoving = false
     /// "Wohin gehört …?" is open.
     private(set) var isSorting = false
-    /// The first frames of the picked Shots, the last one last. Some may be gone: undo may join what was split.
-    private var taps: [Int] = []
-    /// The first frame of the Shot that was tapped last, also if that took it out.
-    private var tapped: Int?
+    private var picks = ShotPicks()
     /// Taps take single Shots out of this Group and put them back, also after the last one is out.
     private var groupAtHand: Int?
     private(set) var groups: [ShotGroup] = []
@@ -75,19 +72,19 @@ final class Overview {
     // MARK: What is chosen
 
     /// Without those that are gone.
-    var picked: Set<Int> { Set(taps.filter(isThere)) }
+    var picked: Set<Int> { Set(picks.shots.filter(isThere)) }
 
     /// Something is picked or being moved: undo, redo and "Fertig" are in the header.
-    var isActive: Bool { isMoving || taps.contains(where: isThere) }
+    var isActive: Bool { isMoving || picks.shots.contains(where: isThere) }
 
     /// Nothing can be done as long as nothing is picked.
-    var hasTarget: Bool { kind == .all || taps.contains(where: isThere) }
+    var hasTarget: Bool { kind == .all || picks.shots.contains(where: isThere) }
 
-    /// The Shot the large button opens. The one that was tapped last, as long as something is picked.
-    var named: Int? { kind == .all || !isActive ? nil : tapped.flatMap(index(of:)) }
+    /// The Shot the large button opens. The one that was tapped or moved last, as long as something is picked.
+    var named: Int? { kind == .all || !isActive ? nil : picks.last.flatMap(index(of:)) }
 
     /// The Shot in the whole picture of "Einzeln", the last one that was picked.
-    var shown: Int? { taps.last { isThere($0) }.flatMap(index(of:)) }
+    var shown: Int? { picks.shots.last { isThere($0) }.flatMap(index(of:)) }
 
     /// What to do next, as long as nothing has happened.
     var hint: LocalizedStringKey? {
@@ -112,16 +109,17 @@ final class Overview {
         let wasActive = isActive
         // In "Ähnliche" the pictures are somewhere else.
         if new == .similar || kind == .similar { moving.places = PicturePlaces() }
-        kind = new
+        (kind, groupAtHand) = (new, nil)
         if new == .similar { sortOut() }
-        if new == .all { taps = [] }
+        // What the app has picked for "Einzeln" is nothing the user wants to go on with elsewhere.
+        if new == .all || picks.isSuggested { picks.clear() }
         if isMoving { showSomething() }
         chosen(wasActive)
     }
 
     /// The whole picture of "Einzeln" always shows a Shot at first, the one the editor has shown last.
     private func showSomething() {
-        if kind == .single, shown == nil { (taps, tapped) = ([project.editing?.shot.start ?? shots.range.lowerBound], nil) }
+        if kind == .single, shown == nil { picks.suggest(project.editing?.shot.start ?? shots.range.lowerBound) }
     }
 
     /// A tap on a Shot.
@@ -131,19 +129,18 @@ final class Overview {
         let (wasActive, picked) = (isActive, picked)
         if kind == .similar, let group = group(of: start) {
             if groupAtHand == group.number || !picked.isDisjoint(with: group.shots) {
-                toggle(start)
+                picks.tap(start)
             } else {
-                taps = shots.picked(byTapping: start, in: group.shots).sorted()
+                picks.pick(shots.picked(byTapping: start, in: group.shots).sorted(), tapped: start)
                 go(to: .group(group))
             }
             groupAtHand = group.number
         } else {
             // One Group at a time, or several without one.
-            if kind == .similar, picked.contains(where: { self.group(of: $0) != nil }) { taps = [] }
+            if kind == .similar, picked.contains(where: { self.group(of: $0) != nil }) { picks.clear() }
             groupAtHand = nil
-            toggle(start)
+            picks.tap(start)
         }
-        tapped = start
         chosen(wasActive)
     }
 
@@ -151,15 +148,16 @@ final class Overview {
     func tapAll(of group: ShotGroup) {
         leaveList()
         let wasActive = isActive
-        if picked.isSuperset(of: group.shots) { taps = [] } else {
-            (taps, tapped) = (group.shots, group.shots[0])
+        if picked.isSuperset(of: group.shots) { picks.clear() } else {
+            picks.pick(group.shots, tapped: group.shots[0])
             go(to: .group(group))
         }
         groupAtHand = group.number
         chosen(wasActive)
     }
 
-    private func toggle(_ start: Int) { if taps.contains(start) { taps.removeAll { $0 == start } } else { taps.append(start) } }
+    /// The picked Shots are moved in the picture of this one.
+    func moves(at start: Int) { picks.move(at: start) }
 
     private func chosen(_ wasActive: Bool) {
         if !wasActive, isActive { (done, undone) = ([], []) }
@@ -177,7 +175,8 @@ final class Overview {
     /// "Fertig".
     func finish() {
         leaveList()
-        (isMoving, taps, groupAtHand) = (false, [], nil)
+        (isMoving, groupAtHand) = (false, nil)
+        picks.clear()
         settle()
     }
 
@@ -197,7 +196,7 @@ final class Overview {
     /// Another part of the video.
     func startAnew() {
         leave()
-        (kind, groups, numbers, tapped) = (.all, [], GroupNumbers(), nil)
+        (kind, groups, numbers) = (.all, [], GroupNumbers())
     }
 
     private func leaveList() {
@@ -244,7 +243,7 @@ final class Overview {
     func sort(to target: GroupTarget) {
         isSorting = false
         let picked = picked
-        change(.sorted(picked.count)) { [groups] in $0.regrouped(picked, to: target, in: groups.map(\.shots)) }
+        change(.sorted(picked.count)) { [distances = project.looks.distances] in $0.regrouped(picked, to: target, distances) }
         let first = shots.first { picked.contains($0.start) }?.start
         guard let first else { return }
         groupAtHand = group(of: first)?.number
@@ -288,6 +287,7 @@ final class Overview {
         done.append(step)
         undone = []
         if case .moved = step { hasDragged = true }
+        if case .autoframe = step { lastUnsure = nil }
         if isActive || step == nil { message = nil } else if let step { say(.step(step, offer: .undo), inWords: words) }
     }
 

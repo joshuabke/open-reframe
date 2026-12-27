@@ -89,6 +89,12 @@ extension ShotList {
     /// Those the user has placed come first. Then one Shot after the other joins the Group in which it looks like at least
     /// half of the Shots. So a Shot that is found later never changes where the ones before it are.
     public func groups(_ distances: LookDistances) -> [[Int]] {
+        parts(distances).filter { $0.count > 1 }.map { $0.map { self[$0].start }.sorted() }.sorted { $0[0] < $1[0] }
+    }
+
+    /// The same with those that are alone, by their indices. The ones the user has placed come first in each of them. Shots that
+    /// belong to none, or that nobody has looked at yet, are in no part.
+    func parts(_ distances: LookDistances) -> [[Int]] {
         let rows = map { distances.row(of: $0.frames) }
         let placed = Dictionary(grouping: indices.filter { (self[$0].group ?? Shot.noGroup) != Shot.noGroup }) { self[$0].group }
         var groups = placed.values.sorted { $0[0] < $1[0] }
@@ -103,6 +109,6 @@ extension ShotList {
             }
             if let closest { groups[closest.group].append(index) } else { groups.append([index]) }
         }
-        return groups.filter { $0.count > 1 }.map { $0.map { self[$0].start }.sorted() }.sorted { $0[0] < $1[0] }
+        return groups
     }
 }
