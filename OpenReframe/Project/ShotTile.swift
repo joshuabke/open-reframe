@@ -134,6 +134,8 @@ struct StoredPicture: View {
                 if fills { Image(decorative: image, scale: 1).resizable().scaledToFill() } else { Image(decorative: image, scale: 1).resizable() }
             }
         }
+        // As a part of its own it sometimes made the button around it count as covered, and no UI test could tap that one.
+        .accessibilityHidden(true)
         .onDisappear { shown = nil }
         .task(id: Key(file: file, version: version)) {
             guard shown?.file != file, let image = await ShotPictures.load(file, longSide: longSide) else { return }
